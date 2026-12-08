@@ -1,7 +1,7 @@
 /* =========================================================================
    剑网三物价助手 · 苍生铸世 50 级生活技艺数据
    数据版本：v3.11-recipe-output（2026-11-22）
-   价格修订：2026-12-08T23:07:53+08:00 · JX3BOX 全服拍卖
+   价格修订：2026-12-08T23:37:53+08:00 · JX3BOX 全服拍卖
    配方：318 条制造 + 21 条采集
    行情：1117 个物品 · 分类 10 个
    五行石：1-8 级拍卖价 + 快速/最优合成 + 7/8 爆率盈亏线
@@ -135,20 +135,20 @@ window.JX3Data = {
       }
     ],
     "scope": "收录 154 条当前版本制造配方 + 21 条按材料拆分的当前版本采集点（神农/采金/庖丁）",
-    "priceUpdatedAt": "2026-12-08T23:07:53+08:00",
+    "priceUpdatedAt": "2026-12-08T23:37:53+08:00",
     "priceCoverage": {
-      "updated": 719,
+      "updated": 749,
       "total": 1117,
       "source": "JX3BOX 拍卖 · 17 个服务器",
-      "filtered": 71,
-      "noQuote": 398
+      "filtered": 72,
+      "noQuote": 368
     },
     "serverCoverage": {
       "s_mengjiangnan": {
-        "updated": 719,
+        "updated": 749,
         "total": 1117,
-        "filtered": 71,
-        "noQuote": 398
+        "filtered": 72,
+        "noQuote": 368
       },
       "s_pozhenzi": {
         "updated": 488,
@@ -247,7 +247,7 @@ window.JX3Data = {
         "noQuote": 904
       }
     },
-    "stonePriceUpdatedAt": "2026-12-08T23:07:53+08:00",
+    "stonePriceUpdatedAt": "2026-12-08T23:37:53+08:00",
     "stoneVerifiedAt": "2026-11-19",
     "categories": [
       {
@@ -438,7 +438,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 4,
       "source": "交易行",
-      "base": 167.32,
+      "base": 169.24,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -455,7 +455,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 3,
       "source": "交易行",
-      "base": 68.86,
+      "base": 68.45,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -472,7 +472,7 @@ window.JX3Data = {
       "kind": "product",
       "tier": 3,
       "source": "制造",
-      "base": 113.2,
+      "base": 103.55,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -555,7 +555,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 4,
       "source": "交易行",
-      "base": 21.51,
+      "base": 20,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -572,7 +572,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 4,
       "source": "交易行",
-      "base": 125.17,
+      "base": 124.18,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -657,7 +657,7 @@ window.JX3Data = {
       "kind": "product",
       "tier": 3,
       "source": "制造",
-      "base": 48.92,
+      "base": 50.1,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -776,7 +776,7 @@ window.JX3Data = {
       "kind": "product",
       "tier": 3,
       "source": "制造",
-      "base": 118,
+      "base": 117.74,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -793,7 +793,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 4,
       "source": "采集",
-      "base": 23.19,
+      "base": 18,
       "verified": true,
       "origin": "JX3BOX 物品百科 · 当前版本采集产出",
       "custom": false,
@@ -810,7 +810,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 4,
       "source": "交易行",
-      "base": 167.9,
+      "base": 167.66,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -844,7 +844,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 3,
       "source": "交易行",
-      "base": 22.61,
+      "base": 21.1,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -861,7 +861,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 3,
       "source": "交易行",
-      "base": 15.07,
+      "base": 15.27,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -912,7 +912,7 @@ window.JX3Data = {
       "kind": "material",
       "tier": 3,
       "source": "交易行",
-      "base": 1.86,
+      "base": 1.39,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本材料",
       "custom": false,
@@ -929,7 +929,7 @@ window.JX3Data = {
       "kind": "product",
       "tier": 3,
       "source": "制造",
-      "base": 99.97,
+      "base": 96.25,
       "verified": true,
       "origin": "JX3BOX 技艺助手 · 当前版本配方",
       "custom": false,
@@ -33429,6 +33429,36 @@ window.JX3Data = {
   ],
   "serverPrices": {
     "s_mengjiangnan": {
+      "fengwangjiang": 169.24,
+      "shoupijiao": 68.45,
+      "qicaixian": 103.55,
+      "bairanxian": 3.49,
+      "fengyu_yi": 1132.52,
+      "m_m_5_30852": 20,
+      "m_m_5_30853": 124.18,
+      "m_m_5_30828": 4.2,
+      "m_m_5_89165": 10.63,
+      "m_m_5_32000": 0.59,
+      "guajian_bei": 53.66,
+      "baihua_bu": 50.1,
+      "guajian_yao": 82.76,
+      "shuran_bu": 80.88,
+      "m_m_5_32001": 0.61,
+      "shuran_bag": 17,
+      "jinfeng_bag": 6999.7,
+      "wuseshi": 117.74,
+      "m_m_5_30856": 18,
+      "m_m_5_30855": 167.66,
+      "geyin_zhang": 209.89,
+      "m_m_5_89298": 21.1,
+      "m_m_5_30679": 15.27,
+      "m_m_5_32004": 3.63,
+      "m_m_5_30847": 11.3,
+      "m_m_5_30846": 1.39,
+      "yinsi_duan": 96.25,
+      "m_m_5_32003": 0.64,
+      "m_m_5_30848": 18.6,
+      "m_m_5_32002": 0.66,
       "m_m_5_30850": 129.8,
       "m_m_5_30845": 129.39,
       "m_m_5_31397": 6,
