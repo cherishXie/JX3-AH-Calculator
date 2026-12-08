@@ -323,13 +323,3 @@ update JX3BOX prices
 ## 2026-12-05 · 20249c3
 
 update JX3BOX prices
-
-## 2026-12-05 · 8619536
-
-统一 main/dev 物价数据源并避免行情更新弹更新提示
-
-- Sync prices to dev 不再重新抓价，改为合并 main 的价格层并复制 history/trends，两边使用同一套节点
-- 新增 sync-prices-to-dev.mjs 与合并测试；dev 只在 main 价格变化时同步一次
-- price-history 索引每次按日文件重建，修复 11-27/11-30 的 points/lastAt 漂移；新增 check-price-data 校验
-- BUILD\_DATE 改为跟随应用壳文件，行情与 scripts 提交不再触发 PWA 更新提示
-- 更新物价刷新机制流程图与说明
