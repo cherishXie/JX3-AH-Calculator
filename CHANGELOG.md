@@ -2,6 +2,10 @@
 
 由 GitHub Actions 根据最近 200 条提交自动维护；日期使用北京时间。价格更新也记录在此。
 
+## 2026-12-08 · 14af5d3
+
+update JX3BOX prices
+
 ## 2026-12-08 · 38a31d1
 
 update JX3BOX prices
@@ -315,7 +319,3 @@ sync prices to dev
 ## 2026-12-05 · f982b64
 
 update JX3BOX prices
-
-## 2026-12-05 · 11c6e5f
-
-release: 统一物价数据源与更新提示策略
