@@ -2,6 +2,10 @@
 
 由 GitHub Actions 根据最近 200 条提交自动维护；日期使用北京时间。价格更新也记录在此。
 
+## 2026-12-08 · 716fc59
+
+update JX3BOX prices
+
 ## 2026-12-08 · 070d88f
 
 update JX3BOX prices
@@ -329,11 +333,3 @@ update JX3BOX prices
 - price-history 索引每次按日文件重建，修复 11-27/11-30 的 points/lastAt 漂移；新增 check-price-data 校验
 - BUILD\_DATE 改为跟随应用壳文件，行情与 scripts 提交不再触发 PWA 更新提示
 - 更新物价刷新机制流程图与说明
-
-## 2026-12-05 · f800291
-
-编辑器显示制造产物掉率
-
-## 2026-12-05 · 0d375df
-
-按 JX3BOX API 修正配方产出物
