@@ -2,6 +2,10 @@
 
 由 GitHub Actions 根据最近 200 条提交自动维护；日期使用北京时间。价格更新也记录在此。
 
+## 2026-12-08 · 0982da7
+
+update JX3BOX prices
+
 ## 2026-12-08 · 04eaa34
 
 update JX3BOX prices
@@ -315,7 +319,3 @@ release: 固定突破神农/采金采集路线
 ## 2026-12-05 · db1e572
 
 重建小程序离线走势
-
-## 2026-12-05 · fb9781f
-
-sync prices to dev
