@@ -2,6 +2,10 @@
 
 由 GitHub Actions 根据最近 200 条提交自动维护；日期使用北京时间。价格更新也记录在此。
 
+## 2026-12-08 · 1a8f556
+
+update JX3BOX prices
+
 ## 2026-12-08 · eeb4a56
 
 update JX3BOX prices
@@ -341,11 +345,3 @@ update JX3BOX prices
 ## 2026-12-05 · f632482
 
 update JX3BOX prices
-
-## 2026-12-05 · 9a1ac7c
-
-恢复区间产出默认平均 2.5
-
-## 2026-12-05 · 5626714
-
-校准固定价收益与突破金币路线并补充回归测试
