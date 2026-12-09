@@ -313,7 +313,3 @@ update JX3BOX prices
 ## 2026-12-06 · 98c41fb
 
 update JX3BOX prices
-
-## 2026-12-06 · e2632f5
-
-update JX3BOX prices
