@@ -2,7 +2,7 @@
   "name": "jingli-zuoshenme-miniapp",
   "version": "1.0.0",
   "private": true,
-  "description": "精力做什么 · 剑网3 苍生铸世生活技艺与五行石收益计算器（微信 / 小红书小程序）",
+  "description": "\u7cbe\u529b\u505a\u4ec0\u4e48 \u00b7 \u5251\u7f513 \u82cd\u751f\u94f8\u4e16\u751f\u6d3b\u6280\u827a\u4e0e\u4e94\u884c\u77f3\u6536\u76ca\u8ba1\u7b97\u5668\uff08\u5fae\u4fe1 / \u5c0f\u7ea2\u4e66\u5c0f\u7a0b\u5e8f\uff09",
   "scripts": {
     "build:weapp": "taro build --type weapp",
     "build:xhs": "taro build --type xhs",
@@ -48,5 +48,13 @@
     "last 3 versions",
     "Android >= 4.1",
     "ios >= 8"
-  ]
+  ],
+  "overrides": {
+    "@tarojs/components": {
+      "swiper": "12.1.2"
+    },
+    "@tarojs/components-react": {
+      "swiper": "12.1.2"
+    }
+  }
 }
