@@ -3,9 +3,11 @@
    微信小程序、小红书小程序、H5 共用
    ========================================================================= */
 import catalog from './catalog.json';
+import access from './access.json';
 import { num, round } from './format';
 
 export const DATA = catalog;
+const ACCESS = access || { items: {} };
 const CANON = {};
 (DATA.items || []).forEach(function (i) { CANON[i.id] = i; });
 export const SEED_TS = Date.parse(catalog.meta && catalog.meta.priceUpdatedAt) || Date.parse('2026-11-18T09:00:00+08:00');
@@ -114,7 +116,38 @@ export function normalize(saved) {
     });
   }).filter(function (r) { return r.outputs.length > 0; });
 
+  migrateItemAliases(state);
   return state;
+}
+
+// 目录去重后旧物品 ID 的别名（meta.itemAliases：旧 ID → 保留 ID）。
+// 本机手动价、云端行情缓存、自定义配方里的旧 ID 迁到保留 ID；两个 ID 都有值时保留较新的那条。
+function preferAliasValue(from, to) {
+  const stamp = function (x) { return x && typeof x === 'object' ? Number(x.updatedAt || x.t) || 0 : 0; };
+  return stamp(from) > stamp(to);
+}
+function migrateItemAliases(state) {
+  const aliases = (DATA.meta && DATA.meta.itemAliases) || {};
+  const ids = Object.keys(aliases);
+  if (!ids.length) return;
+  const move = function (bucket) {
+    if (!bucket || typeof bucket !== 'object') return;
+    ids.forEach(function (from) {
+      if (!Object.prototype.hasOwnProperty.call(bucket, from)) return;
+      const to = aliases[from];
+      if (!Object.prototype.hasOwnProperty.call(bucket, to) || preferAliasValue(bucket[from], bucket[to])) bucket[to] = bucket[from];
+      delete bucket[from];
+    });
+  };
+  [state.prices, state.marketPrices].forEach(function (byServer) {
+    Object.keys(byServer || {}).forEach(function (sid) { move(byServer[sid]); });
+  });
+  (state.recipes || []).forEach(function (r) {
+    if (!r || !r.custom) return;
+    (r.materials || []).concat(r.outputs || []).forEach(function (x) {
+      if (x && aliases[x.item]) x.item = aliases[x.item];
+    });
+  });
 }
 
 export function hash(str) {
@@ -129,10 +162,11 @@ export function hash(str) {
 export function seedPrice(serverId, item) {
   if (!item) return 0;
   const canonical = (!item.custom && CANON[item.id]) ? CANON[item.id] : item;
-  if (!(canonical.base > 0)) return 0;
+  // 梦江南没有报价时 base 可能仍是 0，但其他服已通过过滤的报价照样可用。
   const bucket = DATA.serverPrices && DATA.serverPrices[serverId];
   const actual = bucket && Number(bucket[canonical.id]);
   if (actual > 0) return round(actual, 2);
+  if (!(canonical.base > 0)) return 0;
   const known = DATA.servers.some(function (s) { return s.id === serverId; });
   if (serverId === 's_mengjiangnan' || known) return round(canonical.base, 2);
   const h = hash(serverId + '|' + canonical.id);
@@ -177,6 +211,36 @@ export function priceOf(state, itemId, serverId) {
   return { v: v, t: SEED_TS, user: false, seed: true, quote: q != null, missing: !(v > 0) };
 }
 
+/* 商店口径（与网页 core.js 一致，由 scripts/build-access-data.mjs 生成 access.json）：
+   c=gold 金币商店常驻 → 已核实 NPC 售价 p 优先；没有核实售价时「NPC 可买·售价待核」，
+   暂按该物品跨服最低的已接受报价估算，全服都没有报价就按缺价处理，不用目录 base 冒充商店价。
+   c=token 代币商店 / c=limited 限时商店 → 按行情价估算，只标注来源。 */
+export function accessOf(itemId) {
+  return (ACCESS.items && ACCESS.items[itemId]) || null;
+}
+
+function crossServerMinQuote(state, itemId) {
+  const all = state && isMarketFresh(state) && state.marketPrices && Object.keys(state.marketPrices).length
+    ? state.marketPrices
+    : (DATA.serverPrices || {});
+  let min = 0;
+  Object.keys(all).forEach(function (sid) {
+    const v = Number(all[sid] && all[sid][itemId]);
+    if (v > 0 && (!min || v < min)) min = v;
+  });
+  return min;
+}
+
+export function shopPriceOf(state, itemId) {
+  const a = accessOf(itemId);
+  if (!a || (a.c && a.c !== 'gold')) return null;
+  const source = a.s || '主城商店';
+  const verified = Number(a.p);
+  if (verified > 0) return { value: verified, source: source, verified: true, pending: false, verifiedAt: a.pv || '' };
+  const estimate = crossServerMinQuote(state, itemId);
+  return { value: estimate > 0 ? estimate : null, source: source, verified: false, pending: true };
+}
+
 function outputQuantity(o, state, applyModifiers) {
   const min = Number(o.qtyMin), max = Number(o.qtyMax);
   const base = min > 0 && max > min ? (min + max) / 2 : num(o.qty);
@@ -193,7 +257,17 @@ function outputQuantity(o, state, applyModifiers) {
 export function unitCost(state, itemId, opts, stack) {
   const serverId = opts.serverId || state.serverId;
   const market = priceOf(state, itemId, serverId);
-  const base = { value: market.v, market: market.v, source: 'market', recipeId: null, missing: !(market.v > 0), seed: market.seed };
+  const marketBase = { value: market.v, market: market.v, source: 'market', recipeId: null, missing: !(market.v > 0), seed: market.seed, manual: !!market.user };
+  // 金币商店：已核实售价 > 待核估价；手动校准价优先。「取最低」再和本服行情比低；待核且全服无报价按缺价处理。
+  const shop = market.user ? null : shopPriceOf(state, itemId);
+  let base = marketBase;
+  if (shop && (!(shop.value > 0) || opts.basis !== 'min' || shop.value <= market.v || !(market.v > 0))) {
+    base = {
+      value: shop.value > 0 ? shop.value : 0, market: market.v, source: 'vendor', recipeId: null,
+      missing: !(shop.value > 0), seed: false, vendor: true, vendorSource: shop.source,
+      vendorVerified: !!shop.verified, vendorPending: !!shop.pending, manual: false
+    };
+  }
   if (opts.basis !== 'min') return base;
   stack = stack || [];
   if (stack.indexOf(itemId) !== -1) return base;
@@ -213,7 +287,7 @@ export function unitCost(state, itemId, opts, stack) {
       best = { value: unit, market: market.v, source: 'craft', recipeId: r.id, missing: false, seed: false };
     }
   });
-  if (best && (market.v <= 0 || best.value < market.v - 1e-9)) return best;
+  if (best && (base.value <= 0 || best.value < base.value - 1e-9)) return best;
   return base;
 }
 
@@ -225,6 +299,7 @@ export function calcRecipe(state, recipe, opts, stack) {
   if (recipe.kind !== 'gather') {
     (recipe.materials || []).forEach(function (m) {
       const item = findItem(state, m.item);
+      const a = accessOf(m.item);
       const uc = unitCost(state, m.item, opts, stack);
       const sub = uc.value * m.qty;
       materialCost += sub;
@@ -232,7 +307,10 @@ export function calcRecipe(state, recipe, opts, stack) {
       materials.push({
         itemId: m.item, name: item ? item.name : m.item, qty: m.qty,
         unit: uc.value, sub: sub, market: uc.market,
-        source: uc.source, recipeId: uc.recipeId, missing: uc.missing, seed: uc.seed
+        source: uc.source, recipeId: uc.recipeId, missing: uc.missing, seed: uc.seed,
+        vendor: !!uc.vendor, vendorSource: uc.vendorSource || null,
+        vendorVerified: !!uc.vendorVerified, vendorPending: !!uc.vendorPending, manual: !!uc.manual,
+        token: !!(a && a.c === 'token'), limited: !!(a && a.c === 'limited'), accessSource: a ? (a.s || '') : ''
       });
     });
   }

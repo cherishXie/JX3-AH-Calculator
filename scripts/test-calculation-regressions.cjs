@@ -21,7 +21,7 @@ const gather = { ...makeRecipe('gather', [{ item: 'bonus', qty: 2, qtyMin: 2, qt
 const quotesA = { raw: 5, mid: 20, main: 30, bonus: 10 };
 const quotesB = { raw: 6, mid: 24, main: 40, bonus: 12 };
 const catalog = {
-  meta: { seedVersion: 'test', priceUpdatedAt: '2026-12-05T12:00:00+08:00' },
+  meta: { seedVersion: 'test', priceUpdatedAt: '2026-12-05T12:00:00+08:00', itemAliases: { old_main: 'main', old_raw: 'raw' } },
   skills: [{ id: 'pengren', name: '烹饪', type: 'craft' }],
   tiers: [{ id: 1, name: '凡品' }],
   servers: [{ id: 'a', name: '甲服' }, { id: 'b', name: '乙服' }],
@@ -135,13 +135,90 @@ for (const base of ['assets', 'minitool/assets']) {
   near(fallback.energy, 30, '自造精力计入制作收益');
   assert.equal(fallback.outputs.find((o) => o.itemId === 'bonus').sub, null, '缺价副产物保留缺价状态');
 
+  // 金币商店材料：售价待核按跨服最低报价（甲服 5、乙服 6 → 5），已核实售价优先，代币商店按本服行情。
+  const rawEntry = window.JX3Access.items.raw = { t: 'vendor', v: 1, c: 'gold', s: '测试商店' };
+  checkVendor((id) => Calc.unitCost(id, { serverId: 'b', basis: 'market' }), rawEntry, base);
+  near(Profit.vendorPrice(pointB, 'raw'), 5, base + ' 制作收益与生活技艺同口径');
+  delete window.JX3Access.items.raw;
+
   Store.state.stonePrices = stonePrices;
   checkStone(Stone.evalRecipe(stoneRecipe));
+
+  // 目录去重：本机以旧 ID 保存的手动价 / 固定价 / 自定义配方迁到保留 ID，保留 ID 已有值时不覆盖。
+  const migrated = Store.normalize({
+    schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items,
+    recipes: [aliasRecipe()],
+    prices: { a: { old_main: { v: 7, t: 1 }, old_raw: { v: 3, t: 1 }, raw: { v: 9, t: 1 } } },
+    fixedPrices: { old_main: { v: 11, source: '手动' } }
+  });
+  checkAliasMigration(migrated, base);
+  near(migrated.fixedPrices.main.v, 11, base + ' 旧 ID 固定价迁到保留 ID');
+  assert.equal(migrated.fixedPrices.old_main, undefined);
+  const collided = checkAliasCollision((s) => Store.normalize(s), base, {
+    fixedPrices: { old_main: { v: 11, source: '手动', updatedAt: 300 }, main: { v: 2, source: '手动', updatedAt: 100 } }
+  });
+  near(collided.fixedPrices.main.v, 11, base + ' 两个 ID 都有固定价时保留较新的那条');
+
+  // base 为 0（梦江南没有报价）时仍使用本服已接受的报价；本服没有报价仍为缺价。
+  quotesB.never = 15;
+  near(Store.price('b', 'never').v, 15, base + ' base 为 0 时用本服报价');
+  assert.equal(Store.price('a', 'never').missing, true, base + ' base 为 0 且本服无报价时缺价');
+  delete quotesB.never;
+
+  // 金币商店材料待核且全服无报价时不能「固定」：手头只有交易行 base，不能顶替商店价。
+  const neverItem = catalog.items.find((i) => i.id === 'never');
+  neverItem.base = 3;
+  window.JX3Access.items.never = { t: 'vendor', v: 1, c: 'gold', s: '测试商店' };
+  assert.equal(Store.toggleFixedPrice('never', true), false, base + ' 待核且无报价的商店材料不用 base 固定');
+  assert.equal(Store.fixedPrice('never'), null);
+  delete window.JX3Access.items.never;
+  neverItem.base = 0;
+}
+
+function aliasRecipe() {
+  return { ...makeRecipe('c_recipe_1', [{ item: 'old_main', qty: 1 }], [{ item: 'old_raw', qty: 1 }], 0), custom: true };
+}
+// 两个 ID 都有手动价时保留较新的那条：旧 ID 较新就覆盖保留 ID，反之不覆盖。
+function checkAliasCollision(normalize, label, extra) {
+  const state = normalize({
+    schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items, recipes: [],
+    prices: { a: { old_raw: { v: 3, t: 200 }, raw: { v: 9, t: 100 }, old_main: { v: 7, t: 100 }, main: { v: 8, t: 200 } } },
+    ...extra
+  });
+  near(state.prices.a.raw.v, 3, label + ' 旧 ID 的手动价较新时覆盖保留 ID');
+  near(state.prices.a.main.v, 8, label + ' 保留 ID 的手动价较新时不被覆盖');
+  assert.equal(state.prices.a.old_raw, undefined);
+  return state;
+}
+// 金币商店材料：售价待核按跨服最低报价（甲服 5、乙服 6 → 5），已核实售价优先，代币商店按本服行情（乙服 6）。
+function checkVendor(unitCost, entry, label) {
+  const pending = unitCost('raw');
+  assert.deepEqual([pending.source, pending.vendorPending], ['vendor', true], label + ' 金币商店材料售价待核');
+  near(pending.value, 5, label + ' 待核估价取跨服最低报价');
+  entry.p = 4;
+  const verified = unitCost('raw');
+  assert.equal(verified.vendorVerified, true, label + ' 已核实售价');
+  near(verified.value, 4, label + ' 已核实售价优先');
+  delete entry.p;
+  entry.c = 'token';
+  const token = unitCost('raw');
+  assert.equal(token.source, 'market', label + ' 代币商店按行情');
+  near(token.value, 6, label + ' 代币商店按本服行情价');
+  entry.c = 'gold';
+}
+function checkAliasMigration(state, label) {
+  near(state.prices.a.main.v, 7, label + ' 旧 ID 手动价迁到保留 ID');
+  near(state.prices.a.raw.v, 9, label + ' 保留 ID 已有手动价时不覆盖');
+  assert.equal(state.prices.a.old_main, undefined);
+  assert.equal(state.prices.a.old_raw, undefined);
+  const custom = state.recipes.find((r) => r.id === 'c_recipe_1');
+  assert.deepEqual([custom.outputs[0].item, custom.materials[0].item], ['main', 'raw'], label + ' 自定义配方引用改指保留 ID');
 }
 
 // Miniapp source uses ESM with extensionless imports and JSON handled by Taro.
 // Load the pure modules with the same dependencies and deterministic fixture.
-const modules = new Map([['catalog.json', catalog]]);
+const miniAccess = { items: {} };
+const modules = new Map([['catalog.json', catalog], ['access.json', miniAccess]]);
 function miniModule(file) {
   if (!modules.has(file)) {
     const source = read(`miniapp/src/shared/${file}`)
@@ -167,4 +244,20 @@ assert.equal(row.calc.missingOutputs, 0);
 near(Engine.simulate([row], 25).profit, 40, '小程序精力组合');
 mini.stonePrices = stonePrices;
 checkStone(miniModule('stones.js').evalStoneRecipe(mini, 'a', stoneRecipe));
+const miniRaw = miniAccess.items.raw = { c: 'gold', s: '测试商店' };
+checkVendor((id) => Engine.unitCost(mini, id, { serverId: 'b', basis: 'market' }), miniRaw, 'miniapp');
+delete miniAccess.items.raw;
+const miniMigrated = Engine.normalize({
+  schema: 4, seedVersion: 'old', serverId: 'a', servers: catalog.servers, items: catalog.items,
+  recipes: [aliasRecipe()],
+  prices: { a: { old_main: { v: 7, t: 1 }, old_raw: { v: 3, t: 1 }, raw: { v: 9, t: 1 } } },
+  marketPrices: { b: { old_main: 41, main: 40, old_raw: 6 } }
+});
+checkAliasMigration(miniMigrated, 'miniapp');
+assert.deepEqual(miniMigrated.marketPrices.b, { main: 40, raw: 6 }, '小程序云端行情缓存同样迁移，保留 ID 已有值时不覆盖');
+checkAliasCollision((s) => Engine.normalize(s), 'miniapp', {});
+quotesB.never = 15;
+near(Engine.priceOf(mini, 'never', 'b').v, 15, '小程序 base 为 0 时用本服报价');
+assert.equal(Engine.priceOf(mini, 'never', 'a').missing, true, '小程序 base 为 0 且本服无报价时缺价');
+delete quotesB.never;
 console.log('PASS: cross-channel calculation, fixed-price lifecycle, craft chains, trends, plans, stones');

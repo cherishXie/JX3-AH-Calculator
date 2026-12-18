@@ -155,6 +155,65 @@ function fixture() {
   assert.equal(other.priceOfIndex(0).src, 'breakthrough-jx3box');
 }
 {
+  // 目录去重后（2026-12-18）：优先 gameKey；缺 gameKey 时从 ID 推导，只去掉第三段数字后缀。
+  const getState = () => ({ serverId: 'test', settings: { basis: 'market', taxRate: .05 }, fixedPrices: { m_x_7_112790_2: { v: 30 } } });
+  const cat = { meta: {}, skills: [], items: [
+    { id: 'm_x_5_30842', name: '紫苏' },
+    { id: 'm_x_7_112790_2', name: '无观鞋·内·荒' },
+    { id: 'm_x_7_112789', name: '无观鞋·内·荒' },
+    { id: 'm_x_9_1', gameKey: '9_2', name: '换 key 物品' }
+  ], serverPrices: { test: { m_x_5_30842: 4, m_x_7_112789: 21, m_x_9_1: 8 } } };
+  const bt = { meta: { levelCap: 50, expModel: { base: 500, step: 25 } }, recipes: [], gates: {}, prices: { test: [1, 2, 3, 4, 5] }, items: [
+    { n: '紫苏', k: '5_30842' }, { n: '无观鞋·内·荒', k: '7_112790' }, { n: '无观鞋·内·荒', k: '7_112789' },
+    { n: '换 key 物品', k: '9_2' }, { n: '换 key 物品', k: '9_1' }
+  ] };
+  const model = createModel(bt, cat, getState);
+  const at = (i) => [model.priceOfIndex(i).v, model.priceOfIndex(i).src];
+  assert.deepEqual(at(0), [4, 'catalog-jx3box'], '5_30842 keeps its two-segment key');
+  assert.deepEqual(at(1), [30, 'fixed'], 'm_x_7_112790_2 maps to key 7_112790, so its fixed price applies');
+  assert.deepEqual(at(2), [21, 'catalog-jx3box'], 'the same-name sibling 7_112789 keeps its own quote');
+  assert.deepEqual(at(3), [8, 'catalog-jx3box'], 'gameKey wins over the id-derived key');
+  assert.deepEqual(at(4), [5, 'breakthrough-jx3box'], 'the id-derived key is ignored when gameKey exists');
+}
+{
+  // 商店口径：金币商店材料 / 晋秩材料买入按已核实 NPC 售价；未核实时按目录各服报价最低值估算（售价待核），
+  // 全服无报价为缺价；用户手动价仍优先；代币商店按行情；产出卖价和「全按交易行」参考价不变。
+  const { cat, bt, state } = fixture();
+  cat.serverPrices.other = { [named[0].id]: 3, [named[2].id]: 6 };
+  const access = { items: { [named[0].id]: { t: 'vendor', v: 1, c: 'gold', s: '测试商店' }, [named[2].id]: { c: 'gold', s: '测试商店' } } };
+  const model = createModel(bt, cat, () => state, () => access);
+  const buy = (i) => [model.buyPriceOfIndex(i).v, model.buyPriceOfIndex(i).src];
+  assert.deepEqual(buy(0), [3, 'vendor-pending'], 'pending vendor material uses the cross-server minimum');
+  assert.equal(model.priceOfIndex(0).v, 5, 'the market/sale price is unchanged');
+  const r = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([r.levels[0].econ.mats[0].unit, r.levels[0].econ.mats[0].src], [3, 'vendor-pending'], 'recipe materials are bought at the vendor estimate');
+  assert.deepEqual([r.gates[0].items[0].unit, r.gates[0].items[0].src, r.gates[0].items[0].market], [6, 'vendor-pending', 7], 'gate items too; the market column stays the plain quote');
+  access.items[named[0].id].p = 2;
+  assert.deepEqual(buy(0), [2, 'vendor'], 'a verified NPC price wins');
+  // 「取最低」口径与网页 core.js 一致：商店价高于本服行情时按行情买入；「行情」口径仍按商店价。
+  access.items[named[0].id].p = 8;
+  access.items[named[2].id].p = 9;
+  state.settings.basis = 'min';
+  const cheap = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([cheap.levels[0].econ.mats[0].unit, cheap.levels[0].econ.mats[0].src], [5, 'catalog-jx3box'], 'the min basis buys from the market when it is cheaper than the shop');
+  assert.deepEqual([cheap.gates[0].items[0].unit, cheap.gates[0].items[0].src], [7, 'catalog-jx3box'], 'gate items follow the same min comparison');
+  state.settings.basis = 'market';
+  const shopFirst = model.analyze('duanzao', 'gold', 'mid');
+  assert.deepEqual([shopFirst.levels[0].econ.mats[0].unit, shopFirst.gates[0].items[0].unit], [8, 9], 'the market basis keeps the shop price');
+  access.items[named[0].id].p = 2;
+  delete access.items[named[2].id].p;
+  state.prices = { test: { [named[0].id]: { v: 9 } } };
+  assert.deepEqual(buy(0), [9, 'manual'], 'a manual price still overrides the vendor price');
+  state.prices = {};
+  access.items[named[0].id].c = 'token';
+  assert.deepEqual(buy(0), [5, 'catalog-jx3box'], 'token shops are priced at the market quote');
+  access.items[named[0].id].c = 'gold';
+  delete access.items[named[0].id].p;
+  delete cat.serverPrices.test[named[0].id];
+  delete cat.serverPrices.other[named[0].id];
+  assert.deepEqual(buy(0), [null, 'vendor-pending'], 'no quote on any server means missing, not the snapshot');
+}
+{
   const { model, bt } = fixture();
   bt.recipes[0].o[0] = [1, 1, 5, .5];
   bt.recipes.splice(1);
