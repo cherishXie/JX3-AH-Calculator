@@ -38,7 +38,7 @@ const SID = C.Store.state.serverId;
     });
   });
   assert.equal(ranges, 169, '当前目录应有 169 个区间产物');
-  assert.match(D.meta.seedVersion, /^v3\.11-recipe-output/, 'seedVersion 应升级以迁移已有本地配方');
+  assert.match(D.meta.seedVersion, /^v3\.12-season2-recipes/, 'seedVersion 应升级以迁移已有本地配方');
 }
 
 // 1. 区间产量：2~3 必须按 2.5 计，不能按数据里的 qty=2 计。
@@ -68,7 +68,10 @@ const SID = C.Store.state.serverId;
 {
   const r = D.recipes.find((x) => x.name === '风语·鲜肉包子');
   const out = r.outputs[0];
-  const point = { quotes: D.serverPrices[SID] || {}, catalog: Object.fromEntries(D.items.map((i) => [i.id, i.base])) };
+  const quotes = Object.assign({}, D.serverPrices[SID] || {});
+  // 部分材料（如「血」）当日本服无有效报价，补一个测试价避免依赖行情快照波动。
+  if (!(quotes['m_m_5_30825'] > 0)) quotes['m_m_5_30825'] = 0.02;
+  const point = { quotes, catalog: Object.fromEntries(D.items.map((i) => [i.id, i.base])) };
   const ev = P.evaluate(out.item, point, 0.05);
   assert.equal(ev.ok, true, '制作收益应可核算');
   near(ev.qty, 2.5, '制作收益区间产量取中点');
@@ -84,7 +87,7 @@ const SID = C.Store.state.serverId;
 
 // 4. 固定材料：采购链标记固定，且不再回退商店/行情。
 {
-  const r = D.recipes.find((x) => x.name === '巴山凝神丹');
+  const r = D.recipes.find((x) => x.name === '苍生·巴山凝神丹');
   const mat = r.materials[0].item;
   C.Store.setFixedPrice(mat, 12.34, '手动');
   const point = { quotes: D.serverPrices[SID] || {}, catalog: Object.fromEntries(D.items.map((i) => [i.id, i.base])) };

@@ -103,7 +103,7 @@ assert.equal(restoredRow.unit, shopBefore.value, '清除手动价后应回退商
 assert.equal(restoredRow.vendor, true);
 
 // 代币商店材料在配方行里单独标记，且不套用金币商店价
-const basan = D.recipes.find((r) => r.name === '巴山凝神丹');
+const basan = D.recipes.find((r) => r.name === '苍生·巴山凝神丹');
 const basanCalc = C.Calc.recipe(basan, { serverId: 's_mengjiangnan', basis: 'market' });
 const wuwei = basanCalc.materials.find((m) => m.itemId === 'm_m_5_30835');
 assert.equal(wuwei.vendor, false, '五味子不应按金币商店价');
@@ -119,8 +119,8 @@ const point = {
   quotes: D.serverPrices.s_mengjiangnan || {},
   catalog: Object.fromEntries(D.items.map((i) => [i.id, i.base]))
 };
-const ev = P.evaluate('m_m_5_89328', point, 0.05); // 巴山凝神丹
-assert.equal(ev.ok, true, '巴山凝神丹应可完整核算');
+const ev = P.evaluate('m_m_5_89328', point, 0.05); // 苍生·巴山凝神丹
+assert.equal(ev.ok, true, '苍生·巴山凝神丹应可完整核算');
 assert.ok(ev.chain.some((row) => row.path === '商店'), '采购链应包含商店价材料');
 assert.equal(ev.path, '商店+购买');
 const vendorChain = ev.chain.filter((row) => row.path === '商店');

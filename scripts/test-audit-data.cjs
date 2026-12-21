@@ -55,7 +55,7 @@ const gradeOf = (name) => {
 };
 assert.equal(gradeOf('玄元星平衫').g, 'C');
 assert.ok(gradeOf('玄元星平衫').b.includes('玄元星平衫'), '玄元星平衫产出无本服报价，应计入瓶颈');
-assert.equal(gradeOf('巴山凝神丹').g, 'A');
+assert.equal(gradeOf('苍生·巴山凝神丹').g, 'A');
 assert.equal(gradeOf('苍生·絮泊磨石（疗伤）').g, 'A');
 assert.equal(gradeOf('定魂丹砂').g, 'C');
 assert.equal(gradeOf('归营旌').g, 'C', '跨服严格视图归营旌 C');
