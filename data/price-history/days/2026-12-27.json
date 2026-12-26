@@ -5,7 +5,7 @@
   "catalogVersion": "v3.11-recipe-output",
   "itemCount": 1117,
   "createdAt": "2026-12-27T00:07:52+08:00",
-  "updatedAt": "2026-12-27T00:07:52+08:00",
+  "updatedAt": "2026-12-27T00:34:16+08:00",
   "base": {
     "at": "2026-12-27T00:07:52+08:00",
     "requested": ["s_mengjiangnan","s_pozhenzi","s_dielianhua","s_jiandan","s_youyuelun","s_longzheng","s_changancheng","s_douzhuang","s_qiankun","s_weiwo","s_juedai","s_tianeping","s_feilong","s_jiutian","s_meijianxue","s_shanhai","s_aoxue"],
@@ -53,5 +53,6 @@
     }
   },
   "samples": [
+    {"at":"2026-12-27T00:34:16+08:00","requested":["s_mengjiangnan","s_pozhenzi","s_dielianhua","s_jiandan","s_youyuelun","s_longzheng","s_changancheng","s_douzhuang","s_qiankun","s_weiwo","s_juedai","s_tianeping","s_feilong","s_jiutian","s_meijianxue","s_shanhai","s_aoxue"],"coverage":{"s_mengjiangnan":[777,55,340],"s_pozhenzi":[481,62,636],"s_dielianhua":[440,31,677],"s_jiandan":[448,42,669],"s_youyuelun":[515,37,602],"s_longzheng":[557,46,560],"s_changancheng":[491,42,626],"s_douzhuang":[565,41,552],"s_qiankun":[622,49,495],"s_weiwo":[745,56,372],"s_juedai":[567,51,550],"s_tianeping":[774,56,343],"s_feilong":[433,51,684],"s_jiutian":[286,37,831],"s_meijianxue":[332,47,785],"s_shanhai":[294,15,823],"s_aoxue":[210,27,907]},"source":"update","stones":{"s_aoxue":{"6":579.9}}}
   ]
 }
