@@ -144,6 +144,10 @@ for (const base of ['assets', 'minitool/assets']) {
 const modules = new Map([['catalog.json', catalog]]);
 function miniModule(file) {
   if (!modules.has(file)) {
+    if (file.endsWith('.json')) {
+      modules.set(file, JSON.parse(read(`miniapp/src/shared/${file}`)));
+      return modules.get(file);
+    }
     const source = read(`miniapp/src/shared/${file}`)
       .replace(/^import (.+) from '\.\/(.+)';$/gm, (_, binding, dep) =>
         `const ${binding} = load('${path.extname(dep) ? dep : dep + '.js'}');`)
@@ -159,10 +163,13 @@ const Engine = miniModule('engine.js');
 const mini = Engine.seedState();
 mini.serverId = 'a';
 mini.settings.taxRate = 0.1;
+mini.settings.critRate = 0;
+mini.settings.realizableMode = false;
 const row = Engine.rowsOf(mini, { basis: 'min' }).find((r) => r.recipe.id === craft.id);
 near(row.calc.outputValueGross, 50, '小程序产值与 Web 一致');
 near(row.calc.materialCost, 24, '小程序自制成本按期望产量');
 near(row.calc.profit, 20, '小程序利润与 Web 一致');
+near(row.calc.realProfit, 17.75, '小程序实战口径计入滑点折算');
 assert.equal(row.calc.missingOutputs, 0);
 near(Engine.simulate([row], 25).profit, 40, '小程序精力组合');
 mini.stonePrices = stonePrices;

@@ -1,7 +1,7 @@
 import { View, Text, Picker } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
-import { applyTheme } from '../shared/theme';
+import { applyTheme, THEME_LIST, getThemeMeta } from '../shared/theme';
 
 export default function TopBar(props) {
   const [state, actions] = useStore();
@@ -38,13 +38,15 @@ export default function TopBar(props) {
         <View
           className='icon-btn'
           onClick={function () {
-            const next = state.settings.theme === 'dark' ? 'light' : 'dark';
+            const ids = THEME_LIST.map(function (t) { return t.id; });
+            const cur = ids.indexOf(state.settings.theme);
+            const next = ids[(cur + 1) % ids.length];
             actions.setTheme(next);
             applyTheme(next);
-            Taro.showToast({ title: next === 'light' ? '已切换为亮色' : '已切换为暗色', icon: 'none' });
+            Taro.showToast({ title: '已切换「' + getThemeMeta(next).name + '」', icon: 'none' });
           }}
         >
-          {state.settings.theme === 'dark' ? '☀' : '☾'}
+          🎨
         </View>
         <View
           className='icon-btn'

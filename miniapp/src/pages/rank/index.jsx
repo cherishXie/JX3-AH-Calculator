@@ -1,22 +1,27 @@
 import withTheme from '../../components/withTheme';
 import { useMemo, useState } from 'react';
-import { View, Text, Input } from '@tarojs/components';
+import { View, Text, Image, Input } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
-import PageHeader from '../../components/PageHeader';
-import Section from '../../components/Section';
+import StageHeader from '../../components/StageHeader';
+import BasketBar from '../../components/BasketBar';
 import Seg from '../../components/Seg';
 import Toggle from '../../components/Toggle';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import { useStore } from '../../store';
-import { DATA, rowsOf } from '../../shared/engine';
+import { DATA, rowsOf, findServer, findItem } from '../../shared/engine';
 import { gradeOf, isVisibleGrade } from '../../shared/landability';
 import { fmt, fmtInt } from '../../shared/format';
+import { vibrate } from '../../shared/haptics';
+import { getTheme, getThemeMeta } from '../../shared/theme';
+import { getIconUri, getStarIconUri } from '../../shared/icons';
+import { favKeyOf, isFavorited } from '../../shared/watchlist';
+import { usePageShare, buildPath } from '../../shared/share';
 
 const PAGE_SIZE = 30;
 
 function Rank() {
-  const [state] = useStore();
+  const [state, actions] = useStore();
   const router = useRouter();
   const [q, setQ] = useState('');
   const [type, setType] = useState('all');
@@ -24,6 +29,12 @@ function Rank() {
   const [onlyComplete, setOnlyComplete] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
+
+  const meta = getThemeMeta(getTheme(state));
+  const hapticsOn = state.settings && state.settings.haptics !== false;
+  const searchIcon = useMemo(function () { return getIconUri('search', meta.muted, meta.iconStroke); }, [meta.muted, meta.iconStroke]);
+  const starOnUri = useMemo(function () { return getStarIconUri(true, meta.onStar, meta.lineStrong, 2); }, [meta.onStar, meta.lineStrong]);
+  const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', meta.lineStrong, 2); }, [meta.lineStrong]);
 
   const rows = useMemo(function () {
     return rowsOf(state, { serverId: state.serverId, basis: state.settings.basis });
@@ -48,85 +59,128 @@ function Rank() {
   const visible = filtered.slice(0, limit);
   const profitable = filtered.filter(function (r) { return !r.calc.missing && r.calc.profit > 0; }).length;
   const missing = filtered.filter(function (r) { return r.calc.missing; }).length;
-  const maxPer = filtered.length ? Math.max.apply(null, filtered.map(function (r) { return Math.max(0, r.calc.perEnergy || 0); })) : 0;
+  const server = findServer(state, state.serverId) || { name: '本服' };
 
   function openRecipe(id) {
     Taro.navigateTo({ url: '/pages/recipe/index?id=' + id });
   }
 
+  usePageShare(function () {
+    return {
+      title: '【' + server.name + '】生活技艺收益排行 · ' + filtered.length + ' 个配方金/精力速查',
+      path: buildPath('/pages/rank/index', { server: state.serverId, skill: skillId || undefined })
+    };
+  });
+
   return (
-    <View className='v2-page'>
-      <PageHeader />
+    <View className='v5-page'>
+      <StageHeader
+        back
+        title='配方收益排行'
+        sub={server.name + ' · ' + filtered.length + ' 项配方 · ' + profitable + ' 项盈利'}
+      />
 
-      <View className='v2-hero'>
-        <View className='v2-kicker'>全部配方 · 金/精力</View>
-        <View className='v2-h1'>收益<Text style={{ color: '#fd7b4c' }}>排行</Text></View>
-        <View className='v2-hero-sub'>{filtered.length} 个配方 · {profitable} 个盈利 · {missing} 个待补价</View>
+      <View className='v5-card-featured'>
+        <Text className='v5-title-md'>全部配方 · 金/点精力</Text>
+        <Text className='v2-tiny' style={{ marginTop: '6rpx' }}>
+          {filtered.length} 个配方 · {profitable} 个盈利 · {missing} 个待补价
+        </Text>
+        <View className='v5-search' style={{ marginTop: '14rpx' }}>
+          <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
+          <Input
+            className='v2-input'
+            value={q}
+            placeholder='搜索配方 / 产物'
+            placeholderStyle={'color:' + meta.muted}
+            onInput={function (e) { setQ(e.detail.value); setLimit(PAGE_SIZE); }}
+          />
+        </View>
       </View>
 
-      <View className='v2-search' style={{ marginTop: '18rpx' }}>
-        <Text className='v2-search-ic'>搜</Text>
-        <Input
-          className='v2-input'
-          value={q}
-          placeholder='配方 / 产物'
-          placeholderStyle='color:var(--muted-3)'
-          onInput={function (e) { setQ(e.detail.value); setLimit(PAGE_SIZE); }}
-        />
-      </View>
-
-      <View className='v2-chip-row' style={{ marginTop: '14rpx' }}>
-        <View hoverClass='v2-pressed' hoverStayTime={80} className={'v2-chip' + (!skillId ? ' on' : '')} onClick={function () { setSkillId(''); setLimit(PAGE_SIZE); }}>全部技艺</View>
+      <View className='v5-chip-row'>
+        <View className={'v5-chip v5-press' + (!skillId ? ' on' : '')} onClick={function () { setSkillId(''); setLimit(PAGE_SIZE); }}><Text className='v5-unskew'>全部技艺</Text></View>
         {DATA.skills.map(function (s) {
           return (
-            <View key={s.id} className={'v2-chip' + (skillId === s.id ? ' on' : '')} onClick={function () { setSkillId(s.id); setLimit(PAGE_SIZE); }}>
-              {s.name}
+            <View key={s.id} className={'v5-chip v5-press' + (skillId === s.id ? ' on' : '')} onClick={function () { setSkillId(s.id); setLimit(PAGE_SIZE); }}>
+              <Text className='v5-unskew'>{s.name}</Text>
             </View>
           );
         })}
       </View>
 
-      <View style={{ marginTop: '16rpx' }}>
+      <View style={{ marginTop: '14rpx' }}>
         <Seg value={type} options={[{ value: 'all', label: '全部' }, { value: 'craft', label: '制造' }, { value: 'gather', label: '采集' }]} onChange={function (v) { setType(v); setLimit(PAGE_SIZE); }} />
       </View>
-      <View style={{ marginTop: '14rpx' }}>
+      <View className='v5-card' style={{ marginTop: '14rpx', padding: '10rpx 22rpx' }}>
         <Toggle label='只看有报价（排除缺价）' value={onlyComplete} onChange={function (v) { setOnlyComplete(v); setLimit(PAGE_SIZE); }} />
       </View>
 
-      <Section title='配方列表' sub={visible.length + ' / ' + filtered.length} right={<Text className='v2-more' onClick={function () { setQ(''); setType('all'); setSkillId(''); setOnlyComplete(false); setShowAll(false); setLimit(PAGE_SIZE); }}>重置</Text>}>
-        <View className='v2-rows'>
-          {visible.map(function (r, i) {
-            const w = maxPer > 0 && r.calc.perEnergy > 0 ? Math.max(6, Math.round((r.calc.perEnergy / maxPer) * 100)) : 0;
-            return (
-              <View className='v2-row' key={r.recipe.id} onClick={function () { openRecipe(r.recipe.id); }}>
-                {w ? <View className='v2-bar' style={{ width: w + '%' }} /> : null}
-                <Text className={'v2-no' + (i === 0 ? ' top' : '')}>{i + 1}</Text>
-                <View className='v2-row-main'>
-                  <View className='v2-flex' style={{ gap: '8rpx' }}>
-                    <Text className='v2-row-nm'>{r.recipe.name}</Text>
-                    <Text className={'v2-tag ' + gradeOf(r.recipe, state.serverId).cls}>{gradeOf(r.recipe, state.serverId).label}</Text>
+      <View className='v5-sec-h'>
+        <Text className='v5-sec-t'>配方列表 ({visible.length} / {filtered.length})</Text>
+        <Text className='v5-sec-s' onClick={function () { setQ(''); setType('all'); setSkillId(''); setOnlyComplete(false); setShowAll(false); setLimit(PAGE_SIZE); }}>重置</Text>
+      </View>
+
+      <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
+        {visible.map(function (r, i) {
+          const outId = r.recipe.outputs && r.recipe.outputs[0] && r.recipe.outputs[0].item;
+          const outItem = outId ? findItem(state, outId) : null;
+          const starred = outId ? isFavorited(state, favKeyOf('item', outId)) : false;
+          const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
+          const g = gradeOf(r.recipe, state.serverId);
+          return (
+            <View className='v5-row' key={r.recipe.id}>
+              {outId ? (
+                <View
+                  className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
+                  onClick={function () {
+                    vibrate('light', hapticsOn);
+                    const added = actions.toggleFavorite(favKeyOf('item', outId));
+                    Taro.showToast({ title: added ? ('已关注「' + ((outItem && outItem.name) || r.recipe.name) + '」') : '已取消收藏关注', icon: 'none' });
+                  }}
+                >
+                  <View className='v5-unskew'>
+                    <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
                   </View>
-                  <Text className='v2-row-ds'>{r.skill.name} · {r.tier.name} · {fmtInt(r.calc.energy)} 精力 · 利润 {fmt(r.calc.profit, 0)}</Text>
                 </View>
-                <View className='v2-row-val'>
-                  <Text className={'v2-row-v ' + (r.calc.missing ? 'v2-muted' : r.calc.perEnergy >= 0 ? 'v2-pos' : 'v2-neg')}>
-                    {r.calc.missing ? '待补价' : fmt(r.calc.perEnergy, 2)}
-                  </Text>
-                  <Text className='v2-row-u'>金 / 点精力</Text>
+              ) : null}
+              <View className='v5-row-main' onClick={function () { openRecipe(r.recipe.id); }}>
+                <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+                  <Text className='v5-num' style={{ fontSize: '23rpx', fontWeight: 900, color: i === 0 ? 'var(--primary-ink)' : 'var(--ink-3)' }}>{i + 1}</Text>
+                  <Text className='v5-row-nm'>{r.recipe.name}</Text>
+                  <Text className={'v5-pill ' + (g.cls || 'info')}><Text className='v5-unskew'>{g.label}</Text></Text>
                 </View>
+                <Text className='v5-row-ds'>{r.skill.name} · {r.tier.name} · {fmtInt(r.calc.energy)} 精力 · 利润 {fmt(r.calc.profit, 0)}</Text>
               </View>
-            );
-          })}
-        </View>
+              <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
+                <Text className={'v5-num ' + (r.calc.missing ? 'v5-muted' : r.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '27rpx', fontWeight: 900 }}>
+                  {r.calc.missing ? '待补价' : fmt(r.calc.perEnergy, 2)}
+                </Text>
+                <Text className='v5-muted'>金/点</Text>
+              </View>
+              <View
+                className={'v5-btn v5-btn-sm v5-press' + (inCnt ? '' : ' v5-btn-soft')}
+                onClick={function () {
+                  vibrate('medium', hapticsOn);
+                  actions.addBasket(r.recipe.id, 1);
+                  Taro.showToast({ title: '已加入备料单 +1 次', icon: 'none' });
+                }}
+              >
+                <Text className='v5-unskew-lg'>{inCnt ? '×' + inCnt + '＋' : '＋备料'}</Text>
+              </View>
+            </View>
+          );
+        })}
         {!visible.length ? <Empty title='没有匹配的配方' desc='换个关键词或清空筛选。' /> : null}
-        {filtered.length > visible.length ? (
-          <View hoverClass='v2-pressed' hoverStayTime={80} className='v2-btn ghost block' style={{ marginTop: '16rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
-            加载更多 · {visible.length} / {filtered.length}
-          </View>
-        ) : null}
-      </Section>
+      </View>
+
+      {filtered.length > visible.length ? (
+        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+          <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {filtered.length}</Text>
+        </View>
+      ) : null}
 
       <DataNote />
+      <BasketBar />
     </View>
   );
 }

@@ -1,15 +1,76 @@
-/* 物价走势小程序适配：优先读微信云数据库历史，失败回退打包快照。 */
+/* 物价走势小程序适配：优先读微信云数据库历史，失败回退打包快照（微信端放 market 分包零主包增重）。 */
 import Taro from '@tarojs/taro';
 import catalog from './catalog.json';
-import BUNDLED from './trends.json';
 import { CLOUD_ENV, isCloudConfigured } from './cloudConfig';
 
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 const CACHE_KEY = 'jx3-trends-cloud-v1';
 // 行情每 30 分钟更新；趋势缓存 5 分钟，配合页面刷新按钮兼顾及时性与云读次数。
 const CACHE_TTL = 5 * 60 * 1000;
-let active = BUNDLED;
+const EMPTY_TRENDS = { schema: 1, updatedAt: '', generatedAt: '', catalogVersion: '', servers: [], days: [] };
+let active = EMPTY_TRENDS;
 let activeKind = 'bundled';
 let cloudInited = false;
+let bundledPromise = null;
+const trendListeners = new Set();
+
+function notifyTrends() {
+  trendListeners.forEach(function (fn) {
+    try { fn(active); } catch (e) { /* ignore */ }
+  });
+}
+
+export function subscribeTrends(fn) {
+  trendListeners.add(fn);
+  return function () { trendListeners.delete(fn); };
+}
+
+function loadSyncBundled() {
+  if (process.env.TARO_ENV !== 'weapp') {
+    try {
+      // 非微信端（H5 / XHS）直接同步读取
+      // eslint-disable-next-line global-require
+      return require('./trends.json');
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function ensureBundledTrends() {
+  if (!IS_WEAPP) {
+    if (!active.days || !active.days.length) {
+      const mod = loadSyncBundled();
+      if (mod && Array.isArray(mod.days) && mod.days.length) applyTrendData(mod, 'bundled');
+    }
+    return Promise.resolve(active);
+  }
+  if (active && Array.isArray(active.days) && active.days.length) return Promise.resolve(active);
+  if (bundledPromise) return bundledPromise;
+  bundledPromise = new Promise(function (resolve) {
+    function accept(mod) {
+      const data = mod && mod.default ? mod.default : mod;
+      if (data && Array.isArray(data.days) && data.days.length && activeKind !== 'cloud') {
+        applyTrendData(data, 'bundled');
+      }
+      resolve(active);
+    }
+    try {
+      // eslint-disable-next-line no-undef
+      if (typeof __non_webpack_require__ !== 'undefined' && typeof __non_webpack_require__.async === 'function') {
+        // eslint-disable-next-line no-undef
+        __non_webpack_require__.async('./market/trends-bundled.js').then(accept, function () {
+          // eslint-disable-next-line no-undef
+          __non_webpack_require__.async('../../market/trends-bundled.js').then(accept, function () { resolve(active); });
+        });
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    resolve(active);
+  });
+  return bundledPromise;
+}
 
 const skillMap = {};
 const skillOrder = {};
@@ -298,7 +359,7 @@ function metaOf(data, kind) {
   };
 }
 
-export const TREND_META = metaOf(BUNDLED, 'bundled');
+export const TREND_META = metaOf(active, 'bundled');
 
 export function getTrendData() {
   return active;
@@ -324,6 +385,7 @@ export function applyTrendData(data, kind) {
   };
   activeKind = kind === 'cloud' ? 'cloud' : 'bundled';
   Object.assign(TREND_META, metaOf(active, activeKind));
+  notifyTrends();
   return true;
 }
 
@@ -399,6 +461,7 @@ async function fetchCloudData() {
  */
 export async function loadTrendData(force) {
   if (!isCloudConfigured()) {
+    await ensureBundledTrends();
     return { ok: true, source: 'bundled', meta: getTrendMeta(), data: active };
   }
   const cache = readCache();
@@ -413,8 +476,19 @@ export async function loadTrendData(force) {
       applyTrendData(cache.data, 'cloud');
       return { ok: false, source: 'cache', meta: getTrendMeta(), data: active, error: e.message };
     }
+    await ensureBundledTrends();
     return { ok: false, source: 'bundled', meta: getTrendMeta(), data: active, error: e.message };
   }
 }
+
+// 启动时同步恢复本地云缓存；无缓存时异步挂载分包离线快照
+(function bootstrapTrends() {
+  const cached = readCache();
+  if (cached && cached.data) {
+    applyTrendData(cached.data, 'cloud');
+  } else {
+    ensureBundledTrends();
+  }
+})();
 
 export { items as TREND_ITEMS };

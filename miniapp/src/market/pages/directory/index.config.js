@@ -1,3 +1,7 @@
 export default {
-  navigationBarTitleText: '行情目录'
+  navigationBarTitleText: '交易行目录',
+  navigationStyle: 'custom',
+  backgroundColor: '#FFEFC2',
+  backgroundColorTop: '#FFEFC2',
+  backgroundColorBottom: '#FFFBF4'
 };

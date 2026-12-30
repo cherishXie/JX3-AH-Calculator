@@ -53,6 +53,14 @@
   </text>
 </template>
 
+<template name="tmpl_0_12">
+  <button size="{{i.p14===undefined?'default':i.p14}}" type="{{i.p15}}" plain="{{i.p12===undefined?!1:i.p12}}" disabled="{{i.p3}}" loading="{{i.p9===undefined?!1:i.p9}}" form-type="{{i.p4}}" open-type="{{i.p11}}" hover-class="{{i.p5===undefined?'button-hover':i.p5}}" hover-stop-propagation="{{i.p8===undefined?!1:i.p8}}" hover-start-time="{{i.p6===undefined?20:i.p6}}" hover-stay-time="{{i.p7===undefined?70:i.p7}}" name="{{i.p10}}" bindagreeprivacyauthorization="eh" bindtouchstart="eh" bindtouchmove="eh" bindtouchend="eh" bindtouchcancel="eh" bindlongtap="eh" data-channel="{{i.p2===undefined?'':i.p2}}" data-share-type="{{i.p13===undefined?'normal':i.p13}}" contact-type="{{i.p1===undefined?'seller':i.p1}}" contact-id="{{i.p0===undefined?'':i.p0}}" bindgetphonenumber="eh" bindgetuserinfo="eh" bindopensetting="eh" bindcontact="eh" bindchooseaddress="eh" bindchooseinvoicetitle="eh" bindlogin="eh" style="{{i.st}}" class="{{i.cl}}" bindtap="eh"  id="{{i.uid||i.sid}}" data-sid="{{i.sid}}">
+    <block xhs:for="{{i.cn}}" xhs:key="sid">
+      <template is="{{'tmpl_0_' + item.nn}}" data="{{i:item}}" />
+    </block>
+  </button>
+</template>
+
 <template name="tmpl_0_22">
   <template is="{{i.focus ? 'tmpl_0_22_focus' : 'tmpl_0_22_blur'}}" data="{{i:i}}" />
 </template>
@@ -71,6 +79,10 @@
       <template is="{{'tmpl_0_' + item.nn}}" data="{{i:item}}" />
     </block>
   </picker>
+</template>
+
+<template name="tmpl_0_40">
+  <slider min="{{i.p7===undefined?0:i.p7}}" max="{{i.p6===undefined?100:i.p6}}" step="{{i.p11===undefined?1:i.p11}}" disabled="{{i.p5}}" value="{{i.p12===undefined?0:i.p12}}" activeColor="{{i.p0===undefined?'#1aad19':i.p0}}" backgroundColor="{{i.p1===undefined?'#e9e9e9':i.p1}}" block-size="{{i.p3===undefined?28:i.p3}}" block-color="{{i.p2===undefined?'#ffffff':i.p2}}" show-value="{{i.p10===undefined?!1:i.p10}}" bindchange="eh" bindchanging="eh" name="{{i.p8}}" color="{{i.p4===undefined?'#e9e9e9':i.p4}}" selected-color="{{i.p9===undefined?'#1aad19':i.p9}}" style="{{i.st}}" class="{{i.cl}}" bindtap="eh"  id="{{i.uid||i.sid}}" data-sid="{{i.sid}}"></slider>
 </template>
 
 <template name="tmpl_0_46">

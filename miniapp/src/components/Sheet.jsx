@@ -1,7 +1,20 @@
+import { useEffect, useRef } from 'react';
 import { View, Text } from '@tarojs/components';
+import { actions } from '../store';
 
-/** 底部弹层：筛选、批量录入、改价等。 */
+let sheetSeq = 0;
+
+/** 底部抽屉：自动隐藏底部 CustomTabBar，防止遮挡确认按钮。 */
 export default function Sheet(props) {
+  const keyRef = useRef('sheet_' + (++sheetSeq));
+
+  useEffect(function () {
+    actions.setSheetOpen(keyRef.current, !!props.open);
+    return function () {
+      actions.setSheetOpen(keyRef.current, false);
+    };
+  }, [props.open]);
+
   if (!props.open) return null;
   return (
     <View>

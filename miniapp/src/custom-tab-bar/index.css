@@ -1,0 +1,75 @@
+.ctb-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 800;
+  display: flex;
+  align-items: stretch;
+  padding-top: 8rpx;
+  padding-bottom: calc(10rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  border-top-width: 2rpx;
+  border-top-style: solid;
+  transition: background-color 200ms ease, border-top-color 200ms ease, box-shadow 200ms ease;
+}
+
+.ctb-item {
+  flex: 1;
+  min-width: 0;
+  height: 100rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+}
+
+.ctb-item-hover {
+  opacity: 0.72;
+}
+
+.ctb-icon-box {
+  width: 74rpx;
+  height: 46rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.ctb-icon-box-skew {
+  border-radius: 6rpx;
+  transform: skewX(-10deg);
+}
+
+.ctb-icon-box-sticker {
+  border-radius: 999rpx;
+  transform: translateY(-2rpx);
+}
+
+.ctb-icon-unskew {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(10deg);
+}
+
+.ctb-icon {
+  width: 36rpx;
+  height: 36rpx;
+  display: block;
+}
+
+.ctb-label {
+  font-size: 24rpx;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.4rpx;
+}
+
+.ctb-label-on {
+  font-weight: 900;
+}

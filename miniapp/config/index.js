@@ -1,6 +1,23 @@
-const path = require('path');
+const env = process.env.TARO_ENV || 'weapp';
+const outputRoot = 'dist/' + env;
 
-const outputRoot = 'dist/' + (process.env.TARO_ENV || 'weapp');
+const copyPatterns = [
+  { from: 'src/assets/tabs', to: outputRoot + '/assets/tabs' }
+];
+
+if (env !== 'xhs') {
+  copyPatterns.push(
+    { from: 'src/market/assets/stickers', to: outputRoot + '/market/assets/stickers' },
+    { from: 'src/market/stickers-ready.js', to: outputRoot + '/market/stickers-ready.js' },
+    {
+      from: 'src/shared/trends.json',
+      to: outputRoot + '/market/trends-bundled.js',
+      transform: function (buf) {
+        return 'module.exports=' + buf.toString('utf8') + ';';
+      }
+    }
+  );
+}
 
 const config = {
   projectName: 'jingli-zuoshenme',
@@ -18,10 +35,7 @@ const config = {
   ],
   defineConstants: {},
   copy: {
-    // 主题切换需要在运行时引用亮/暗两套 Tab 图标；静态 tabBar 只能声明一套。
-    patterns: [
-      { from: 'src/assets/tabs', to: outputRoot + '/assets/tabs' }
-    ],
+    patterns: copyPatterns,
     options: {}
   },
   framework: 'react',
@@ -33,6 +47,10 @@ const config = {
   mini: {
     postcss: {
       pxtransform: { enable: true, config: {} },
+      autoprefixer: {
+        enable: true,
+        config: { overrideBrowserslist: ['ios >= 12', 'android >= 8'] }
+      },
       url: { enable: true, config: { limit: 1024 } },
       cssModules: { enable: false }
     }

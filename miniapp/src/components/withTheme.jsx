@@ -1,9 +1,17 @@
-import { Component, useEffect, useState } from 'react';
-import Taro, { useDidShow } from '@tarojs/taro';
+import { Component, memo, useEffect, useRef } from 'react';
+import Taro, { useDidShow, useRouter, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { View, Text } from '@tarojs/components';
-import { useStore } from '../store';
-import { applyTheme, getTheme, isTabPage } from '../shared/theme';
-import TabLoading from './TabLoading';
+import { useStore, getState } from '../store';
+import { findServer } from '../shared/engine';
+import { applyTheme, getTheme, currentRoute, tabIndexOfRoute } from '../shared/theme';
+import {
+  ShareContext, resolveShareAppMessage, resolveShareTimeline, parseSharedBasket, parseSharedWatchlist
+} from '../shared/share';
+import CustomTabBar from '../custom-tab-bar';
+
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
+const IS_H5 = process.env.TARO_ENV === 'h5';
+const APPLIED_SHARE_KEYS = new Set();
 
 class PageBoundary extends Component {
   constructor(props) {
@@ -26,17 +34,15 @@ class PageBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <View className='page'>
-          <View className='card' style={{ marginTop: '48rpx' }}>
-            <View className='card-head'>
-              <View className='flex1'>
-                <Text className='card-title'>页面加载失败</Text>
-                <Text className='card-sub'>已拦截错误，避免整页黑屏。可返回今日后重试。</Text>
-              </View>
-            </View>
-            <View className='card-body'>
-              <Text className='tiny dim' selectable>{String(this.state.error && this.state.error.message || this.state.error || '未知错误')}</Text>
-              <View className='btn btn-primary btn-block mt' onClick={this.backToday}>返回今日</View>
+        <View className='v5-page'>
+          <View className='v5-card-featured' style={{ marginTop: '48rpx' }}>
+            <Text className='v5-title-md'>页面加载失败</Text>
+            <Text className='v5-sub' style={{ marginTop: '8rpx' }}>已拦截错误，避免整页白屏。可返回首页后重试。</Text>
+            <Text className='v5-muted' style={{ display: 'block', marginTop: '14rpx' }} selectable>
+              {String((this.state.error && this.state.error.message) || this.state.error || '未知错误')}
+            </Text>
+            <View className='v5-btn v5-btn-block' style={{ marginTop: '20rpx' }} onClick={this.backToday}>
+              <Text className='v5-unskew-lg'>返回收益首页</Text>
             </View>
           </View>
         </View>
@@ -46,35 +52,122 @@ class PageBoundary extends Component {
   }
 }
 
-/**
- * 给每个页面包一层主题容器：
- * - 默认亮色（store 初始化即为 light）
- * - 切换后立即更新导航栏/TabBar，并把主题变量传给页面
- * - Tab 页每次 show 触发一次顶部进度条，缓解切页时的空白/卡顿感
- */
 export default function withTheme(Page) {
+  const MemoPage = memo(Page);
+
   function ThemedPage(props) {
-    const [state] = useStore();
-    const [loadingKey, setLoadingKey] = useState(0);
+    const [state, actions] = useStore();
     const theme = getTheme(state);
+    const shareGetterRef = useRef(null);
+    const router = useRouter();
+    const routerRef = useRef(router);
+    routerRef.current = router;
+
+    const routePath = (router && router.path) || currentRoute();
+    const tabIdx = tabIndexOfRoute(routePath);
+
+    useShareAppMessage(function (res) {
+      return resolveShareAppMessage(shareGetterRef.current, res, routerRef.current, getState());
+    });
+
+    useShareTimeline(function () {
+      return resolveShareTimeline(shareGetterRef.current, routerRef.current, getState());
+    });
 
     useEffect(function () {
       applyTheme(theme);
     }, [theme]);
 
+    useEffect(function () {
+      if (tabIdx >= 0) actions.setActiveTab(tabIdx);
+    }, [tabIdx]);
+
+    useEffect(function () {
+      const params = (routerRef.current && routerRef.current.params) || {};
+      const serverParam = params.server ? String(params.server) : '';
+      const basketParam = params.basket ? String(params.basket) : '';
+      const watchParam = params.watch ? String(params.watch) : '';
+      const tabParam = params.tab ? String(params.tab) : '';
+      if (!serverParam && !basketParam && !watchParam && !tabParam) return;
+
+      const dedupKey = ((routerRef.current && routerRef.current.path) || '') + '|s=' + serverParam + '|b=' + basketParam + '|w=' + watchParam + '|t=' + tabParam;
+      if (APPLIED_SHARE_KEYS.has(dedupKey)) return;
+      APPLIED_SHARE_KEYS.add(dedupKey);
+
+      const cur = getState();
+      if (serverParam) {
+        const sv = findServer(cur, serverParam);
+        if (sv && sv.id !== cur.serverId) {
+          actions.setServer(sv.id);
+          Taro.showToast({ title: '已切至分享区服：' + sv.name, icon: 'none' });
+        }
+      }
+
+      if (tabParam === 'fav') {
+        actions.setPricesSubTab('fav');
+      }
+
+      if (watchParam) {
+        const parsedW = parseSharedWatchlist(watchParam, getState());
+        if (parsedW.keys.length > 0) {
+          actions.setPricesSubTab('fav');
+          try {
+            Taro.showModal({
+              title: '导入分享关注物价单',
+              content: '收到好友分享的 ' + parsedW.keys.length + ' 项关注物品，是否合并加入我的收藏关注？',
+              confirmText: '导入',
+              success: function (res) {
+                if (res && res.confirm) {
+                  const n = actions.importFavorites(parsedW.keys);
+                  Taro.showToast({ title: n > 0 ? '已合并 ' + n + ' 项收藏关注' : '这些物品已在关注列表中', icon: 'none' });
+                }
+              }
+            });
+          } catch (e) { /* 忽略非交互环境异常 */ }
+        }
+      }
+
+      if (basketParam) {
+        const parsed = parseSharedBasket(basketParam, getState());
+        if (parsed.items.length > 0) {
+          try {
+            Taro.showModal({
+              title: '导入分享备料单',
+              content: '收到好友分享的 ' + parsed.items.length + ' 项待做配方，是否替换当前备料单？',
+              confirmText: '导入',
+              success: function (res) {
+                if (res && res.confirm) {
+                  actions.replaceBasket(parsed.map);
+                  Taro.showToast({ title: '已导入 ' + parsed.items.length + ' 项待做配方', icon: 'none' });
+                }
+              }
+            });
+          } catch (e) { /* 忽略非交互环境异常 */ }
+        }
+      }
+    }, []);
+
     useDidShow(function () {
       applyTheme(theme);
-      if (isTabPage()) setLoadingKey(function (n) { return n + 1; });
+      const curIdx = tabIndexOfRoute(currentRoute() || (routerRef.current && routerRef.current.path));
+      if (curIdx >= 0) actions.setActiveTab(curIdx);
     });
 
     return (
-      <View className={'theme-root theme-' + theme}>
-        {loadingKey ? <TabLoading key={loadingKey} /> : null}
-        <PageBoundary>
-          <Page {...props} />
-        </PageBoundary>
-      </View>
+      <ShareContext.Provider value={shareGetterRef}>
+        <View className={'theme-root theme-' + theme + (tabIdx >= 0 ? ' is-tab-page' : ' is-sub-page')}>
+          <PageBoundary>
+            <MemoPage {...props} />
+          </PageBoundary>
+          {IS_H5 && tabIdx >= 0 ? <CustomTabBar /> : null}
+        </View>
+      </ShareContext.Provider>
     );
+  }
+
+  if (IS_WEAPP) {
+    ThemedPage.enableShareAppMessage = true;
+    ThemedPage.enableShareTimeline = true;
   }
 
   return ThemedPage;

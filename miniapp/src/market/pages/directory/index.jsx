@@ -1,11 +1,19 @@
+import './index.css';
 import withTheme from '../../../components/withTheme';
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Input, ScrollView } from '@tarojs/components';
+import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
-import PageHeader from '../../../components/PageHeader';
+import StageHeader from '../../../components/StageHeader';
+import PriceKeypadSheet from '../../../components/PriceKeypadSheet';
+import WatchDetailSheet from '../../../components/WatchDetailSheet';
 import Empty from '../../../components/Empty';
 import { useStore } from '../../../store';
 import { fmt } from '../../../shared/format';
+import { vibrate } from '../../../shared/haptics';
+import { getTheme, getThemeMeta } from '../../../shared/theme';
+import { getIconUri, getStarIconUri } from '../../../shared/icons';
+import { favKeyOf, isFavorited, resolveWatchItem } from '../../../shared/watchlist';
+import { usePageShare, buildPath } from '../../../shared/share';
 import CATALOG from '../../data/market-catalog.json';
 
 const PAGE_SIZE = 50;
@@ -13,16 +21,16 @@ const PAGE_SIZE = 50;
 function sourceOf(state, serverId, item) {
   const user = state.prices && state.prices[serverId] && state.prices[serverId][item.id];
   if (user && Number.isFinite(Number(user.v))) {
-    return { v: Number(user.v), label: '已校准', cls: 'user' };
+    return { v: Number(user.v), label: '已核', cls: 'stamp' };
   }
   const baked = CATALOG.serverPrices && CATALOG.serverPrices[serverId] && CATALOG.serverPrices[serverId][item.id];
   if (Number(baked) > 0) {
-    return { v: Number(baked), label: '本服报价', cls: 'quote' };
+    return { v: Number(baked), label: '报价', cls: 'info' };
   }
   if (Number(item.base) > 0) {
-    return { v: Number(item.base), label: '示例价', cls: 'seed' };
+    return { v: Number(item.base), label: '示例', cls: 'warn' };
   }
-  return { v: null, label: '缺价', cls: 'missing' };
+  return { v: null, label: '缺价', cls: 'neg' };
 }
 
 function categoryName(id) {
@@ -40,23 +48,71 @@ function Directory() {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [editing, setEditing] = useState(null);
-  const [draft, setDraft] = useState('');
+  const [kpTarget, setKpTarget] = useState(null);
+  const [detailMeta, setDetailMeta] = useState(null);
 
   const serverId = state.serverId;
   const server = (CATALOG.servers || []).find(function (s) { return s.id === serverId; });
   const userMap = (state.prices && state.prices[serverId]) || {};
+  const hapticsOn = state.settings && state.settings.haptics !== false;
+  const themeMeta = getThemeMeta(getTheme(state));
+  const searchIcon = useMemo(function () { return getIconUri('search', themeMeta.muted, themeMeta.iconStroke); }, [themeMeta.muted, themeMeta.iconStroke]);
+  const editIcon = useMemo(function () { return getIconUri('edit', themeMeta.primaryInk, themeMeta.iconStroke); }, [themeMeta.primaryInk, themeMeta.iconStroke]);
+  const starOnUri = useMemo(function () { return getStarIconUri(true, themeMeta.onStar, themeMeta.lineStrong, 2); }, [themeMeta.onStar, themeMeta.lineStrong]);
+  const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', themeMeta.lineStrong, 2); }, [themeMeta.lineStrong]);
+
+  function itemMetaOf(item) {
+    const baked = CATALOG.serverPrices && CATALOG.serverPrices[serverId] && CATALOG.serverPrices[serverId][item.id];
+    return {
+      id: item.id,
+      name: item.name,
+      categoryName: categoryName(item.category),
+      tierName: tierName(item.tier) || (item.tier + ' 品'),
+      base: Number(item.base) || 0,
+      quote: Number(baked) || 0
+    };
+  }
+
+  function toggleDirStar(item) {
+    vibrate('light', hapticsOn);
+    const added = actions.toggleFavorite(favKeyOf('dir', item.id), itemMetaOf(item));
+    Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
+  }
+
+  function openKeypad(item) {
+    const meta = itemMetaOf(item);
+    const p = sourceOf(state, serverId, item);
+    setKpTarget({
+      kind: 'dir',
+      id: item.id,
+      name: item.name,
+      base: p.v || meta.quote || meta.base || 10,
+      meta: meta
+    });
+  }
+
+  usePageShare(function () {
+    const serverName = (server && server.name) || '本服';
+    return {
+      title: '【' + serverName + '】家园 / 强化 / 消耗品全目录查价 · 精力做什么',
+      path: buildPath('/market/pages/directory/index', { server: serverId })
+    };
+  });
 
   useEffect(function () { setLimit(PAGE_SIZE); }, [q, category]);
 
   const filtered = useMemo(function () {
     const keyword = q.trim().toLowerCase();
     return (CATALOG.items || []).filter(function (item) {
-      if (category !== 'all' && item.category !== category) return false;
+      if (category === 'fav') {
+        if (!isFavorited(state, favKeyOf('dir', item.id))) return false;
+      } else if (category !== 'all' && item.category !== category) {
+        return false;
+      }
       if (!keyword) return true;
       return (item.name + ' ' + categoryName(item.category) + ' ' + (item.source || '')).toLowerCase().indexOf(keyword) !== -1;
     });
-  }, [q, category]);
+  }, [q, category, state.favorites]);
 
   const visible = filtered.slice(0, limit);
   const userCount = useMemo(function () {
@@ -68,131 +124,112 @@ function Directory() {
     return n;
   }, [state]);
 
-  const chips = [{ id: 'all', name: '全部' }].concat(CATALOG.categories || []);
+  const detailItem = useMemo(function () {
+    if (!detailMeta) return null;
+    return resolveWatchItem(state, favKeyOf('dir', detailMeta.id), null, themeMeta, detailMeta);
+  }, [detailMeta, state, themeMeta.dangerInk, themeMeta.okInk, themeMeta.primaryInk]);
 
-  function openEditor(item) {
-    const current = sourceOf(state, serverId, item);
-    setEditing(item);
-    setDraft(current.v == null ? '' : String(current.v));
-  }
-
-  function save() {
-    if (!editing) return;
-    if (!actions.setPrice(editing.id, draft)) {
-      Taro.showToast({ title: '价格需为非负数字', icon: 'none' });
-      return;
-    }
-    Taro.showToast({ title: draft === '' ? '已恢复包内价' : '已保存本服价格', icon: 'none' });
-    setEditing(null);
-  }
-
-  function clearManual() {
-    if (!editing) return;
-    actions.clearPrice(editing.id);
-    Taro.showToast({ title: '已恢复包内价', icon: 'none' });
-    setEditing(null);
-  }
-
-  const editingPrice = editing ? sourceOf(state, serverId, editing) : null;
-  const editingUser = editing && userMap[editing.id] && Number.isFinite(Number(userMap[editing.id].v));
+  const chips = [{ id: 'all', name: '全部' }, { id: 'fav', name: '★ 已关注' }].concat(CATALOG.categories || []);
 
   return (
-    <View className='page'>
-      <PageHeader />
+    <View className='v5-page'>
+      <StageHeader
+        back
+        title='交易行行情目录'
+        sub={(server ? server.name : '当前区服') + ' · 家园 / 强化 / 消耗品'}
+      />
 
       <View className='notice'>
         <Text className='ic'>i</Text>
-        <Text>行情目录只用于查价和记录本服价格，不进入「今日 / 排行」的收益计算。参与计算的材料与成品仍在价格库。</Text>
+        <Text>行情目录用于查价、收藏关注与记录本服价格，不进入生活技艺收益计算。</Text>
       </View>
 
-      <View className='card'>
-        <View className='card-body' style={{ paddingBottom: '16rpx' }}>
+      <View className='v5-card'>
+        <View className='v5-search'>
+          <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
           <Input
-            className='market-search'
+            className='v2-input'
             value={q}
-            placeholder='搜索物品 / 分类'
-            placeholderStyle='color:var(--muted-2)'
+            placeholder='搜索物品 / 分类，点星收藏关注'
+            placeholderStyle={'color:' + themeMeta.muted}
             onInput={function (e) { setQ(e.detail.value); }}
           />
-          <ScrollView scrollX className='market-chips-scroll'>
-            <View className='market-chips'>
-              {chips.map(function (c) {
-                return (
-                  <View
-                    key={c.id}
-                    className={'market-chip' + (category === c.id ? ' active' : '')}
-                    onClick={function () { setCategory(c.id); }}
-                  >
-                    {c.name}
-                  </View>
-                );
-              })}
-            </View>
-          </ScrollView>
-          <View className='row-between market-summary'>
-            <Text className='tiny dim'>{filtered.length} 项 · 已校准 {userCount} 项</Text>
-            <Text className='tiny dim'>{server ? server.name : '当前区服'} · 行情 {String((CATALOG.meta.priceUpdatedAt || '').slice(0, 10))}</Text>
-          </View>
         </View>
-
-        <View style={{ padding: '0 24rpx 8rpx' }}>
-          {visible.length ? visible.map(function (item) {
-            const p = sourceOf(state, serverId, item);
-            return (
-              <View className='market-row' key={item.id} onClick={function () { openEditor(item); }}>
-                <View className='main'>
-                  <Text className='nm'>{item.name}</Text>
-                  <Text className='ds'>{categoryName(item.category)} · {tierName(item.tier) || item.tier + ' 品'} · {item.source || '行情目录'}</Text>
+        <ScrollView scrollX className='market-chips-scroll' showScrollbar={false}>
+          <View className='market-chips'>
+            {chips.map(function (c) {
+              return (
+                <View
+                  key={c.id}
+                  className={'v5-chip v5-press' + (category === c.id ? ' on' : '')}
+                  style={{ minHeight: '56rpx', padding: '0 20rpx' }}
+                  onClick={function () { setCategory(c.id); }}
+                >
+                  <Text className='v5-unskew'>{c.name}</Text>
                 </View>
-                <View className='val'>
-                  <Text className='v'>{p.v == null ? '未填' : fmt(p.v, 2)}</Text>
-                  <Text className={'src ' + p.cls}>{p.label} 金</Text>
-                </View>
-              </View>
-            );
-          }) : <Empty title='没有匹配的物品' desc='换一个关键词或分类；也可以先清空搜索。' />}
-        </View>
-
-        {filtered.length > visible.length ? (
-          <View className='card-body' style={{ paddingTop: '0' }}>
-            <View className='btn btn-ghost btn-block' onClick={function () { setLimit(limit + PAGE_SIZE); }}>
-              加载更多 · {visible.length} / {filtered.length}
-            </View>
+              );
+            })}
           </View>
-        ) : null}
+        </ScrollView>
+        <View className='row-between' style={{ marginTop: '8rpx' }}>
+          <Text className='v2-tiny'>{filtered.length} 项 · 已校价 {userCount} 项</Text>
+          <Text className='v2-tiny'>{server ? server.name : '当前区服'} · {String((CATALOG.meta.priceUpdatedAt || '').slice(0, 10))}</Text>
+        </View>
       </View>
 
-      {editing ? (
-        <View className='market-sheet-mask' onClick={function () { setEditing(null); }}>
-          <View className='market-sheet' onClick={function (e) { e.stopPropagation(); }}>
-            <Text className='market-sheet-title'>{editing.name}</Text>
-            <Text className='market-sheet-sub'>{categoryName(editing.category)} · {tierName(editing.tier) || editing.tier + ' 品'} · 只记价，不参与收益</Text>
-            <View className='market-sheet-now'>
-              <Text className='k'>当前</Text>
-              <Text className='v'>{editingPrice.v == null ? '未填' : fmt(editingPrice.v, 2) + ' 金'} · {editingPrice.label}</Text>
+      <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
+        {visible.length ? visible.map(function (item) {
+          const p = sourceOf(state, serverId, item);
+          const starred = isFavorited(state, favKeyOf('dir', item.id));
+          return (
+            <View className='v5-row' key={item.id}>
+              <View
+                className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
+                onClick={function () { toggleDirStar(item); }}
+              >
+                <View className='v5-unskew'>
+                  <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
+                </View>
+              </View>
+              <View className='v5-row-main' onClick={function () { setDetailMeta(itemMetaOf(item)); }}>
+                <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
+                  <Text className='v5-row-nm'>{item.name}</Text>
+                  <Text className={'v5-pill ' + p.cls}><Text className='v5-unskew'>{p.label}</Text></Text>
+                </View>
+                <Text className='v5-row-ds'>{categoryName(item.category)} · {tierName(item.tier) || item.tier + ' 品'} · {item.source || '交易行目录'}</Text>
+              </View>
+              <View
+                className={'v5-price-pill v5-press' + (p.v == null ? ' missing' : '')}
+                onClick={function () { openKeypad(item); }}
+              >
+                <View className='v5-unskew'>
+                  <Text>{p.v == null ? '填价' : fmt(p.v, 2)}</Text>
+                  <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+                </View>
+              </View>
             </View>
-            <Input
-              className='market-sheet-input'
-              type='digit'
-              focus
-              value={draft}
-              placeholder='输入本服交易行价格'
-              placeholderStyle='color:var(--muted-2)'
-              maxlength={12}
-              onInput={function (e) { setDraft(e.detail.value); }}
-              onConfirm={save}
-            />
-            <Text className='tiny dim market-sheet-hint'>留空并保存 = 恢复包内报价/示例价；手动价只存本机。</Text>
-            <View className='market-sheet-actions'>
-              {editingUser ? (
-                <View className='btn btn-ghost' onClick={clearManual}>恢复包内价</View>
-              ) : null}
-              <View className='btn btn-ghost' onClick={function () { setEditing(null); }}>取消</View>
-              <View className='btn btn-primary' onClick={save}>保存</View>
-            </View>
-          </View>
+          );
+        }) : <Empty title='没有匹配的物品' desc='换一个关键词或分类；也可以先清空搜索。' />}
+      </View>
+
+      {filtered.length > visible.length ? (
+        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+          <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {filtered.length}</Text>
         </View>
       ) : null}
+
+      <WatchDetailSheet
+        open={!!detailItem && !kpTarget}
+        item={detailItem}
+        onClose={function () { setDetailMeta(null); }}
+        onEditPrice={function (target) { setKpTarget(target); }}
+      />
+
+      <PriceKeypadSheet
+        open={!!kpTarget}
+        target={kpTarget}
+        onClose={function () { setKpTarget(null); }}
+      />
     </View>
   );
 }

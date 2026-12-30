@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"行情目录","usingComponents":{"comp":"../../../comp"}}
+{"navigationBarTitleText":"交易行目录","navigationStyle":"custom","backgroundColor":"#FFEFC2","backgroundColorTop":"#FFEFC2","backgroundColorBottom":"#FFFBF4","usingComponents":{"comp":"../../../comp"}}

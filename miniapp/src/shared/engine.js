@@ -4,6 +4,7 @@
    ========================================================================= */
 import catalog from './catalog.json';
 import { num, round } from './format';
+import { circulationOf, isEmptyBookQuote } from './circulation';
 
 export const DATA = catalog;
 const CANON = {};
@@ -15,14 +16,77 @@ export function clone(v) {
   return v == null ? v : JSON.parse(JSON.stringify(v));
 }
 
+const itemsIndexCache = new WeakMap();
+const recipesIndexCache = new WeakMap();
+const serversIndexCache = new WeakMap();
+const rowsCache = new WeakMap();
+const statsCache = new WeakMap();
+const spreadsCache = new WeakMap();
+
+function itemsIndex(items) {
+  if (!Array.isArray(items)) return Object.create(null);
+  let map = itemsIndexCache.get(items);
+  if (!map) {
+    map = Object.create(null);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it && it.id) map[it.id] = it;
+    }
+    itemsIndexCache.set(items, map);
+  }
+  return map;
+}
+
+function recipesIndex(recipes) {
+  if (!Array.isArray(recipes)) return { byId: Object.create(null), producersByItem: Object.create(null) };
+  let idx = recipesIndexCache.get(recipes);
+  if (!idx) {
+    const byId = Object.create(null);
+    const producersByItem = Object.create(null);
+    for (let i = 0; i < recipes.length; i++) {
+      const r = recipes[i];
+      if (!r || !r.id) continue;
+      byId[r.id] = r;
+      if (r.kind === 'craft' && Array.isArray(r.outputs)) {
+        for (let j = 0; j < r.outputs.length; j++) {
+          const out = r.outputs[j];
+          if (!out || !out.item) continue;
+          if (!producersByItem[out.item]) producersByItem[out.item] = [];
+          producersByItem[out.item].push(r);
+        }
+      }
+    }
+    idx = { byId: byId, producersByItem: producersByItem };
+    recipesIndexCache.set(recipes, idx);
+  }
+  return idx;
+}
+
+function serversIndex(servers) {
+  if (!Array.isArray(servers)) return Object.create(null);
+  let map = serversIndexCache.get(servers);
+  if (!map) {
+    map = Object.create(null);
+    for (let i = 0; i < servers.length; i++) {
+      const s = servers[i];
+      if (s && s.id) map[s.id] = s;
+    }
+    serversIndexCache.set(servers, map);
+  }
+  return map;
+}
+
 export function findItem(state, id) {
-  return (state.items || []).find(function (i) { return i.id === id; }) || null;
+  if (!state || !id) return null;
+  return itemsIndex(state.items)[id] || null;
 }
 export function findRecipe(state, id) {
-  return (state.recipes || []).find(function (r) { return r.id === id; }) || null;
+  if (!state || !id) return null;
+  return recipesIndex(state.recipes).byId[id] || null;
 }
 export function findServer(state, id) {
-  return (state.servers || []).find(function (s) { return s.id === id; }) || null;
+  if (!state || !id) return null;
+  return serversIndex(state.servers)[id] || null;
 }
 export function skillOf(id) {
   return DATA.skills.find(function (s) { return s.id === id; }) || { id: id, name: id, type: 'craft', color: '#1D6FE0', desc: '' };
@@ -47,6 +111,9 @@ export function seedState() {
     marketPrices: {},
     stoneMarketPrices: {},
     marketMeta: null,
+    basket: {},
+    checkedMats: {},
+    favorites: {},
     settings: {
       energyBudget: 3000,
       gatherEnergy: 40,
@@ -55,10 +122,15 @@ export function seedState() {
       taxRate: 0.05,
       taxRateVersion: 1,
       outputQtyMultiplier: 1,
-      critRate: 0,
-      theme: 'tech',
-      themeVersion: 2,
-      themePicked: true
+      critRate: 0.1,
+      critRateVersion: 2,
+      realizableMode: true,
+      smartAvoidance: true,
+      haptics: true,
+      sealDate: '',
+      theme: 'peach',
+      themeVersion: 5,
+      themePicked: false
     },
     seq: { item: 1, recipe: 1 }
   };
@@ -68,14 +140,26 @@ export function normalize(saved) {
   const base = seedState();
   const state = Object.assign(base, saved || {});
   state.settings = Object.assign({}, base.settings, state.settings || {});
-  if (!saved || !saved.settings || saved.settings.themeVersion !== 2) {
-    // 新用户默认科技风；已有用户保留他们主动选择的主题。
-    if (!(saved && saved.settings && saved.settings.themePicked)) state.settings.theme = 'tech';
-    state.settings.themeVersion = 2;
+  const validThemes = { peach: true, sticker: true, parchment: true, kawaii: true };
+  if (!saved || !saved.settings || saved.settings.themeVersion !== 5 || !validThemes[state.settings.theme]) {
+    state.settings.theme = validThemes[state.settings.theme] ? state.settings.theme : 'peach';
+    state.settings.themeVersion = 5;
   }
   if (!saved || !saved.settings || saved.settings.taxRateVersion !== 1) {
     state.settings.taxRate = 0.05;
     state.settings.taxRateVersion = 1;
+  }
+  if (!saved || !saved.settings || saved.settings.critRateVersion !== 2) {
+    if (!(Number(state.settings.critRate) > 0)) {
+      state.settings.critRate = 0.1;
+    }
+    state.settings.critRateVersion = 2;
+  }
+  if (typeof state.settings.realizableMode !== 'boolean') {
+    state.settings.realizableMode = true;
+  }
+  if (typeof state.settings.smartAvoidance !== 'boolean') {
+    state.settings.smartAvoidance = true;
   }
   state.seq = Object.assign({}, base.seq, state.seq || {});
   state.prices = state.prices && typeof state.prices === 'object' ? state.prices : {};
@@ -86,6 +170,28 @@ export function normalize(saved) {
   state.stoneChances = state.stoneChances && typeof state.stoneChances === 'object' ? state.stoneChances : {};
   state.stoneRecipeEdits = state.stoneRecipeEdits && typeof state.stoneRecipeEdits === 'object' ? state.stoneRecipeEdits : {};
   state.stoneCustomRecipes = Array.isArray(state.stoneCustomRecipes) ? state.stoneCustomRecipes : [];
+  state.basket = state.basket && typeof state.basket === 'object' ? state.basket : {};
+  state.checkedMats = state.checkedMats && typeof state.checkedMats === 'object' ? state.checkedMats : {};
+  const rawFavs = state.favorites && typeof state.favorites === 'object' ? state.favorites : {};
+  const cleanFavs = {};
+  Object.keys(rawFavs).forEach(function (k) {
+    const v = rawFavs[k];
+    if (!k || !v || typeof v !== 'object') return;
+    if (k.indexOf('item:') !== 0 && k.indexOf('stone:') !== 0 && k.indexOf('dir:') !== 0) return;
+    const tl = Number(v.targetLow);
+    const th = Number(v.targetHigh);
+    cleanFavs[k] = {
+      key: k,
+      pinned: !!v.pinned,
+      targetLow: Number.isFinite(tl) && tl > 0 ? round(tl, 2) : null,
+      targetHigh: Number.isFinite(th) && th > 0 ? round(th, 2) : null,
+      addedAt: Number(v.addedAt) || Date.now(),
+      meta: v.meta && typeof v.meta === 'object' ? v.meta : null
+    };
+  });
+  state.favorites = cleanFavs;
+  if (state.settings.haptics == null) state.settings.haptics = true;
+  if (typeof state.settings.sealDate !== 'string') state.settings.sealDate = '';
   if (!Array.isArray(state.servers) || !state.servers.length) state.servers = clone(DATA.servers);
   if (!findServer(state, state.serverId)) state.serverId = state.servers[0].id;
 
@@ -177,15 +283,15 @@ export function priceOf(state, itemId, serverId) {
   return { v: v, t: SEED_TS, user: false, seed: true, quote: q != null, missing: !(v > 0) };
 }
 
-function outputQuantity(o, state, applyModifiers) {
+function outputQuantity(o, state, applyModifiers, critOverride) {
   const min = Number(o.qtyMin), max = Number(o.qtyMax);
   const base = min > 0 && max > min ? (min + max) / 2 : num(o.qty);
   const chance = o.chance == null ? 1 : Math.max(0, Math.min(1, num(o.chance)));
   const s = (state && state.settings) || {};
   const mult = Number(s.outputQtyMultiplier);
-  const crit = Number(s.critRate);
+  const rawCrit = critOverride != null ? Number(critOverride) : Number(s.critRate);
   const m = applyModifiers === false ? 1 : Number.isFinite(mult) && mult > 0 ? Math.min(5, mult) : 1;
-  const c = applyModifiers === false ? 0 : Number.isFinite(crit) && crit > 0 ? Math.min(1, crit) : 0;
+  const c = applyModifiers === false ? 0 : Number.isFinite(rawCrit) && rawCrit > 0 ? Math.min(1, rawCrit) : 0;
   const adjusted = base * m * (1 + c);
   return { qty: base, effectiveQty: adjusted, chance: chance, expectedQty: adjusted * chance };
 }
@@ -197,16 +303,15 @@ export function unitCost(state, itemId, opts, stack) {
   if (opts.basis !== 'min') return base;
   stack = stack || [];
   if (stack.indexOf(itemId) !== -1) return base;
-  const producers = state.recipes.filter(function (r) {
-    return r.kind === 'craft' && r.outputs.some(function (o) { return o.item === itemId; });
-  });
-  if (!producers.length) return base;
+  const producers = recipesIndex(state.recipes).producersByItem[itemId];
+  if (!producers || !producers.length) return base;
   const nextStack = stack.concat(itemId);
+  const subOpts = Object.assign({}, opts, { forMaterialCost: true });
   let best = null;
   producers.forEach(function (r) {
-    const c = calcRecipe(state, r, opts, nextStack);
+    const c = calcRecipe(state, r, subOpts, nextStack);
     if (c.missingMaterials) return;
-    const outQty = r.outputs.reduce(function (sum, o) { return sum + (o.item === itemId ? outputQuantity(o, state, true).expectedQty : 0); }, 0);
+    const outQty = r.outputs.reduce(function (sum, o) { return sum + (o.item === itemId ? outputQuantity(o, state, true, opts.critRate).expectedQty : 0); }, 0);
     if (!(outQty > 0)) return;
     const unit = c.totalCost / outQty;
     if (!best || unit < best.value) {
@@ -218,11 +323,13 @@ export function unitCost(state, itemId, opts, stack) {
 }
 
 export function calcRecipe(state, recipe, opts, stack) {
+  opts = opts || {};
   const serverId = opts.serverId || state.serverId;
+  const isGather = recipe.kind === 'gather';
   const materials = [];
   let materialCost = 0;
   let missingMaterials = 0;
-  if (recipe.kind !== 'gather') {
+  if (!isGather) {
     (recipe.materials || []).forEach(function (m) {
       const item = findItem(state, m.item);
       const uc = unitCost(state, m.item, opts, stack);
@@ -238,26 +345,60 @@ export function calcRecipe(state, recipe, opts, stack) {
   }
   const fee = num(recipe.fee);
   const totalCost = materialCost + fee;
+  const circ = circulationOf(recipe, serverId);
   const outputs = [];
   let outputValueGross = 0;
+  let outputValueGross0 = 0;
   let missingOutputs = 0;
-  (recipe.outputs || []).forEach(function (o) {
+  let emptyBook = false;
+  (recipe.outputs || []).forEach(function (o, idx) {
     const item = findItem(state, o.item);
     const p = priceOf(state, o.item, serverId);
-    const output = outputQuantity(o, state, recipe.kind !== 'gather');
+    const output = outputQuantity(o, state, !isGather, opts.critRate);
+    const output0 = outputQuantity(o, state, !isGather, 0);
     const sub = p.v * output.expectedQty;
+    const sub0 = p.v * output0.expectedQty;
     const missing = p.missing && output.expectedQty > 0;
     outputValueGross += sub;
+    outputValueGross0 += sub0;
     if (missing) missingOutputs++;
+    if (!isGather && idx === 0 && isEmptyBookQuote(p, circ)) emptyBook = true;
     outputs.push({ itemId: o.item, name: item ? item.name : o.item, ...output, qtyMin: o.qtyMin, qtyMax: o.qtyMax, unit: p.v, sub: sub, missing: missing, seed: p.seed });
   });
   const energy = num(recipe.energy);
   const rawTaxRate = Number(state.settings && state.settings.taxRate);
   const taxRate = Number.isFinite(rawTaxRate) ? Math.max(0, Math.min(1, rawTaxRate)) : 0.05;
   const tax = outputValueGross * taxRate;
-  const outputValue = outputValueGross - tax;
-  const profit = outputValue - totalCost;
-  const perEnergy = energy > 0 ? profit / energy : null;
+  const paperOutputValue = outputValueGross - tax;
+  const paperProfit = paperOutputValue - totalCost;
+  const paperPerEnergy = energy > 0 ? paperProfit / energy : null;
+
+  const slipRate = (!isGather && !opts.forMaterialCost) ? (circ.slip || 0) : 0;
+  const realOutputValue = paperOutputValue * (1 + slipRate);
+  const slippageCost = paperOutputValue - realOutputValue;
+  const realProfit = realOutputValue - totalCost;
+  const realPerEnergy = energy > 0 ? realProfit / energy : null;
+
+  const paperOutputValue0 = outputValueGross0 * (1 - taxRate);
+  const realOutputValue0 = paperOutputValue0 * (1 + slipRate);
+  const paperBreakEvenCrit = (!isGather && paperOutputValue0 > 0)
+    ? Math.max(0, totalCost / paperOutputValue0 - 1)
+    : null;
+  const realBreakEvenCrit = (!isGather && realOutputValue0 > 0)
+    ? Math.max(0, totalCost / realOutputValue0 - 1)
+    : null;
+
+  const useRealizable = opts.forMaterialCost
+    ? false
+    : (opts.realizableMode != null
+        ? !!opts.realizableMode
+        : (state.settings && state.settings.realizableMode !== false));
+
+  const outputValue = useRealizable ? realOutputValue : paperOutputValue;
+  const profit = useRealizable ? realProfit : paperProfit;
+  const perEnergy = useRealizable ? realPerEnergy : paperPerEnergy;
+  const breakEvenCrit = useRealizable ? realBreakEvenCrit : paperBreakEvenCrit;
+
   return {
     materials: materials, materialCost: materialCost, missingMaterials: missingMaterials,
     fee: fee, totalCost: totalCost, outputs: outputs, outputValueGross: outputValueGross,
@@ -265,7 +406,21 @@ export function calcRecipe(state, recipe, opts, stack) {
     missingOutputs: missingOutputs, missing: missingMaterials + missingOutputs > 0,
     profit: profit, energy: energy, perEnergy: perEnergy,
     margin: totalCost > 0 && outputValue > 0 ? profit / outputValue : null,
-    roi: totalCost > 0 ? profit / totalCost : null
+    roi: totalCost > 0 ? profit / totalCost : null,
+    circ: circ,
+    emptyBook: emptyBook,
+    slipRate: slipRate,
+    slippageCost: slippageCost,
+    realizableMode: useRealizable,
+    paperOutputValue: paperOutputValue,
+    paperProfit: paperProfit,
+    paperPerEnergy: paperPerEnergy,
+    realOutputValue: realOutputValue,
+    realProfit: realProfit,
+    realPerEnergy: realPerEnergy,
+    paperBreakEvenCrit: paperBreakEvenCrit,
+    realBreakEvenCrit: realBreakEvenCrit,
+    breakEvenCrit: breakEvenCrit
   };
 }
 
@@ -273,8 +428,19 @@ export function rowsOf(state, opts) {
   opts = opts || {};
   const serverId = opts.serverId || state.serverId;
   const basis = opts.basis || 'market';
-  return state.recipes.map(function (recipe) {
-    const calc = calcRecipe(state, recipe, { serverId: serverId, basis: basis });
+  const critKey = opts.critRate != null ? String(opts.critRate) : 's';
+  const realKey = opts.realizableMode != null ? (opts.realizableMode ? '1' : '0') : 's';
+  let bucket = state && typeof state === 'object' ? rowsCache.get(state) : null;
+  const key = serverId + '|' + basis + '|' + critKey + '|' + realKey;
+  if (bucket && bucket[key]) return bucket[key];
+  const calcOpts = {
+    serverId: serverId,
+    basis: basis,
+    critRate: opts.critRate,
+    realizableMode: opts.realizableMode
+  };
+  const res = state.recipes.map(function (recipe) {
+    const calc = calcRecipe(state, recipe, calcOpts);
     const skill = skillOf(recipe.skillId);
     const tier = tierOf(recipe.tier);
     const outputNames = recipe.outputs.map(function (o) {
@@ -294,10 +460,17 @@ export function rowsOf(state, opts) {
       outputNames: outputNames, type: recipe.kind === 'gather' ? 'gather' : 'craft'
     };
   });
+  if (state && typeof state === 'object') {
+    if (!bucket) { bucket = Object.create(null); rowsCache.set(state, bucket); }
+    bucket[key] = res;
+  }
+  return res;
 }
 
 export function statsOf(state, serverId) {
   serverId = serverId || state.serverId;
+  let bucket = state && typeof state === 'object' ? statsCache.get(state) : null;
+  if (bucket && bucket[serverId]) return bucket[serverId];
   let user = 0, market = 0, quote = 0, seed = 0, missing = 0;
   state.items.forEach(function (i) {
     const p = priceOf(state, i.id, serverId);
@@ -308,11 +481,16 @@ export function statsOf(state, serverId) {
     else if (p.v > 0) seed++;
     else missing++;
   });
-  return {
+  const res = {
     total: state.items.length, user: user, market: market, quote: quote,
     quoted: market + quote, seed: seed, missing: missing,
     calibrated: state.items.length ? user / state.items.length : 0
   };
+  if (state && typeof state === 'object') {
+    if (!bucket) { bucket = Object.create(null); statsCache.set(state, bucket); }
+    bucket[serverId] = res;
+  }
+  return res;
 }
 
 export function median(values) {
@@ -329,15 +507,25 @@ export function avg(values) {
 }
 
 export function simulate(rows, budget) {
-  const pool = rows.filter(function (r) {
-    return !r.calc.missing && r.calc.perEnergy > 0 && r.calc.energy > 0;
-  }).sort(function (a, b) { return b.calc.perEnergy - a.calc.perEnergy; });
-  let remaining = Math.max(0, num(budget));
+  const totalBudget = Math.max(0, num(budget));
+  const rawPool = rows.filter(function (r) {
+    return !r.calc.missing && !r.calc.emptyBook && r.calc.perEnergy > 0 && r.calc.energy > 0;
+  });
+  const liquidPool = rawPool.filter(function (r) {
+    const tier = r.calc.circ && r.calc.circ.tier;
+    return !tier || tier === 'A' || tier === 'B' || tier === 'S' || tier === 'Z' || tier === 'G' || tier === 'U';
+  });
+  const pool = (liquidPool.length ? liquidPool : rawPool).slice().sort(function (a, b) {
+    return b.calc.perEnergy - a.calc.perEnergy;
+  });
+  let remaining = totalBudget;
   let profit = 0, used = 0;
   const allocations = [];
   pool.forEach(function (r) {
     if (remaining < r.calc.energy) return;
-    const n = Math.floor(remaining / r.calc.energy);
+    const tier = r.calc.circ && r.calc.circ.tier;
+    const capEnergy = tier === 'B' ? Math.max(r.calc.energy, Math.floor(totalBudget * 0.15)) : remaining;
+    const n = Math.floor(Math.min(remaining, capEnergy) / r.calc.energy);
     if (n <= 0) return;
     const e = n * r.calc.energy;
     const p = n * r.calc.profit;
@@ -346,7 +534,7 @@ export function simulate(rows, budget) {
     profit += p;
     used += e;
   });
-  return { budget: Math.max(0, num(budget)), profit: profit, used: used, remaining: remaining, allocations: allocations };
+  return { budget: totalBudget, profit: profit, used: used, remaining: remaining, allocations: allocations };
 }
 
 export function filterRows(rows, p) {
@@ -388,6 +576,10 @@ export function sortRows(rows, sort, dir) {
 }
 
 export function serverSpreads(state) {
+  if (state && typeof state === 'object') {
+    const cached = spreadsCache.get(state);
+    if (cached) return cached;
+  }
   const out = [];
   state.items.forEach(function (it) {
     const ps = state.servers.map(function (s) { return { server: s, price: priceOf(state, it.id, s.id).v }; })
@@ -399,7 +591,9 @@ export function serverSpreads(state) {
     const ratio = (max.price - min.price) / min.price;
     if (ratio >= 0.12) out.push({ item: it, min: min, max: max, ratio: ratio });
   });
-  return out.sort(function (a, b) { return b.ratio - a.ratio; });
+  const sorted = out.sort(function (a, b) { return b.ratio - a.ratio; });
+  if (state && typeof state === 'object') spreadsCache.set(state, sorted);
+  return sorted;
 }
 
 export function spreadBySkill(state, skillId) {

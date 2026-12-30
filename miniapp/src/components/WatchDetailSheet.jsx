@@ -1,0 +1,410 @@
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
+import Taro from '@tarojs/taro';
+import { useStore } from '../store';
+import { findServer } from '../shared/engine';
+import { buildWatchDetail, fmtCompact, isFavorited } from '../shared/watchlist';
+import { fmt } from '../shared/format';
+import { vibrate } from '../shared/haptics';
+import { getTheme, getThemeMeta } from '../shared/theme';
+import { getIconUri, getStarIconUri } from '../shared/icons';
+
+const HAS_TRENDS = process.env.TARO_ENV === 'weapp' || process.env.TARO_ENV === 'h5';
+
+/**
+ * 单品「物品关注详卡抽屉」：
+ * - 本服现价 + 7日高低分位外凸游标卡尺（叠加提醒线）
+ * - 本地心理价位提醒签（低价入货线 ≤ / 出货提醒线 ≥）
+ * - 17 服实时比价速览（全服最低 / 当前本服 / 全服最高）
+ * - 关联高收益配方直达（支持一键加入备料单）
+ * - 一键跳转完整 7 日曲线 / 17 服跨服明细
+ */
+export default function WatchDetailSheet(props) {
+  const [state, actions] = useStore();
+  const item = props.item;
+  const open = !!(props.open && item);
+  const [lowDraft, setLowDraft] = useState('');
+  const [highDraft, setHighDraft] = useState('');
+
+  const meta = getThemeMeta(getTheme(state));
+  const hapticsOn = state.settings && state.settings.haptics !== false;
+  const server = findServer(state, state.serverId) || { name: '梦江南' };
+
+  useEffect(function () {
+    actions.setSheetOpen('watch_detail', open);
+    return function () { actions.setSheetOpen('watch_detail', false); };
+  }, [open]);
+
+  useEffect(function () {
+    if (open && item) {
+      setLowDraft(item.targetLow != null ? String(item.targetLow) : '');
+      setHighDraft(item.targetHigh != null ? String(item.targetHigh) : '');
+    }
+  }, [open, item && item.key, item && item.targetLow, item && item.targetHigh]);
+
+  const detail = useMemo(function () {
+    if (!open || !item) return { servers: null, relatedRecipes: [], totalRelated: 0 };
+    return buildWatchDetail(state, item);
+  }, [open, item, state]);
+
+  const starred = !!(item && isFavorited(state, item.key));
+  const starUri = useMemo(function () {
+    return getStarIconUri(starred, meta.onStar, meta.lineStrong, 2);
+  }, [starred, meta.onStar, meta.lineStrong]);
+  const editIcon = useMemo(function () {
+    return getIconUri('edit', meta.primaryInk, meta.iconStroke);
+  }, [meta.primaryInk, meta.iconStroke]);
+
+  if (!open || !item) return null;
+
+  const p = item.price;
+  const curVal = !p.missing && p.v > 0 ? p.v : null;
+  const hitLow = !!(item.alert && item.alert.type === 'low');
+  const hitHigh = !!(item.alert && item.alert.type === 'high');
+
+  function saveTarget(field, raw) {
+    const val = String(raw || '').trim();
+    if (val === '') {
+      actions.setFavoriteTargets(item.key, field === 'low' ? { targetLow: null } : { targetHigh: null });
+      return;
+    }
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) {
+      Taro.showToast({ title: '请输入大于 0 的金额', icon: 'none' });
+      return;
+    }
+    vibrate('light', hapticsOn);
+    actions.setFavoriteTargets(item.key, field === 'low' ? { targetLow: n } : { targetHigh: n }, item.kpTarget && item.kpTarget.meta);
+    Taro.showToast({ title: field === 'low' ? '低价提醒已保存' : '出货提醒已保存', icon: 'none' });
+  }
+
+  function applyQuickPreset(type) {
+    vibrate('light', hapticsOn);
+    if (type === 'clear') {
+      setLowDraft('');
+      setHighDraft('');
+      actions.setFavoriteTargets(item.key, { targetLow: null, targetHigh: null }, item.kpTarget && item.kpTarget.meta);
+      Taro.showToast({ title: '已清空价格提醒', icon: 'none' });
+      return;
+    }
+    if (!curVal) {
+      Taro.showToast({ title: '当前物品暂无参考价', icon: 'none' });
+      return;
+    }
+    if (type === 'low5') {
+      const next = Math.max(0.01, Math.round(curVal * 0.95 * 100) / 100);
+      setLowDraft(String(next));
+      actions.setFavoriteTargets(item.key, { targetLow: next }, item.kpTarget && item.kpTarget.meta);
+      Taro.showToast({ title: '已设低价线 ≤ ' + fmtCompact(next) + ' 金', icon: 'none' });
+    } else if (type === 'high5') {
+      const next = Math.round(curVal * 1.05 * 100) / 100;
+      setHighDraft(String(next));
+      actions.setFavoriteTargets(item.key, { targetHigh: next }, item.kpTarget && item.kpTarget.meta);
+      Taro.showToast({ title: '已设出货线 ≥ ' + fmtCompact(next) + ' 金', icon: 'none' });
+    }
+  }
+
+  function onToggleStar() {
+    vibrate('medium', hapticsOn);
+    const added = actions.toggleFavorite(item.key, item.kpTarget && item.kpTarget.meta);
+    Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
+  }
+
+  function onTogglePin() {
+    vibrate('light', hapticsOn);
+    const next = actions.togglePinFavorite(item.key);
+    Taro.showToast({ title: next ? '已置顶到关注前列' : '已取消置顶', icon: 'none' });
+  }
+
+  function openTrends() {
+    props.onClose();
+    Taro.navigateTo({ url: '/pages/trends/index?item=' + encodeURIComponent(item.trendKey) });
+  }
+
+  function openServerTrends() {
+    props.onClose();
+    Taro.navigateTo({ url: '/pages/server-trends/index?item=' + encodeURIComponent(item.trendKey) });
+  }
+
+  function openRecipe(id) {
+    props.onClose();
+    Taro.navigateTo({ url: '/pages/recipe/index?id=' + id });
+  }
+
+  function addRecipe(rid) {
+    vibrate('medium', hapticsOn);
+    actions.addBasket(rid, 1);
+    Taro.showToast({ title: '已加入备料单 +1 次', icon: 'none' });
+  }
+
+  const posText = item.pos7dPct == null
+    ? '暂无 7 日区间'
+    : item.pos7dPct <= 30
+      ? ('处于近7日低位 ' + item.pos7dPct + '%')
+      : item.pos7dPct >= 70
+        ? ('处于近7日高位 ' + item.pos7dPct + '%')
+        : ('处于近7日中位 ' + item.pos7dPct + '%');
+
+  return (
+    <View className='v2-mask' onClick={props.onClose}>
+      <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
+        <View className='v2-sheet-grip' />
+
+        {/* 顶栏：星标 + 名称 + 置顶 + 校价 + 关闭 */}
+        <View className='v2-sheet-head' style={{ alignItems: 'center', gap: '12rpx' }}>
+          <View className={'v5-star-btn v5-press' + (starred ? ' on' : '')} onClick={onToggleStar}>
+            <View className='v5-unskew'>
+              <Image className='v5-ico-sm' src={starUri} mode='aspectFit' />
+            </View>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+              <Text className='v2-sheet-t' style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</Text>
+              {item.alert ? (
+                <Text className={'v5-pill ' + item.alert.cls}><Text className='v5-unskew'>{item.alert.short === '好价' ? '好价可入!' : '达标可出!'}</Text></Text>
+              ) : null}
+            </View>
+            <Text className='v2-tiny' style={{ marginTop: '2rpx' }}>
+              {item.sub}{starred && item.pinned ? ' · 已置顶' : starred ? ' · 已收藏' : ' · 点左星标可收藏'} · {item.source.text}
+            </Text>
+          </View>
+          {starred ? (
+            <View
+              className={'v5-chip v5-press' + (item.pinned ? ' on' : '')}
+              style={{ minHeight: '54rpx', padding: '0 16rpx' }}
+              onClick={onTogglePin}
+            >
+              <Text className='v5-unskew'>{item.pinned ? '已置顶' : '置顶'}</Text>
+            </View>
+          ) : null}
+          <View
+            className='v5-price-pill v5-press'
+            style={{ minHeight: '54rpx', padding: '0 16rpx' }}
+            onClick={function () {
+              if (props.onEditPrice) props.onEditPrice(item.kpTarget);
+            }}
+          >
+            <View className='v5-unskew'>
+              <Text>校价</Text>
+              <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+            </View>
+          </View>
+        </View>
+
+        <ScrollView scrollY className='v2-sheet-body'>
+          {/* 1. 本服现价 + 7日高低位外凸游标卡尺 */}
+          <View className='v5-card-featured' style={{ padding: '20rpx 22rpx', marginBottom: '16rpx' }}>
+            <View style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12rpx' }}>
+              <View>
+                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)' }}>{server.name}现价</Text>
+                <View style={{ display: 'flex', alignItems: 'baseline', marginTop: '4rpx' }}>
+                  <Text
+                    className='v5-num'
+                    style={{
+                      fontSize: '46rpx',
+                      fontWeight: 900,
+                      color: hitLow ? 'var(--ok-ink)' : hitHigh ? 'var(--danger-ink)' : 'var(--ink)'
+                    }}
+                  >
+                    {p.missing ? '缺价' : fmtCompact(p.v)}
+                  </Text>
+                  {!p.missing ? <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', marginLeft: '6rpx' }}>金</Text> : null}
+                </View>
+              </View>
+              <View style={{ textAlign: 'right' }}>
+                {item.change24Pct != null ? (
+                  <Text className={'v5-pill ' + (item.change24Pct > 0.05 ? 'neg' : item.change24Pct < -0.05 ? 'pos' : 'info')}>
+                    <Text className='v5-unskew'>
+                      近24h {item.change24Pct > 0 ? '↑' : item.change24Pct < 0 ? '↓' : ''}{fmt(Math.abs(item.change24Pct), 1)}%
+                    </Text>
+                  </Text>
+                ) : (
+                  <Text className='v5-pill info'><Text className='v5-unskew'>{item.source.text}</Text></Text>
+                )}
+                <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', marginTop: '6rpx' }}>
+                  {posText}
+                </Text>
+              </View>
+            </View>
+
+            {item.low7d != null && item.high7d != null && item.pos7dPct != null ? (
+              <View style={{ marginTop: '16rpx' }}>
+                <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
+                  <Text className='v5-num'>7日低 {fmtCompact(item.low7d)}</Text>
+                  {item.targetThresholdLabel ? (
+                    <Text style={{ color: 'var(--ok-ink)' }}>虚线={item.targetThresholdLabel}</Text>
+                  ) : null}
+                  <Text className='v5-num'>高 {fmtCompact(item.high7d)}</Text>
+                </View>
+                <View className='v5-caliper-bar' style={{ marginTop: '10rpx' }}>
+                  <View className='v5-caliper-track'>
+                    <View
+                      className={item.pos7dPct >= 75 ? 'v5-caliper-warn' : 'v5-caliper-ok'}
+                      style={{ left: 0, width: item.pos7dPct + '%' }}
+                    />
+                    {item.targetThresholdPct != null ? (
+                      <View className='v5-caliper-threshold' style={{ left: item.targetThresholdPct + '%' }} />
+                    ) : null}
+                  </View>
+                  <View className='v5-caliper-pin' style={{ left: item.pos7dPct + '%' }}>
+                    <View className='v5-caliper-pin-stem' />
+                    <View className='v5-caliper-pin-head' />
+                  </View>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          {/* 2. 心理价位提醒签（本地计算） */}
+          <View className='v5-card' style={{ padding: '18rpx 20rpx', marginBottom: '16rpx', background: 'var(--surface-muted)' }}>
+            <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx' }}>
+              <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>心理价位提醒（本机计算）</Text>
+              <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--primary-ink)' }} onClick={function () { applyQuickPreset('clear'); }}>清空</Text>
+            </View>
+
+            <View className='v5-target-grid'>
+              <View className={'v5-target-box' + (hitLow ? ' hit-low' : '')}>
+                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ok-ink)' }}>
+                  低价入货线 ≤ {hitLow ? '✓已到' : ''}
+                </Text>
+                <Input
+                  className='v5-target-input v5-num'
+                  type='digit'
+                  value={lowDraft}
+                  placeholder='点击输入金价'
+                  placeholderStyle={'color:' + meta.muted}
+                  onInput={function (e) { setLowDraft(e.detail.value); }}
+                  onBlur={function () { saveTarget('low', lowDraft); }}
+                  onConfirm={function () { saveTarget('low', lowDraft); }}
+                />
+              </View>
+
+              <View className={'v5-target-box' + (hitHigh ? ' hit-high' : '')}>
+                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--warn-ink)' }}>
+                  高价出货线 ≥ {hitHigh ? '✓已到' : ''}
+                </Text>
+                <Input
+                  className='v5-target-input v5-num'
+                  type='digit'
+                  value={highDraft}
+                  placeholder='点击输入金价'
+                  placeholderStyle={'color:' + meta.muted}
+                  onInput={function (e) { setHighDraft(e.detail.value); }}
+                  onBlur={function () { saveTarget('high', highDraft); }}
+                  onConfirm={function () { saveTarget('high', highDraft); }}
+                />
+              </View>
+            </View>
+
+            {curVal ? (
+              <View className='v5-chip-row' style={{ marginTop: '12rpx' }}>
+                <View className='v5-chip v5-press' style={{ minHeight: '52rpx', padding: '0 16rpx' }} onClick={function () { applyQuickPreset('low5'); }}>
+                  <Text className='v5-unskew'>低价 = 现价 −5%</Text>
+                </View>
+                <View className='v5-chip v5-press' style={{ minHeight: '52rpx', padding: '0 16rpx' }} onClick={function () { applyQuickPreset('high5'); }}>
+                  <Text className='v5-unskew'>出货 = 现价 +5%</Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          {/* 3. 17 服实时比价 */}
+          {detail.servers ? (
+            <View className='v5-card' style={{ padding: '18rpx 20rpx', marginBottom: '16rpx' }}>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>{detail.servers.total} 服实时比价</Text>
+                {detail.servers.rankAsc ? (
+                  <Text style={{ fontSize: '24rpx', fontWeight: 800, color: detail.servers.rankAsc <= Math.ceil(detail.servers.total / 3) ? 'var(--ok-ink)' : 'var(--ink-2)' }}>
+                    本服排第 {detail.servers.rankAsc} 便宜
+                  </Text>
+                ) : null}
+              </View>
+              <View className='v5-srv-grid'>
+                <View className='v5-srv-cell'>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)' }}>全服最低</Text>
+                  <Text className='v5-num v5-pos' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{fmtCompact(detail.servers.min.price)}</Text>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.min.server.name}</Text>
+                </View>
+                <View className='v5-srv-cell cur'>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--warn-ink)', fontWeight: 800 }}>当前本服</Text>
+                  <Text className='v5-num' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{p.missing ? '缺价' : fmtCompact(p.v)}</Text>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{server.name}</Text>
+                </View>
+                <View className='v5-srv-cell'>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)' }}>全服最高</Text>
+                  <Text className='v5-num v5-neg' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{fmtCompact(detail.servers.max.price)}</Text>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.max.server.name}</Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {/* 4. 关联赚钱配方直达 */}
+          {detail.relatedRecipes.length ? (
+            <View className='v5-card' style={{ padding: '18rpx 20rpx', marginBottom: '12rpx' }}>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6rpx' }}>
+                <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>关联赚钱配方</Text>
+                <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--primary-ink)' }}>共 {detail.totalRelated} 个</Text>
+              </View>
+              {detail.relatedRecipes.map(function (hit) {
+                const r = hit.row;
+                const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
+                return (
+                  <View className='v5-row' key={r.recipe.id} style={{ padding: '12rpx 0' }}>
+                    <View className='v5-row-main' onClick={function () { openRecipe(r.recipe.id); }}>
+                      <Text className='v5-row-nm' style={{ fontSize: '26rpx' }}>
+                        {r.recipe.name} <Text style={{ fontSize: '22rpx', color: 'var(--ink-3)', fontWeight: 600 }}>· {hit.role}</Text>
+                      </Text>
+                      <Text className={'v5-num ' + (r.calc.missing ? 'v5-muted' : r.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, marginTop: '2rpx' }}>
+                        {r.calc.missing ? '待补价' : fmt(r.calc.perEnergy, 2) + ' 金/点'} · {r.skill.name} ›
+                      </Text>
+                    </View>
+                    <View
+                      className={'v5-btn v5-btn-sm v5-press' + (inCnt ? '' : ' v5-btn-soft')}
+                      onClick={function () { addRecipe(r.recipe.id); }}
+                    >
+                      <Text className='v5-unskew-lg'>{inCnt ? '×' + inCnt + '＋' : '＋备料'}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : item.kind === 'stone' ? (
+            <View
+              className='v5-card v5-press'
+              style={{ padding: '18rpx 20rpx', marginBottom: '12rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+              onClick={function () {
+                props.onClose();
+                Taro.switchTab({ url: '/pages/stones/index' });
+              }}
+            >
+              <View>
+                <Text style={{ display: 'block', fontSize: '26rpx', fontWeight: 900 }}>前往五行石精炼测算</Text>
+                <Text className='v2-tiny'>查看 1–8 级合成路线与 7/8 级保本线</Text>
+              </View>
+              <Text style={{ fontSize: '32rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
+            </View>
+          ) : null}
+        </ScrollView>
+
+        {/* 底部双按钮：完整 7 日曲线 & 17 服跨服明细 */}
+        {HAS_TRENDS && item.trendKey ? (
+          <View className='v2-sheet-foot' style={{ paddingTop: '14rpx' }}>
+            <View className='v5-btn v5-press' style={{ flex: 1 }} onClick={openTrends}>
+              <Text className='v5-unskew-lg'>看完整 7 日曲线</Text>
+            </View>
+            <View className='v5-btn v5-btn-soft v5-press' style={{ flex: 1 }} onClick={openServerTrends}>
+              <Text className='v5-unskew-lg'>17 服跨服明细</Text>
+            </View>
+          </View>
+        ) : (
+          <View className='v2-sheet-foot' style={{ paddingTop: '14rpx' }}>
+            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' onClick={props.onClose}>
+              <Text className='v5-unskew-lg'>收起详卡</Text>
+            </View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}

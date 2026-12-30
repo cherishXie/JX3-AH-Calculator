@@ -326,12 +326,12 @@ export function stoneRows(state) {
 
   const market = stoneMarketPlan(state, serverId);
   all.filter(function (r) { return r.target >= 7; }).forEach(function (r) {
-    pushUnique(evalStoneRecipe(state, serverId, r, market), '赌跳级', 'market');
+    pushUnique(evalStoneRecipe(state, serverId, r, market), '跳级精炼', 'market');
   });
 
   return out.sort(function (a, b) {
     if (a.target !== b.target) return a.target - b.target;
-    const order = { '快速合成': 0, '最低金币': 1, '最低精力': 2, '最高精力收益': 3, '赌跳级': 4, '备选': 5 };
+    const order = { '快速合成': 0, '最低金币': 1, '最低精力': 2, '最高精力收益': 3, '跳级精炼': 4, '备选': 5 };
     const oa = order[a.method] == null ? 9 : order[a.method];
     const ob = order[b.method] == null ? 9 : order[b.method];
     if (oa !== ob) return oa - ob;

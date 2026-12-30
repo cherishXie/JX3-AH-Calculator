@@ -1,17 +1,25 @@
 import withTheme from '../../components/withTheme';
-import { useState } from 'react';
-import { View, Text, Input, Picker, Textarea } from '@tarojs/components';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, Image, Input, Picker } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
-import PageHeader from '../../components/PageHeader';
-import Section from '../../components/Section';
-import StatGrid from '../../components/StatGrid';
-import PriceInput from '../../components/PriceInput';
+import StageHeader from '../../components/StageHeader';
+import BasketBar from '../../components/BasketBar';
+import PriceKeypadSheet from '../../components/PriceKeypadSheet';
+import WatchDetailSheet from '../../components/WatchDetailSheet';
 import DataNote from '../../components/DataNote';
 import Empty from '../../components/Empty';
 import ItemPicker from '../../components/ItemPicker';
+import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
-import { DATA, findItem, findRecipe, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
-import { fmt, fmtInt, fmtSigned, fmtPct, fmtWan } from '../../shared/format';
+import { DATA, findItem, findRecipe, findServer, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
+import { CRIT_TIERS } from '../../shared/energyCompare';
+import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
+import { vibrate } from '../../shared/haptics';
+import { getTheme, getThemeMeta } from '../../shared/theme';
+import { getIconUri, getStarIconUri } from '../../shared/icons';
+import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
+import { favKeyOf, isFavorited, resolveWatchItem } from '../../shared/watchlist';
+import { usePageShare, buildPath } from '../../shared/share';
 
 function makeDraft(state, skillId, recipe) {
   if (recipe) {
@@ -46,10 +54,58 @@ function Recipe() {
   const [draft, setDraft] = useState(function () { return isNew ? makeDraft(state, params.skill || 'shennong', null) : null; });
   const [errors, setErrors] = useState([]);
   const [picker, setPicker] = useState(null);
+  const [batchMode, setBatchMode] = useState(1); // 1 | 10 | 30 | 'max'
+  const [kpTarget, setKpTarget] = useState(null);
+  const [detailKey, setDetailKey] = useState('');
+  const [trendData, setTrendData] = useState(getTrendData);
 
+  const meta = getThemeMeta(getTheme(state));
+  const hapticsOn = state.settings && state.settings.haptics !== false;
+  const critRate = Number.isFinite(Number(state.settings && state.settings.critRate)) ? Number(state.settings.critRate) : 0.1;
+  const critPct = Math.round(critRate * 100);
+  const realizableMode = !(state.settings && state.settings.realizableMode === false);
   const recipe = currentId ? findRecipe(state, currentId) : null;
   const calc = recipe ? calcRecipe(state, recipe, { serverId: state.serverId, basis: state.settings.basis }) : null;
   const sk = recipe ? skillOf(recipe.skillId) : skillOf((draft && draft.skillId) || 'shennong');
+  const batch = calc && batchMode === 'max'
+    ? Math.max(1, Math.floor(((state.settings && state.settings.energyBudget) || 3000) / Math.max(1, calc.energy)))
+    : (batchMode === 'max' ? 1 : batchMode);
+
+  const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const editIcon = useMemo(function () { return getIconUri('edit', meta.primaryInk, meta.iconStroke); }, [meta.primaryInk, meta.iconStroke]);
+  const starOnUri = useMemo(function () { return getStarIconUri(true, meta.onStar, meta.lineStrong, 2); }, [meta.onStar, meta.lineStrong]);
+  const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', meta.lineStrong, 2); }, [meta.lineStrong]);
+
+  useEffect(function () {
+    if (!detailKey) return function () {};
+    const unsub = subscribeTrends(function (d) { setTrendData(d); });
+    loadTrendData(false).then(function () { setTrendData(getTrendData()); });
+    return unsub;
+  }, [detailKey]);
+
+  const detailItem = useMemo(function () {
+    if (!detailKey) return null;
+    return resolveWatchItem(state, detailKey, trendData, meta);
+  }, [detailKey, state, trendData, meta.dangerInk, meta.okInk, meta.primaryInk]);
+
+  usePageShare(function () {
+    const server = findServer(state, state.serverId) || { name: '本服' };
+    if (!recipe || !calc) {
+      return {
+        title: '【' + server.name + '】精力做什么 · 生活技艺配方测算',
+        path: buildPath('/pages/skills/index', { server: state.serverId })
+      };
+    }
+    const perText = calc.missing ? '待补价' : fmt(calc.perEnergy, 2) + ' 金/点';
+    const netText = calc.missing ? '' : '（×' + batch + ' 净赚 ' + (calc.profit >= 0 ? '+' : '') + fmt(calc.profit * batch, 0) + ' 金）';
+    const path = recipe.custom
+      ? buildPath('/pages/skills/index', { skill: recipe.skillId, server: state.serverId })
+      : buildPath('/pages/recipe/index', { id: recipe.id, server: state.serverId });
+    return {
+      title: '【' + server.name + '】' + recipe.name + ' · ' + perText + netText,
+      path: path
+    };
+  });
 
   function startEdit() {
     if (!recipe) return;
@@ -59,40 +115,21 @@ function Recipe() {
   }
 
   function cancelEdit() {
-    if (isNew && !currentId) {
-      Taro.navigateBack();
-      return;
-    }
+    if (isNew && !currentId) { Taro.navigateBack(); return; }
     setMode('view');
     setErrors([]);
   }
 
-  function savePrice(itemId, val) {
-    if (!actions.setPrice(itemId, val)) {
-      Taro.showToast({ title: '价格需为非负数字', icon: 'none' });
-    } else {
-      Taro.showToast({ title: '已更新价格', icon: 'none' });
-    }
-  }
-
   function choices(prefer) {
-    const arr = state.items.slice().sort(function (a, b) {
+    return state.items.slice().sort(function (a, b) {
       const ap = prefer === 'product' ? (a.kind === 'product' ? 0 : 1) : (a.kind === 'material' ? 0 : 1);
       const bp = prefer === 'product' ? (b.kind === 'product' ? 0 : 1) : (b.kind === 'material' ? 0 : 1);
       if (ap !== bp) return ap - bp;
       return a.name.localeCompare(b.name, 'zh-CN');
     });
-    return arr;
   }
 
-  function labelOf(it) {
-    return it.name + '（' + tierOf(it.tier).name + '）';
-  }
-
-  function itemIndex(list, id) {
-    const i = list.findIndex(function (x) { return x.id === id; });
-    return i < 0 ? 0 : i;
-  }
+  function labelOf(it) { return it.name + '（' + tierOf(it.tier).name + '）'; }
 
   function updateOutput(i, patch) {
     const next = draft.outputs.slice();
@@ -179,7 +216,7 @@ function Recipe() {
       title: '删除自定义配方',
       content: '删除后无法恢复，内置配方不受影响。',
       confirmText: '删除',
-      confirmColor: '#f43f5e',
+      confirmColor: meta.dangerInk,
       success: function (res) {
         if (res.confirm) {
           actions.deleteRecipe(currentId);
@@ -204,164 +241,170 @@ function Recipe() {
     });
   }
 
+  function toggleItemStar(itemId, name) {
+    if (!itemId) return;
+    vibrate('light', hapticsOn);
+    const added = actions.toggleFavorite(favKeyOf('item', itemId));
+    Taro.showToast({ title: added ? ('已关注「' + name + '」') : '已取消收藏关注', icon: 'none' });
+  }
+
+  function watchAllMaterials() {
+    if (!calc || !calc.materials || !calc.materials.length) return;
+    vibrate('medium', hapticsOn);
+    const keys = calc.materials.map(function (m) { return favKeyOf('item', m.itemId); });
+    const n = actions.importFavorites(keys);
+    Taro.showToast({ title: n > 0 ? ('已关注 ' + n + ' 项材料') : '材料已全部关注', icon: 'none' });
+  }
+
   if (!isNew && !recipe) {
     return (
-      <View className='v2-page'>
-        <PageHeader />
+      <View className='v5-page'>
+        <StageHeader back title='配方不存在' />
         <Empty title='配方不存在' desc='可能已被删除，返回列表后重试。' />
       </View>
     );
   }
 
-  /* ---------------- 编辑 ---------------- */
   if (mode === 'edit' && draft) {
     const outChoices = choices(draft.kind === 'gather' ? 'material' : 'product');
     const matChoices = choices('material');
     const skillNames = DATA.skills.map(function (s) { return s.name; });
     const skillIdx = Math.max(0, DATA.skills.findIndex(function (s) { return s.id === draft.skillId; }));
     return (
-      <View className='v2-page'>
-        <PageHeader />
-        <View className='card'>
-          <View className='card-head'>
-            <View className='flex1'>
-              <Text className='page-h1'>{draft.id ? '编辑配方' : '新增配方'}</Text>
+      <View className='v5-page'>
+        <StageHeader back title={draft.id ? '编辑配方' : '新增配方'} sub={sk.name} />
+        <View className='v5-card'>
+          {errors.length ? (
+            <View className='notice'>
+              <Text className='ic'>!</Text>
+              <View className='flex1'>
+                {errors.map(function (e, i) { return <Text key={i} style={{ display: 'block' }}>· {e}</Text>; })}
+              </View>
+            </View>
+          ) : null}
+
+          <View className='form-field'>
+            <Text className='form-label'>名称</Text>
+            <Input className='input' value={draft.name} placeholder='例如：玄元星平衫'
+              placeholderStyle={'color:' + meta.muted} onInput={function (e) { setDraft(Object.assign({}, draft, { name: e.detail.value })); }} />
+          </View>
+
+          <View className='form-grid'>
+            <View className='form-field'>
+              <Text className='form-label'>技艺</Text>
+              <Picker mode='selector' range={skillNames} value={skillIdx}
+                onChange={function (e) {
+                  const s = DATA.skills[Number(e.detail.value)];
+                  const next = Object.assign({}, draft, { skillId: s.id });
+                  if (!draft.id) next.kind = s.type === 'gather' ? 'gather' : 'craft';
+                  setDraft(next);
+                }}>
+                <View className='picker'><Text>{skillOf(draft.skillId).name}</Text><Text className='arrow'>▾</Text></View>
+              </Picker>
+            </View>
+            <View className='form-field'>
+              <Text className='form-label'>类型</Text>
+              <Picker mode='selector' range={['制造配方', '采集点']} value={draft.kind === 'gather' ? 1 : 0}
+                onChange={function (e) {
+                  const kind = Number(e.detail.value) === 1 ? 'gather' : 'craft';
+                  setDraft(Object.assign({}, draft, { kind: kind, materials: kind === 'craft' && !draft.materials.length ? [{ item: '', qty: 1, newName: '' }] : draft.materials }));
+                }}>
+                <View className='picker'><Text>{draft.kind === 'gather' ? '采集点' : '制造配方'}</Text><Text className='arrow'>▾</Text></View>
+              </Picker>
+            </View>
+            <View className='form-field'>
+              <Text className='form-label'>品阶</Text>
+              <Picker mode='selector' range={DATA.tiers.map(function (t) { return t.name; })} value={Math.max(0, Number(draft.tier) - 1)}
+                onChange={function (e) { setDraft(Object.assign({}, draft, { tier: Number(e.detail.value) + 1 })); }}>
+                <View className='picker'><Text>{tierOf(draft.tier).name}</Text><Text className='arrow'>▾</Text></View>
+              </Picker>
+            </View>
+            <View className='form-field'>
+              <Text className='form-label'>需求等级（1–50）</Text>
+              <Input className='input' type='number' value={String(draft.level)} onInput={function (e) { setDraft(Object.assign({}, draft, { level: e.detail.value })); }} />
+            </View>
+            <View className='form-field'>
+              <Text className='form-label'>单次精力</Text>
+              <Input className='input' type='number' value={String(draft.energy)} onInput={function (e) { setDraft(Object.assign({}, draft, { energy: e.detail.value })); }} />
+            </View>
+            <View className='form-field'>
+              <Text className='form-label'>手续费（金）</Text>
+              <Input className='input' type='digit' value={String(draft.fee)} onInput={function (e) { setDraft(Object.assign({}, draft, { fee: e.detail.value })); }} />
             </View>
           </View>
-          <View className='card-body'>
-            {errors.length ? (
-              <View className='notice'>
-                <Text className='ic'>!</Text>
-                <View className='flex1'>
-                  {errors.map(function (e, i) { return <Text key={i} style={{ display: 'block' }}>· {e}</Text>; })}
-                </View>
-              </View>
-            ) : null}
 
-            <View className='form-field'>
-              <Text className='form-label'>名称</Text>
-              <Input className='input' value={draft.name} placeholder='例如：玄元星平衫 / 采集·马草坡'
-                placeholderStyle='color:#475569' onInput={function (e) { setDraft(Object.assign({}, draft, { name: e.detail.value })); }} />
-            </View>
+          <View className='form-field'>
+            <Text className='form-label'>备注（选填）</Text>
+            <Input className='input' value={draft.note} placeholder='材料来源、暴击、署名等'
+              placeholderStyle={'color:' + meta.muted} onInput={function (e) { setDraft(Object.assign({}, draft, { note: e.detail.value })); }} />
+          </View>
 
-            <View className='form-grid'>
-              <View className='form-field'>
-                <Text className='form-label'>技艺</Text>
-                <Picker mode='selector' range={skillNames} value={skillIdx}
-                  onChange={function (e) {
-                    const s = DATA.skills[Number(e.detail.value)];
-                    const next = Object.assign({}, draft, { skillId: s.id });
-                    if (!draft.id) next.kind = s.type === 'gather' ? 'gather' : 'craft';
-                    setDraft(next);
-                  }}>
-                  <View className='picker'><Text>{skillOf(draft.skillId).name}</Text><Text className='arrow'>⌄</Text></View>
-                </Picker>
-              </View>
-              <View className='form-field'>
-                <Text className='form-label'>类型</Text>
-                <Picker mode='selector' range={['制造配方', '采集点']} value={draft.kind === 'gather' ? 1 : 0}
-                  onChange={function (e) {
-                    const kind = Number(e.detail.value) === 1 ? 'gather' : 'craft';
-                    setDraft(Object.assign({}, draft, { kind: kind, materials: kind === 'craft' && !draft.materials.length ? [{ item: '', qty: 1, newName: '' }] : draft.materials }));
-                  }}>
-                  <View className='picker'><Text>{draft.kind === 'gather' ? '采集点' : '制造配方'}</Text><Text className='arrow'>⌄</Text></View>
-                </Picker>
-              </View>
-              <View className='form-field'>
-                <Text className='form-label'>品阶</Text>
-                <Picker mode='selector' range={DATA.tiers.map(function (t) { return t.name; })} value={Math.max(0, Number(draft.tier) - 1)}
-                  onChange={function (e) { setDraft(Object.assign({}, draft, { tier: Number(e.detail.value) + 1 })); }}>
-                  <View className='picker'><Text>{tierOf(draft.tier).name}</Text><Text className='arrow'>⌄</Text></View>
-                </Picker>
-              </View>
-              <View className='form-field'>
-                <Text className='form-label'>需求等级（1–50）</Text>
-                <Input className='input' type='number' value={String(draft.level)} onInput={function (e) { setDraft(Object.assign({}, draft, { level: e.detail.value })); }} />
-              </View>
-              <View className='form-field'>
-                <Text className='form-label'>单次精力</Text>
-                <Input className='input' type='number' value={String(draft.energy)} onInput={function (e) { setDraft(Object.assign({}, draft, { energy: e.detail.value })); }} />
-              </View>
-              <View className='form-field'>
-                <Text className='form-label'>手续费（金）</Text>
-                <Input className='input' type='digit' value={String(draft.fee)} onInput={function (e) { setDraft(Object.assign({}, draft, { fee: e.detail.value })); }} />
-              </View>
-            </View>
-
-            <View className='form-field'>
-              <Text className='form-label'>备注（选填）</Text>
-              <Input className='input' value={draft.note} placeholder='材料来源、暴击、署名等'
-                placeholderStyle='color:#475569' onInput={function (e) { setDraft(Object.assign({}, draft, { note: e.detail.value })); }} />
-            </View>
-
-            <View className='section-h mt'>
-              <Text className='t'>{draft.kind === 'gather' ? '单次产出' : '产物'}</Text>
-              <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
-            </View>
-            {draft.outputs.map(function (o, i) {
-              return (
-                <View className='item-block' key={i}>
-                  <View className='item-line'>
-                    <View className='picker' onClick={function () { setPicker({ kind: 'output', index: i }); }}>
-                      <Text>{o.item === '__new__' ? '＋ 新建物品…' : (findItem(state, o.item) ? labelOf(findItem(state, o.item)) : '选择产物')}</Text>
-                      <Text className='arrow'>搜索 ⌄</Text>
-                    </View>
-                  </View>
-                  {o.item === '__new__' ? (
-                    <Input className='input input-sm mt' value={o.newName || ''} placeholder='新产物名称'
-                      placeholderStyle='color:#475569' onInput={function (e) { updateOutput(i, { newName: e.detail.value }); }} />
-                  ) : null}
-                  <View className='item-line mt'>
-                    <Input className='input input-sm flex1' type='number' value={String(o.qty)} placeholder='数量'
-                      placeholderStyle='color:#475569' onInput={function (e) { updateOutput(i, { qty: e.detail.value }); }} />
-                    <View className='del' onClick={function () {
-                      if (draft.outputs.length <= 1) { Taro.showToast({ title: '至少保留一个产物', icon: 'none' }); return; }
-                      setDraft(Object.assign({}, draft, { outputs: draft.outputs.filter(function (_, j) { return j !== i; }) }));
-                    }}>×</View>
+          <View className='section-h mt'>
+            <Text className='t'>{draft.kind === 'gather' ? '单次产出' : '产物'}</Text>
+            <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
+          </View>
+          {draft.outputs.map(function (o, i) {
+            return (
+              <View className='item-block' key={i}>
+                <View className='item-line'>
+                  <View className='picker flex1' onClick={function () { setPicker({ kind: 'output', index: i }); }}>
+                    <Text>{o.item === '__new__' ? '＋ 新建物品…' : (findItem(state, o.item) ? labelOf(findItem(state, o.item)) : '选择产物')}</Text>
+                    <Text className='arrow'>搜索 ▾</Text>
                   </View>
                 </View>
-              );
-            })}
-
-            {draft.kind === 'craft' ? (
-              <View>
-                <View className='section-h mt'>
-                  <Text className='t'>材料</Text>
-                  <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { materials: draft.materials.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
+                {o.item === '__new__' ? (
+                  <Input className='input input-sm mt' value={o.newName || ''} placeholder='新产物名称'
+                    placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { newName: e.detail.value }); }} />
+                ) : null}
+                <View className='item-line mt'>
+                  <Input className='input input-sm flex1' type='number' value={String(o.qty)} placeholder='数量'
+                    placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { qty: e.detail.value }); }} />
+                  <View className='del' onClick={function () {
+                    if (draft.outputs.length <= 1) { Taro.showToast({ title: '至少保留一个产物', icon: 'none' }); return; }
+                    setDraft(Object.assign({}, draft, { outputs: draft.outputs.filter(function (_, j) { return j !== i; }) }));
+                  }}>×</View>
                 </View>
-                {draft.materials.map(function (m, i) {
-                  const it = findItem(state, m.item);
-                  return (
-                    <View className='item-block' key={i}>
-                      <View className='item-line'>
-                        <View className='picker' onClick={function () { setPicker({ kind: 'material', index: i }); }}>
-                          <Text>{m.item === '__new__' ? '＋ 新建物品…' : (it ? labelOf(it) : '选择材料')}</Text>
-                          <Text className='arrow'>搜索 ⌄</Text>
-                        </View>
-                      </View>
-                      {m.item === '__new__' ? (
-                        <Input className='input input-sm mt' value={m.newName || ''} placeholder='新材料名称'
-                          placeholderStyle='color:#475569' onInput={function (e) { updateMaterial(i, { newName: e.detail.value }); }} />
-                      ) : null}
-                      <View className='item-line mt'>
-                        <Input className='input input-sm flex1' type='number' value={String(m.qty)} placeholder='数量'
-                          placeholderStyle='color:#475569' onInput={function (e) { updateMaterial(i, { qty: e.detail.value }); }} />
-                        <View className='del' onClick={function () {
-                          setDraft(Object.assign({}, draft, { materials: draft.materials.filter(function (_, j) { return j !== i; }) }));
-                        }}>×</View>
+              </View>
+            );
+          })}
+
+          {draft.kind === 'craft' ? (
+            <View>
+              <View className='section-h mt'>
+                <Text className='t'>材料</Text>
+                <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { materials: draft.materials.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
+              </View>
+              {draft.materials.map(function (m, i) {
+                const it = findItem(state, m.item);
+                return (
+                  <View className='item-block' key={i}>
+                    <View className='item-line'>
+                      <View className='picker flex1' onClick={function () { setPicker({ kind: 'material', index: i }); }}>
+                        <Text>{m.item === '__new__' ? '＋ 新建物品…' : (it ? labelOf(it) : '选择材料')}</Text>
+                        <Text className='arrow'>搜索 ▾</Text>
                       </View>
                     </View>
-                  );
-                })}
-                <Text className='tiny dim'>改数量；单价在行情页维护。</Text>
-              </View>
-            ) : null}
-
-            <View className='btn-row mt-lg'>
-              <View className='btn btn-primary' onClick={save}>保存配方</View>
-              <View className='btn btn-ghost' onClick={cancelEdit}>取消</View>
-              {draft.id && draft.custom ? <View className='btn btn-danger' onClick={removeRecipe}>删除</View> : null}
+                    {m.item === '__new__' ? (
+                      <Input className='input input-sm mt' value={m.newName || ''} placeholder='新材料名称'
+                        placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateMaterial(i, { newName: e.detail.value }); }} />
+                    ) : null}
+                    <View className='item-line mt'>
+                      <Input className='input input-sm flex1' type='number' value={String(m.qty)} placeholder='数量'
+                        placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateMaterial(i, { qty: e.detail.value }); }} />
+                      <View className='del' onClick={function () {
+                        setDraft(Object.assign({}, draft, { materials: draft.materials.filter(function (_, j) { return j !== i; }) }));
+                      }}>×</View>
+                    </View>
+                  </View>
+                );
+              })}
             </View>
+          ) : null}
+
+          <View className='v2-btn-row mt-lg'>
+            <View className='v5-btn v5-press' onClick={save}><Text className='v5-unskew-lg'>保存配方</Text></View>
+            <View className='v5-btn v5-btn-soft v5-press' onClick={cancelEdit}><Text className='v5-unskew-lg'>取消</Text></View>
+            {draft.id && draft.custom ? <View className='v5-btn v5-btn-danger v5-press' onClick={removeRecipe}><Text className='v5-unskew-lg'>删除</Text></View> : null}
           </View>
         </View>
         <ItemPicker
@@ -391,133 +434,323 @@ function Recipe() {
           }}
           onClose={function () { setPicker(null); }}
         />
-        <DataNote />
       </View>
     );
   }
 
-  /* ---------------- 查看 ---------------- */
-  const basisText = state.settings.basis === 'min' ? '取最低（仅成本）' : '市场价';
   const parts = calc.materials.map(function (m, i) {
-    return { name: m.name, value: m.sub, color: ['#1d6fe0', '#2e9e78', '#e88a2e', '#a75be0', '#e04a7a'][i % 5] };
+    return { name: m.name, value: m.sub, color: ['#189B74', '#E59A1A', '#2B7DE9', '#8B5CF6', '#E0447B'][i % 5] };
   });
   if (calc.fee > 0) parts.push({ name: '手续费', value: calc.fee, color: '#64748b' });
   const totalParts = parts.reduce(function (s, p) { return s + p.value; }, 0) || 1;
+  const allMatsStarred = calc.materials.length > 0 && calc.materials.every(function (m) {
+    return isFavorited(state, favKeyOf('item', m.itemId));
+  });
+
+  function addBatchToPrepList() {
+    vibrate('medium', hapticsOn);
+    actions.addBasket(recipe.id, batch);
+    Taro.showToast({ title: '已加入备料单 ×' + batch, icon: 'none' });
+  }
 
   return (
-    <View className='v2-page has-cta'>
-      <PageHeader meta={'Lv.' + recipe.level + ' · ' + sk.name} />
-
-      <View className='v2-hero'>
-        <View className='v2-kicker'>{sk.name} · {tierOf(recipe.tier).name} · Lv.{recipe.level}</View>
-        <View className='v2-h1' style={{ fontSize: '48rpx' }}>{recipe.name}</View>
-        <View className='v2-flex' style={{ flexWrap: 'wrap', gap: '8rpx', marginTop: '10rpx' }}>
-          {recipe.verified ? <Text className='v2-tag pos'>配方已核验</Text> : null}
-          {recipe.custom ? <Text className='v2-tag hot'>自定义</Text> : null}
-          <Text className='v2-tag'>{recipe.kind === 'gather' ? '采集点' : '制造配方'}</Text>
-          <Text className='v2-tag'>{fmtInt(calc.energy)} 精力</Text>
-        </View>
-        <View className='v2-hero-sub'>{calc.missing ? '有未定价项，收益按 0 计，结果会被低估。' : '成本、税后产值与精力收益已按本服价格计算。'}</View>
-      </View>
-
-      <StatGrid
-        items={[
-          { k: '精力收益', v: calc.perEnergy == null ? '—' : fmt(calc.perEnergy, 2), u: '金/精力', m: '利润 ÷ 精力', tone: calc.perEnergy > 0 ? 'v2-pos' : calc.perEnergy < 0 ? 'v2-neg' : '' },
-          { k: '单次利润', v: fmtWan(calc.profit, 2), u: '金', m: '税后产值 − 总成本', tone: calc.profit >= 0 ? 'v2-pos' : 'v2-neg' },
-          { k: '总成本', v: fmtWan(calc.totalCost, 2), u: '金', m: '材料 + 手续费' },
-          { k: '税后产值', v: fmtWan(calc.outputValue, 2), u: '金', m: '扣 ' + fmtPct(state.settings.taxRate, 0) + ' 交易税' }
-        ]}
+    <View className='v5-page'>
+      <StageHeader
+        back
+        title={recipe.name}
+        sub={sk.name + ' · ' + tierOf(recipe.tier).name + ' · Lv.' + recipe.level}
+        right={
+          <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx' }}>
+            <ShareButton className='v5-nav-icon v5-press'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={shareIcon} mode='aspectFit' />
+              </View>
+            </ShareButton>
+            <View className='v5-nav-pill v5-press' onClick={startEdit}>
+              <Text className='v5-unskew'>编辑</Text>
+            </View>
+          </View>
+        }
       />
 
-      <Section title='产物与售价' sub='直接改价，本页收益即时重算'>
-        <View className='v2-rows'>
-          {calc.outputs.map(function (o) {
-            const qtyText = o.qtyMin != null && o.qtyMax != null && o.qtyMax > o.qtyMin ? o.qtyMin + '~' + o.qtyMax : String(o.qty);
-            return (
-              <View className='v2-row' key={o.itemId}>
-                <View className='v2-row-main'>
-                  <View className='v2-flex' style={{ gap: '8rpx' }}>
-                    <Text className='v2-row-nm'>{o.name}</Text>
-                    {o.missing ? <Text className='v2-tag warn'>缺价</Text> : null}
-                  </View>
-                  <Text className='v2-row-ds'>
-                    数量 {qtyText}{o.chance != null && o.chance < 0.999 ? ' · 掉率 ' + (o.chance * 100).toFixed(o.chance < 0.1 ? 1 : 0) + '%' : ''}
-                    {' · 单价 ' + fmt(o.unit, 2)}
-                  </Text>
-                </View>
-                <View style={{ textAlign: 'right' }}>
-                  <PriceInput value={o.missing ? '' : o.unit} onSave={function (v) { savePrice(o.itemId, v); }} />
-                  <Text className='v2-row-u'>小计 {fmt(o.sub, 2)} 金</Text>
-                </View>
-              </View>
-            );
-          })}
+      <View className='v5-card-featured'>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16rpx' }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+              <Text style={{ fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
+                {recipe.kind === 'craft'
+                  ? (realizableMode ? '单点精力实战净收益（扣税+压价）' : '单点精力账面净收益（仅扣税）')
+                  : '单点精力净收益'}
+              </Text>
+              {calc.circ ? (
+                <Text className={'v5-pill ' + (calc.circ.cls || 'info')}>
+                  <Text className='v5-unskew'>{calc.emptyBook ? '空盘虚高' : calc.circ.label}</Text>
+                </Text>
+              ) : null}
+            </View>
+            <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: calc.perEnergy >= 0 ? 'var(--ok-ink)' : 'var(--danger-ink)', marginTop: '6rpx' }}>
+              {calc.missing ? '待补价' : fmtSigned(calc.perEnergy, 2)}
+              <Text style={{ fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-3)', marginLeft: '8rpx' }}>金/精力</Text>
+            </Text>
+          </View>
+          <View className='v5-btn v5-press' onClick={addBatchToPrepList}>
+            <Text className='v5-unskew-lg'>＋备料 ×{batch}</Text>
+          </View>
         </View>
-      </Section>
 
-      {recipe.kind === 'craft' ? (
-        <Section title='材料清单' sub={'可直接改价 · 成本构成 · ' + calc.materials.length + ' 项'}>
-          <View className='v2-rows'>
-            {calc.materials.map(function (m, i) {
-              const p = priceOf(state, m.itemId, state.serverId);
+        {recipe.kind === 'craft' ? (
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx', marginTop: '14rpx', paddingTop: '14rpx', borderTop: '2rpx dashed var(--line)', flexWrap: 'wrap' }}>
+            <View style={{ display: 'flex', gap: '8rpx' }}>
+              {CRIT_TIERS.map(function (t) {
+                const on = Math.round(t.value * 100) === critPct;
+                return (
+                  <View
+                    key={t.short}
+                    className={'v5-pill v5-press ' + (on ? 'stamp' : '')}
+                    style={on ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface-muted)', color: 'var(--ink-2)' }}
+                    onClick={function () { vibrate('light', hapticsOn); actions.setCritRate(t.value); }}
+                  >
+                    <Text className='v5-unskew'>{t.short}暴击</Text>
+                  </View>
+                );
+              })}
+            </View>
+            <View
+              className={'v5-pill v5-press ' + (realizableMode ? 'pos' : 'warn')}
+              onClick={function () {
+                vibrate('light', hapticsOn);
+                actions.setRealizableMode(!realizableMode);
+              }}
+            >
+              <Text className='v5-unskew'>{realizableMode ? '实战扣压价 ✓' : '账面挂牌'}</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      <View className='v5-card'>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx', flexWrap: 'wrap' }}>
+          <Text style={{ fontSize: '25rpx', fontWeight: 800, color: 'var(--ink-2)' }}>批量试算</Text>
+          <View style={{ display: 'flex', gap: '10rpx' }}>
+            {[1, 10, 30, 'max'].map(function (b) {
+              const on = batchMode === b;
               return (
-                <View className='v2-row' key={m.itemId + i}>
-                  <View className='v2-row-main'>
-                    <View className='v2-flex' style={{ gap: '8rpx' }}>
-                      <Text className='v2-row-nm'>{m.name}</Text>
-                      {m.missing ? <Text className='v2-tag warn'>缺价</Text> : null}
-                      {m.source === 'craft' ? <Text className='v2-tag info'>自制</Text> : null}
-                    </View>
-                    <Text className='v2-row-ds'>数量 {m.qty} · 计入 {fmt(m.unit, 2)} 金</Text>
-                  </View>
-                  <View style={{ textAlign: 'right' }}>
-                    <PriceInput value={p.missing ? '' : p.v} onSave={function (v) { savePrice(m.itemId, v); }} />
-                    <Text className='v2-row-u'>小计 {fmt(m.sub, 2)} 金</Text>
-                  </View>
+                <View
+                  key={String(b)}
+                  className={'v5-chip v5-press' + (on ? ' on' : '')}
+                  style={{ minHeight: '52rpx', padding: '0 18rpx' }}
+                  onClick={function () { vibrate('light', hapticsOn); setBatchMode(b); }}
+                >
+                  <Text className='v5-unskew'>{b === 'max' ? '满精力' : '×' + b}</Text>
                 </View>
               );
             })}
           </View>
-          <View className='v2-card-pad' style={{ marginTop: '16rpx', background: 'var(--card)', border: '1rpx solid var(--border)' }}>
-            <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>成本构成</View>
-            {parts.map(function (p, i) {
-              return (
-                <View className='bar-row' key={i}>
-                  <View className='bar-label'><Text className='n'>{p.name}</Text></View>
-                  <View className='bar-track'><View className='bar-fill' style={{ width: Math.max(1, (p.value / totalParts) * 100) + '%', background: p.color }} /></View>
-                  <Text className='bar-val'>{fmt(p.value, 2)}</Text>
-                </View>
-              );
-            })}
+        </View>
+
+        <View className='v4-ticket-cut' />
+
+        {recipe.kind === 'craft' ? (
+          <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14rpx' }}>
+            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--surface-muted)' : 'var(--mint-bg)', border: realizableMode ? '2rpx solid var(--line)' : '3rpx solid var(--line-strong)' }}>
+              <Text className='v2-tiny'>账面税后（未扣压价 · ×{batch}）</Text>
+              <Text className={'v5-num ' + (calc.paperProfit >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '6rpx' }}>
+                {fmtSigned(calc.paperProfit * batch, 0)} 金
+              </Text>
+              <Text className='v2-tiny v5-num' style={{ display: 'block', marginTop: '4rpx' }}>
+                {fmtSigned(calc.paperPerEnergy, 2)} 金/精
+              </Text>
+            </View>
+            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--mint-bg)' : 'var(--surface-muted)', border: realizableMode ? '3rpx solid var(--line-strong)' : '2rpx solid var(--line)' }}>
+              <Text className='v2-tiny'>实战到手（扣压价 {fmt(calc.slipRate * 100, 1)}% · ×{batch}）</Text>
+              <Text className={'v5-num ' + (calc.realProfit >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '6rpx' }}>
+                {fmtSigned(calc.realProfit * batch, 0)} 金
+              </Text>
+              <Text className='v2-tiny v5-num' style={{ display: 'block', marginTop: '4rpx' }}>
+                {fmtSigned(calc.realPerEnergy, 2)} 金/精
+              </Text>
+            </View>
           </View>
-        </Section>
+        ) : (
+          <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14rpx' }}>
+            <View style={{ padding: '18rpx', borderRadius: '20rpx', background: 'var(--surface-muted)', border: '2rpx solid var(--line)' }}>
+              <Text className='v2-tiny'>总成本（×{batch}）</Text>
+              <Text className='v5-num' style={{ display: 'block', fontSize: '30rpx', fontWeight: 900, marginTop: '6rpx' }}>
+                {fmt(calc.totalCost * batch, 2)} 金
+              </Text>
+            </View>
+            <View style={{ padding: '18rpx', borderRadius: '20rpx', background: 'var(--mint-bg)', border: '2rpx solid var(--line)' }}>
+              <Text className='v2-tiny'>预计净赚（×{batch}）</Text>
+              <Text className={'v5-num ' + (calc.profit >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '30rpx', fontWeight: 900, marginTop: '6rpx' }}>
+                {calc.profit >= 0 ? '+' : ''}{fmt(calc.profit * batch, 2)} 金
+              </Text>
+            </View>
+          </View>
+        )}
+
+        <View style={{ display: 'flex', justifyContent: 'space-between', marginTop: '14rpx', fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
+          <Text>总本金 {fmt(calc.totalCost * batch, 0)} 金 · 产值 {fmt(calc.outputValue * batch, 0)} 金</Text>
+          <Text>耗精力 {fmtInt(calc.energy * batch)} 点</Text>
+        </View>
+      </View>
+
+      {recipe.kind === 'craft' && calc.circ ? (
+        <View className='v5-card' style={{ padding: '20rpx 22rpx' }}>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>流通与压价实盘诊断</Text>
+            <Text className={'v5-pill ' + (calc.circ.cls || 'info')}>
+              <Text className='v5-unskew'>{calc.emptyBook ? '空盘虚高预警' : calc.circ.label}</Text>
+            </Text>
+          </View>
+
+          <View className='v5-diag-grid'>
+            <View className='v5-diag-box'>
+              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>14天真买断（扫空抬价）</Text>
+              <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, marginTop: '4rpx' }}>
+                本服 {calc.circ.up14 != null ? calc.circ.up14 : '—'} 次 <Text style={{ fontSize: '21rpx', color: 'var(--ink-3)' }}>/ 均{calc.circ.avgUp14 != null ? calc.circ.avgUp14 : '—'}</Text>
+              </Text>
+            </View>
+            <View className='v5-diag-box'>
+              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>压价 / 买断比（≤4.5安全）</Text>
+              <Text className={'v5-num ' + (calc.circ.dnUpRatio <= 4.5 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, marginTop: '4rpx' }}>
+                {calc.circ.dnUpRatio >= 99 ? '极少成交' : fmt(calc.circ.dnUpRatio, 1) + (calc.circ.dnUpRatio <= 4.5 ? ' 良性' : ' 偏卷')}
+              </Text>
+            </View>
+            <View className='v5-diag-box' style={{ background: 'var(--blue-bg)' }}>
+              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--primary-ink)', fontWeight: 700 }}>48h 穿价成交率</Text>
+              <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, color: 'var(--primary-ink)', marginTop: '4rpx' }}>
+                {calc.circ.fill48}% <Text style={{ fontSize: '21rpx' }}>· 滑点 {fmt(calc.slipRate * 100, 1)}%</Text>
+              </Text>
+            </View>
+            <View className='v5-diag-box' style={{ background: 'var(--star-bg)' }}>
+              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--warn-ink)', fontWeight: 700 }}>实战回本暴击率</Text>
+              <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, color: 'var(--warn-ink)', marginTop: '4rpx' }}>
+                {calc.realBreakEvenCrit == null
+                  ? '—'
+                  : (calc.realBreakEvenCrit > 1 ? '>100%' : fmt(calc.realBreakEvenCrit * 100, 1) + '%')}
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ marginTop: '14rpx' }}>
+            <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '21rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
+              <Text>48h 被压价后重新穿价成交概率</Text>
+              <Text className='v5-num'>{calc.circ.fill48}% · 覆盖 {calc.circ.cov}/17 服</Text>
+            </View>
+            <View className='v5-ec-track' style={{ height: '16rpx' }}>
+              <View className='v5-ec-fill' style={{ width: Math.max(4, Math.min(100, calc.circ.fill48)) + '%', background: 'var(--goal-fill-ok)' }} />
+            </View>
+          </View>
+
+          <View className='v5-diag-advice'>
+            <Text style={{ fontWeight: 900 }}>防压价卖货建议：</Text>
+            <Text>{calc.emptyBook ? '检测到本服当前挂牌价远高于 17 服中位基准价（疑似空盘虚高），切勿按此高价盲目批量制作，请先核实交易行实单。' : calc.circ.advice}</Text>
+          </View>
+        </View>
       ) : null}
 
-      <Section title='精力与口径' sub={basisText}>
-        <View className='v2-card-pad' style={{ background: 'var(--card)', border: '1rpx solid var(--border)' }}>
-          <View className='v2-kv'><Text className='k'>单次精力</Text><Text className='v'>{fmtInt(calc.energy)} 点</Text></View>
-          <View className='v2-kv'><Text className='k'>手续费</Text><Text className='v'>{fmt(calc.fee, 2)} 金</Text></View>
-          <View className='v2-kv'><Text className='k'>材料成本</Text><Text className='v'>{fmt(calc.materialCost, 2)} 金</Text></View>
-          <View className='v2-kv'><Text className='k'>满 {fmtInt(state.settings.energyBudget)} 精力可做</Text><Text className='v'>{calc.energy > 0 ? Math.floor(state.settings.energyBudget / calc.energy) : 0} 次</Text></View>
-          <View className='v2-kv'><Text className='k'>毛利率</Text><Text className='v'>{calc.margin == null ? '—' : fmtPct(calc.margin, 1)}</Text></View>
-          <View className='v2-kv'><Text className='k'>数据口径</Text><Text className='v'>{basisText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税</Text></View>
-          <View className='v2-tiny' style={{ marginTop: '10rpx' }}>
-            暴击额外产出可在设置中填暴击率估算；署名溢价未计入。{recipe.note ? '备注：' + recipe.note : ''}
-            {recipe.origin ? ' 来源：' + recipe.origin : ''}
+      <View className='v5-sec-h'>
+        <Text className='v5-sec-t'>产物与挂单售价</Text>
+        <Text className='v5-sec-s'>点星关注 · 点价校价</Text>
+      </View>
+      <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
+        {calc.outputs.map(function (o) {
+          const starred = isFavorited(state, favKeyOf('item', o.itemId));
+          return (
+            <View className='v5-row' key={o.itemId}>
+              <View
+                className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
+                onClick={function () { toggleItemStar(o.itemId, o.name); }}
+              >
+                <View className='v5-unskew'>
+                  <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
+                </View>
+              </View>
+              <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', o.itemId)); }}>
+                <Text className='v5-row-nm'>{o.name} ×{fmt(o.qty * batch, 1)}</Text>
+                <Text className='v5-row-ds'>税前单价 · 扣 {fmtPct(state.settings.taxRate, 0)} 交易税 ›</Text>
+              </View>
+              <View
+                className={'v5-price-pill v5-press' + (o.missing ? ' missing' : '')}
+                onClick={function () { setKpTarget({ kind: 'item', id: o.itemId, name: o.name }); }}
+              >
+                <View className='v5-unskew'>
+                  <Text>{o.missing ? '填价' : fmt(o.unit, 2)}</Text>
+                  <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+                </View>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      {recipe.kind === 'craft' ? (
+        <View>
+          <View className='v5-sec-h'>
+            <Text className='v5-sec-t'>材料清单 ({calc.materials.length}) · ×{batch} 次</Text>
+            {calc.materials.length > 0 && !allMatsStarred ? (
+              <Text className='v5-sec-s' onClick={watchAllMaterials}>一键关注材料</Text>
+            ) : (
+              <Text className='v5-sec-s'>按 ×{batch} 次用量汇总</Text>
+            )}
+          </View>
+          <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
+            {calc.materials.map(function (m, i) {
+              const p = priceOf(state, m.itemId, state.serverId);
+              const starred = isFavorited(state, favKeyOf('item', m.itemId));
+              return (
+                <View className='v5-row' key={m.itemId + i}>
+                  <View
+                    className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
+                    onClick={function () { toggleItemStar(m.itemId, m.name); }}
+                  >
+                    <View className='v5-unskew'>
+                      <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
+                    </View>
+                  </View>
+                  <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', m.itemId)); }}>
+                    <Text className='v5-row-nm'>{m.name} ×{fmtInt(m.qty * batch)}</Text>
+                    <Text className='v5-row-ds'>小计 {fmt(m.sub * batch, 2)} 金 · 占成本 {Math.round((m.sub / totalParts) * 100)}% ›</Text>
+                  </View>
+                  <View
+                    className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+                    onClick={function () { setKpTarget({ kind: 'item', id: m.itemId, name: m.name }); }}
+                  >
+                    <View className='v5-unskew'>
+                      <Text>{p.missing ? '缺价' : fmt(p.v, 2)}</Text>
+                      <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
           </View>
         </View>
-      </Section>
+      ) : null}
+
+      <View className='v2-btn-row' style={{ marginTop: '24rpx' }}>
+        <View className='v5-btn v5-press' onClick={startEdit}><Text className='v5-unskew-lg'>编辑配方</Text></View>
+        <ShareButton className='v5-btn v5-btn-star v5-press'><Text className='v5-unskew-lg'>分享配方</Text></ShareButton>
+        {recipe.custom
+          ? <View className='v5-btn v5-btn-danger v5-press' onClick={removeRecipe}><Text className='v5-unskew-lg'>删除</Text></View>
+          : <View className='v5-btn v5-btn-soft v5-press' onClick={resetRecipe}><Text className='v5-unskew-lg'>恢复示例</Text></View>}
+      </View>
 
       <DataNote />
 
-      <View className='v2-cta'>
-        <View className='v2-flex' style={{ gap: '14rpx' }}>
-          <View hoverClass='v2-pressed' hoverStayTime={80} className='v2-btn primary' style={{ flex: 1 }} onClick={startEdit}>编辑配方</View>
-          {recipe.custom
-            ? <View hoverClass='v2-pressed' hoverStayTime={80} className='v2-btn ghost' style={{ flex: '0 0 200rpx' }} onClick={removeRecipe}>删除</View>
-            : <View hoverClass='v2-pressed' hoverStayTime={80} className='v2-btn ghost' style={{ flex: '0 0 200rpx' }} onClick={resetRecipe}>恢复示例</View>}
-        </View>
-      </View>
+      <WatchDetailSheet
+        open={!!detailItem && !kpTarget}
+        item={detailItem}
+        onClose={function () { setDetailKey(''); }}
+        onEditPrice={function (target) { setKpTarget(target); }}
+      />
+
+      <PriceKeypadSheet
+        open={!!kpTarget}
+        target={kpTarget}
+        onClose={function () { setKpTarget(null); }}
+      />
+      <BasketBar />
     </View>
   );
 }

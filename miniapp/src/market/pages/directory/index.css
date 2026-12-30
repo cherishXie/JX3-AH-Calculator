@@ -1,0 +1,13 @@
+/* 交易行行情目录（分包）：复用全局 V5 主题样式，此处仅保留横滑条间距 */
+.market-chips-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin: 14rpx 0 6rpx;
+}
+
+.market-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 4rpx 2rpx 8rpx;
+}

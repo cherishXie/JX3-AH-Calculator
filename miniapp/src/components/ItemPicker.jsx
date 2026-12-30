@@ -1,13 +1,22 @@
-import { useEffect, useState } from 'react';
-import { View, Text, Input, ScrollView } from '@tarojs/components';
+import { useEffect, useMemo, useState } from 'react';
+import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Sheet from './Sheet';
+import { useStore } from '../store';
+import { getTheme, getThemeMeta } from '../shared/theme';
+import { getIconUri } from '../shared/icons';
 
 /**
- * 物品选择器：搜索 + 列表，替代原生 Picker（物品 500+ 时无法查找）。
+ * 物品选择器：搜索 + 列表，适配 V5 四套主题。
  * items: [{ id, name, sub }]
  */
 export default function ItemPicker(props) {
+  const [state] = useStore();
   const [q, setQ] = useState('');
+  const meta = getThemeMeta(getTheme(state));
+  const searchIcon = useMemo(function () {
+    return getIconUri('search', meta.muted, meta.iconStroke);
+  }, [meta.muted, meta.iconStroke]);
+
   useEffect(function () {
     if (props.open) setQ('');
   }, [props.open]);
@@ -25,56 +34,60 @@ export default function ItemPicker(props) {
       title={props.title || '选择物品'}
       onClose={props.onClose}
       footer={
-        <View className='v2-btn ghost block' onClick={props.onClose}>取消</View>
+        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' onClick={props.onClose}>
+          <Text className='v5-unskew-lg'>取消</Text>
+        </View>
       }
     >
-      <View className='v2-search'>
-        <Text className='v2-search-ic'>搜</Text>
+      <View className='v5-search'>
+        <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
         <Input
           className='v2-input'
           value={q}
           placeholder='输入物品名 / 品阶'
-          placeholderStyle='color:var(--muted-3)'
+          placeholderStyle={'color:' + meta.muted}
           onInput={function (e) { setQ(e.detail.value); }}
         />
       </View>
-      <ScrollView scrollY style={{ maxHeight: '56vh', marginTop: '12rpx' }}>
-        {props.allowNew ? (
-          <View className='v2-row' onClick={function () { props.onNew && props.onNew(); }}>
-            <View className='v2-row-main'>
-              <Text className='v2-row-nm'>＋ {props.newLabel || '新建物品'}</Text>
-              <Text className='v2-row-ds'>目录里没有时使用</Text>
-            </View>
-            <Text className='v2-row-chev'>›</Text>
-          </View>
-        ) : null}
-        {limited.map(function (it) {
-          const on = props.value === it.id;
-          return (
-            <View
-              key={it.id}
-              className='v2-row'
-              onClick={function () { props.onSelect && props.onSelect(it); }}
-            >
-              <View className='v2-row-main'>
-                <View className='v2-flex' style={{ gap: '8rpx' }}>
-                  <Text className='v2-row-nm'>{it.name}</Text>
-                  {on ? <Text className='v2-tag pos'>当前</Text> : null}
-                </View>
-                {it.sub ? <Text className='v2-row-ds'>{it.sub}</Text> : null}
+      <ScrollView scrollY style={{ maxHeight: '56vh', marginTop: '14rpx' }}>
+        <View className='v5-card' style={{ padding: '6rpx 20rpx', marginBottom: '8rpx' }}>
+          {props.allowNew ? (
+            <View className='v5-row' onClick={function () { props.onNew && props.onNew(); }}>
+              <View className='v5-row-main'>
+                <Text className='v5-row-nm'>＋ {props.newLabel || '新建物品'}</Text>
+                <Text className='v5-row-ds'>目录里没有时使用</Text>
               </View>
-              <Text className='v2-row-chev'>{on ? '✓' : '›'}</Text>
+              <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
             </View>
-          );
-        })}
-        {!limited.length ? (
-          <View className='v2-empty'>
-            <View className='t'>没有匹配的物品</View>
-            <View className='s'>换个关键词，或用「新建物品」。</View>
-          </View>
-        ) : null}
+          ) : null}
+          {limited.map(function (it) {
+            const on = props.value === it.id;
+            return (
+              <View
+                key={it.id}
+                className='v5-row'
+                onClick={function () { props.onSelect && props.onSelect(it); }}
+              >
+                <View className='v5-row-main'>
+                  <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
+                    <Text className='v5-row-nm'>{it.name}</Text>
+                    {on ? <Text className='v5-pill pos'><Text className='v5-unskew'>当前</Text></Text> : null}
+                  </View>
+                  {it.sub ? <Text className='v5-row-ds'>{it.sub}</Text> : null}
+                </View>
+                <Text style={{ fontSize: '28rpx', fontWeight: 900, color: on ? 'var(--ok-ink)' : 'var(--ink-3)' }}>{on ? '✓' : '›'}</Text>
+              </View>
+            );
+          })}
+          {!limited.length ? (
+            <View className='v2-empty'>
+              <View className='t'>没有匹配的物品</View>
+              <View className='s'>换个关键词，或用「新建物品」。</View>
+            </View>
+          ) : null}
+        </View>
         {list.length > limited.length ? (
-          <View className='v2-tiny' style={{ padding: '12rpx 0' }}>还有 {list.length - limited.length} 项，继续输入缩小范围。</View>
+          <View className='v2-tiny' style={{ padding: '8rpx 6rpx' }}>还有 {list.length - limited.length} 项，继续输入缩小范围。</View>
         ) : null}
       </ScrollView>
     </Sheet>

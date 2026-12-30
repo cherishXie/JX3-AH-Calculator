@@ -1,1 +1,7 @@
-export default { navigationBarTitleText: '全部行情' };
+export default {
+  navigationBarTitleText: '行情',
+  navigationStyle: 'custom',
+  backgroundColor: '#FFEFC2',
+  backgroundColorTop: '#FFEFC2',
+  backgroundColorBottom: '#FFFBF4'
+};

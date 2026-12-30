@@ -2,17 +2,20 @@ import withTheme from '../../components/withTheme';
 import { useState } from 'react';
 import { View, Text, Input, Picker } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
-import PageHeader from '../../components/PageHeader';
+import StageHeader from '../../components/StageHeader';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import { useStore } from '../../store';
+import { findServer } from '../../shared/engine';
 import { stoneRecipe } from '../../shared/stones';
 import { fmt } from '../../shared/format';
+import { getTheme, getThemeMeta } from '../../shared/theme';
+import { usePageShare, buildPath } from '../../shared/share';
 
 const MODES = [
   { id: 'fast', name: '快速合成' },
   { id: 'optimal', name: '最优合成' },
-  { id: 'jackpot', name: '赌跳级' }
+  { id: 'jackpot', name: '跳级精炼' }
 ];
 const LEVEL_NAMES = ['1级', '2级', '3级', '4级', '5级', '6级', '7级', '8级'];
 
@@ -52,11 +55,26 @@ function StoneFormula() {
   const recipe = id ? stoneRecipe(state, id) : null;
   const [draft, setDraft] = useState(function () { return draftOf(isNew ? null : recipe); });
   const [errors, setErrors] = useState([]);
+  const meta = getThemeMeta(getTheme(state));
+
+  usePageShare(function () {
+    const server = findServer(state, state.serverId) || { name: '本服' };
+    if (!recipe || recipe.custom) {
+      return {
+        title: '【' + server.name + '】五行石合成公式与收益测算',
+        path: buildPath('/pages/stones/index', { server: state.serverId })
+      };
+    }
+    return {
+      title: '【' + server.name + '】五行石公式：' + recipe.name,
+      path: buildPath('/pages/stone-formula/index', { id: recipe.id, server: state.serverId })
+    };
+  });
 
   if (!isNew && !recipe) {
     return (
-      <View className='page'>
-        <PageHeader />
+      <View className='v5-page'>
+        <StageHeader back title='五行石公式' />
         <Empty title='公式不存在' desc='可能已被删除，返回五行石页重试。' />
       </View>
     );
@@ -144,7 +162,7 @@ function StoneFormula() {
       title: '删除自定义公式',
       content: '删除后无法恢复，内置公式不受影响。',
       confirmText: '删除',
-      confirmColor: '#f43f5e',
+      confirmColor: meta.dangerInk,
       success: function (res) {
         if (res.confirm) {
           actions.deleteStoneRecipe(draft.id);
@@ -174,120 +192,116 @@ function StoneFormula() {
   const hasOverride = !!(draft.id && ((state.stoneRecipeEdits || {})[draft.id] || (state.stoneChances || {})[draft.id]));
 
   return (
-    <View className='page'>
-      <PageHeader />
+    <View className='v5-page'>
+      <StageHeader
+        back
+        title={draft.id ? '编辑五行石公式' : '新增五行石公式'}
+        sub='概率合计 ≤100% · 目标/保底需在产出内'
+      />
 
-      <View className='card'>
-        <View className='card-head'>
-          <View className='flex1'>
-            <Text className='page-h1'>{draft.id ? '编辑五行石公式' : '新增五行石公式'}</Text>
-            <Text className='card-sub'>概率合计 ≤100%，目标/保底需在产出内</Text>
+      <View className='v5-card'>
+        {errors.length ? (
+          <View className='notice'>
+            <Text className='ic'>!</Text>
+            <View className='flex1'>
+              {errors.map(function (e, i) { return <Text key={i} style={{ display: 'block' }}>· {e}</Text>; })}
+            </View>
+          </View>
+        ) : null}
+
+        <View className='form-field'>
+          <Text className='form-label'>公式名称</Text>
+          <Input className='input' value={draft.name} placeholder='例如：跳级精炼 · 七级（4×六级）'
+            placeholderStyle={'color:' + meta.muted} onInput={function (e) { patch({ name: e.detail.value }); }} />
+        </View>
+
+        <View className='form-grid'>
+          <View className='form-field'>
+            <Text className='form-label'>精炼方式</Text>
+            <Picker mode='selector' range={MODES.map(function (m) { return m.name; })} value={modeIdx}
+              onChange={function (e) { patch({ mode: MODES[Number(e.detail.value)].id }); }}>
+              <View className='picker'><Text>{MODES[modeIdx].name}</Text><Text className='arrow'>▾</Text></View>
+            </Picker>
+          </View>
+          <View className='form-field'>
+            <Text className='form-label'>目标等级</Text>
+            <Picker mode='selector' range={LEVEL_NAMES} value={Number(draft.target) - 1}
+              onChange={function (e) { patch({ target: Number(e.detail.value) + 1 }); }}>
+              <View className='picker'><Text>{draft.target}级</Text><Text className='arrow'>▾</Text></View>
+            </Picker>
+          </View>
+          <View className='form-field'>
+            <Text className='form-label'>保底等级</Text>
+            <Picker mode='selector' range={LEVEL_NAMES} value={Number(draft.primary) - 1}
+              onChange={function (e) { patch({ primary: Number(e.detail.value) + 1 }); }}>
+              <View className='picker'><Text>{draft.primary}级</Text><Text className='arrow'>▾</Text></View>
+            </Picker>
+          </View>
+          <View className='form-field'>
+            <Text className='form-label'>单次精力</Text>
+            <Input className='input' type='number' value={draft.energy} onInput={function (e) { patch({ energy: e.detail.value }); }} />
+          </View>
+          <View className='form-field'>
+            <Text className='form-label'>加工费（金）</Text>
+            <Input className='input' type='digit' value={draft.fee} onInput={function (e) { patch({ fee: e.detail.value }); }} />
           </View>
         </View>
-        <View className='card-body'>
-          {errors.length ? (
-            <View className='notice'>
-              <Text className='ic'>!</Text>
-              <View className='flex1'>
-                {errors.map(function (e, i) { return <Text key={i} style={{ display: 'block' }}>· {e}</Text>; })}
+
+        <View className='section-h mt'>
+          <Text className='t'>投入五行石</Text>
+          <Text className='more' onClick={function () { patch({ inputs: draft.inputs.concat([{ level: 1, qty: '1' }]) }); }}>＋ 添加</Text>
+        </View>
+        {draft.inputs.map(function (x, i) {
+          return (
+            <View className='item-block' key={i}>
+              <View className='item-line'>
+                <Picker mode='selector' range={LEVEL_NAMES} value={Number(x.level) - 1}
+                  onChange={function (e) { updateInput(i, { level: Number(e.detail.value) + 1 }); }}>
+                  <View className='picker' style={{ width: '180rpx' }}><Text>{x.level}级</Text><Text className='arrow'>▾</Text></View>
+                </Picker>
+                <Input className='input input-sm ml' type='number' value={x.qty} placeholder='数量'
+                  placeholderStyle={'color:' + meta.muted} style={{ width: '160rpx' }}
+                  onInput={function (e) { updateInput(i, { qty: e.detail.value }); }} />
+                <View className='del' onClick={function () {
+                  if (draft.inputs.length <= 1) { Taro.showToast({ title: '至少保留一种投入', icon: 'none' }); return; }
+                  patch({ inputs: draft.inputs.filter(function (_, j) { return j !== i; }) });
+                }}>×</View>
               </View>
             </View>
-          ) : null}
+          );
+        })}
 
-          <View className='form-field'>
-            <Text className='form-label'>名称</Text>
-            <Input className='input' value={draft.name} placeholder='例如：赌跳 · 七级（4×六级）'
-              placeholderStyle='color:#475569' onInput={function (e) { patch({ name: e.detail.value }); }} />
-          </View>
-
-          <View className='form-grid'>
-            <View className='form-field'>
-              <Text className='form-label'>方式</Text>
-              <Picker mode='selector' range={MODES.map(function (m) { return m.name; })} value={modeIdx}
-                onChange={function (e) { patch({ mode: MODES[Number(e.detail.value)].id }); }}>
-                <View className='picker'><Text>{MODES[modeIdx].name}</Text><Text className='arrow'>⌄</Text></View>
-              </Picker>
-            </View>
-            <View className='form-field'>
-              <Text className='form-label'>目标等级</Text>
-              <Picker mode='selector' range={LEVEL_NAMES} value={Number(draft.target) - 1}
-                onChange={function (e) { patch({ target: Number(e.detail.value) + 1 }); }}>
-                <View className='picker'><Text>{draft.target}级</Text><Text className='arrow'>⌄</Text></View>
-              </Picker>
-            </View>
-            <View className='form-field'>
-              <Text className='form-label'>保底等级</Text>
-              <Picker mode='selector' range={LEVEL_NAMES} value={Number(draft.primary) - 1}
-                onChange={function (e) { patch({ primary: Number(e.detail.value) + 1 }); }}>
-                <View className='picker'><Text>{draft.primary}级</Text><Text className='arrow'>⌄</Text></View>
-              </Picker>
-            </View>
-            <View className='form-field'>
-              <Text className='form-label'>单次精力</Text>
-              <Input className='input' type='number' value={draft.energy} onInput={function (e) { patch({ energy: e.detail.value }); }} />
-            </View>
-            <View className='form-field'>
-              <Text className='form-label'>加工费（金）</Text>
-              <Input className='input' type='digit' value={draft.fee} onInput={function (e) { patch({ fee: e.detail.value }); }} />
-            </View>
-          </View>
-
-          <View className='section-h mt'>
-            <Text className='t'>投入材料</Text>
-            <Text className='more' onClick={function () { patch({ inputs: draft.inputs.concat([{ level: 1, qty: '1' }]) }); }}>＋ 添加</Text>
-          </View>
-          {draft.inputs.map(function (x, i) {
-            return (
-              <View className='item-block' key={i}>
-                <View className='item-line'>
-                  <Picker mode='selector' range={LEVEL_NAMES} value={Number(x.level) - 1}
-                    onChange={function (e) { updateInput(i, { level: Number(e.detail.value) + 1 }); }}>
-                    <View className='picker' style={{ width: '180rpx' }}><Text>{x.level}级</Text><Text className='arrow'>⌄</Text></View>
-                  </Picker>
-                  <Input className='input input-sm ml' type='number' value={x.qty} placeholder='数量'
-                    placeholderStyle='color:#475569' style={{ width: '150rpx' }}
-                    onInput={function (e) { updateInput(i, { qty: e.detail.value }); }} />
-                  <View className='del' onClick={function () {
-                    if (draft.inputs.length <= 1) { Taro.showToast({ title: '至少保留一种投入', icon: 'none' }); return; }
-                    patch({ inputs: draft.inputs.filter(function (_, j) { return j !== i; }) });
-                  }}>×</View>
-                </View>
+        <View className='section-h mt'>
+          <Text className='t'>产出与概率</Text>
+          <Text className='more' onClick={function () { patch({ outcomes: draft.outcomes.concat([{ level: Number(draft.target), chancePct: '0' }]) }); }}>＋ 添加</Text>
+        </View>
+        {draft.outcomes.map(function (x, i) {
+          return (
+            <View className='item-block' key={i}>
+              <View className='item-line'>
+                <Picker mode='selector' range={LEVEL_NAMES} value={Number(x.level) - 1}
+                  onChange={function (e) { updateOutcome(i, { level: Number(e.detail.value) + 1 }); }}>
+                  <View className='picker' style={{ width: '200rpx' }}><Text>{x.level}级产出</Text><Text className='arrow'>▾</Text></View>
+                </Picker>
+                <Input className='input input-sm ml chance-box' type='digit' value={x.chancePct} placeholder='概率'
+                  placeholderStyle={'color:' + meta.muted}
+                  onInput={function (e) { updateOutcome(i, { chancePct: e.detail.value }); }} />
+                <Text className='v2-tiny' style={{ marginLeft: '8rpx' }}>%</Text>
+                <View className='del' onClick={function () {
+                  if (draft.outcomes.length <= 1) { Taro.showToast({ title: '至少保留一种产出', icon: 'none' }); return; }
+                  patch({ outcomes: draft.outcomes.filter(function (_, j) { return j !== i; }) });
+                }}>×</View>
               </View>
-            );
-          })}
+            </View>
+          );
+        })}
+        <Text className={'v2-tiny ' + (sum > 100.001 ? 'v5-neg' : '')} style={{ marginTop: '8rpx', fontWeight: 800 }}>概率合计 {fmt(sum, 1)}%</Text>
 
-          <View className='section-h mt'>
-            <Text className='t'>产出与概率</Text>
-            <Text className='more' onClick={function () { patch({ outcomes: draft.outcomes.concat([{ level: Number(draft.target), chancePct: '0' }]) }); }}>＋ 添加</Text>
-          </View>
-          {draft.outcomes.map(function (x, i) {
-            return (
-              <View className='item-block' key={i}>
-                <View className='item-line'>
-                  <Picker mode='selector' range={LEVEL_NAMES} value={Number(x.level) - 1}
-                    onChange={function (e) { updateOutcome(i, { level: Number(e.detail.value) + 1 }); }}>
-                    <View className='picker' style={{ width: '180rpx' }}><Text>{x.level}级产出</Text><Text className='arrow'>⌄</Text></View>
-                  </Picker>
-                  <Input className='input input-sm ml chance-box' type='digit' value={x.chancePct} placeholder='概率'
-                    placeholderStyle='color:#475569'
-                    onInput={function (e) { updateOutcome(i, { chancePct: e.detail.value }); }} />
-                  <Text className='tiny dim' style={{ marginLeft: '6rpx' }}>%</Text>
-                  <View className='del' onClick={function () {
-                    if (draft.outcomes.length <= 1) { Taro.showToast({ title: '至少保留一种产出', icon: 'none' }); return; }
-                    patch({ outcomes: draft.outcomes.filter(function (_, j) { return j !== i; }) });
-                  }}>×</View>
-                </View>
-              </View>
-            );
-          })}
-          <Text className={'tiny ' + (sum > 100.001 ? 'neg' : 'dim')}>概率合计 {fmt(sum, 1)}%</Text>
-
-          <View className='btn-row mt-lg'>
-            <View className='btn btn-primary' onClick={save}>保存公式</View>
-            <View className='btn btn-ghost' onClick={function () { Taro.navigateBack(); }}>取消</View>
-            {draft.custom && draft.id ? <View className='btn btn-danger' onClick={remove}>删除</View> : null}
-            {!draft.custom && hasOverride ? <View className='btn btn-ghost' onClick={reset}>恢复默认</View> : null}
-          </View>
+        <View className='v2-btn-row mt-lg'>
+          <View className='v5-btn v5-press' onClick={save}><Text className='v5-unskew-lg'>保存公式</Text></View>
+          <View className='v5-btn v5-btn-soft v5-press' onClick={function () { Taro.navigateBack(); }}><Text className='v5-unskew-lg'>取消</Text></View>
+          {draft.custom && draft.id ? <View className='v5-btn v5-btn-danger v5-press' onClick={remove}><Text className='v5-unskew-lg'>删除</Text></View> : null}
+          {!draft.custom && hasOverride ? <View className='v5-btn v5-btn-soft v5-press' onClick={reset}><Text className='v5-unskew-lg'>恢复默认</Text></View> : null}
         </View>
       </View>
       <DataNote />

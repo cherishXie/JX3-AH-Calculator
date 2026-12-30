@@ -13,6 +13,30 @@ const KEY = 'jx3-ledger-mp-v1';
 const DATA_ITEMS = DATA.items;
 const DATA_RECIPES = DATA.recipes;
 const listeners = new Set();
+const uiListeners = new Set();
+const uiState = {
+  activeTabIndex: 0,
+  openSheets: Object.create(null),
+  tabBarHidden: false,
+  pricesSubTab: '',
+  pendingWatchKey: ''
+};
+
+function emitUi() {
+  uiState.tabBarHidden = Object.keys(uiState.openSheets).some(function (k) { return !!uiState.openSheets[k]; });
+  uiListeners.forEach(function (fn) {
+    try { fn(uiState); } catch (e) { /* ignore */ }
+  });
+}
+
+export function getUiState() {
+  return uiState;
+}
+
+export function subscribeUi(fn) {
+  uiListeners.add(fn);
+  return function () { uiListeners.delete(fn); };
+}
 
 function read() {
   try {
@@ -26,8 +50,40 @@ function read() {
 }
 
 let state = read();
+let persistTimer = null;
 
-function persist() {
+function shallowCopyBuckets(map) {
+  const out = Object.assign({}, map || {});
+  Object.keys(out).forEach(function (k) {
+    if (out[k] && typeof out[k] === 'object') out[k] = Object.assign({}, out[k]);
+  });
+  return out;
+}
+
+function shallowCloneState(s) {
+  return Object.assign({}, s, {
+    settings: Object.assign({}, s.settings || {}),
+    basket: Object.assign({}, s.basket || {}),
+    checkedMats: Object.assign({}, s.checkedMats || {}),
+    favorites: shallowCopyBuckets(s.favorites),
+    prices: shallowCopyBuckets(s.prices),
+    stonePrices: shallowCopyBuckets(s.stonePrices),
+    stoneChances: shallowCopyBuckets(s.stoneChances),
+    stoneRecipeEdits: Object.assign({}, s.stoneRecipeEdits || {}),
+    stoneCustomRecipes: Array.isArray(s.stoneCustomRecipes) ? s.stoneCustomRecipes.slice() : [],
+    servers: Array.isArray(s.servers) ? s.servers.slice() : [],
+    seq: Object.assign({}, s.seq || {})
+  });
+}
+
+function writeStorageNow() {
+  if (Taro.setStorage) {
+    try {
+      const res = Taro.setStorage({ key: KEY, data: state });
+      if (res && typeof res.catch === 'function') res.catch(function () {});
+      return;
+    } catch (e) { /* 回退同步写入 */ }
+  }
   try {
     Taro.setStorageSync(KEY, state);
   } catch (e) {
@@ -35,14 +91,20 @@ function persist() {
   }
 }
 
+function persist() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(writeStorageNow, 150);
+}
+
 function emit() {
   listeners.forEach(function (fn) {
     try { fn(state); } catch (e) { /* ignore */ }
   });
+  emitUi();
 }
 
-function commit(mutator) {
-  const next = clone(state);
+function commit(mutator, fullClone) {
+  const next = fullClone ? clone(state) : shallowCloneState(state);
   mutator(next);
   state = next;
   persist();
@@ -78,13 +140,209 @@ export const actions = {
     });
   },
 
+  addBasket: function (recipeId, delta) {
+    const d = Number(delta) || 0;
+    if (!recipeId || !d) return;
+    commit(function (s) {
+      s.basket = s.basket && typeof s.basket === 'object' ? s.basket : {};
+      const next = Math.max(0, (Number(s.basket[recipeId]) || 0) + d);
+      if (next <= 0) delete s.basket[recipeId];
+      else s.basket[recipeId] = next;
+    });
+  },
+
+  setBasket: function (recipeId, count) {
+    const n = Math.max(0, Math.round(Number(count) || 0));
+    commit(function (s) {
+      s.basket = s.basket && typeof s.basket === 'object' ? s.basket : {};
+      if (n <= 0) delete s.basket[recipeId];
+      else s.basket[recipeId] = n;
+    });
+  },
+
+  clearBasket: function () {
+    commit(function (s) {
+      s.basket = {};
+      s.checkedMats = {};
+    });
+  },
+
+  replaceBasket: function (map) {
+    commit(function (s) {
+      const next = {};
+      if (map && typeof map === 'object') {
+        Object.keys(map).forEach(function (rid) {
+          const n = Math.round(Number(map[rid]) || 0);
+          if (n > 0 && findRecipe(s, rid)) next[rid] = Math.min(999, n);
+        });
+      }
+      s.basket = next;
+      s.checkedMats = {};
+    });
+  },
+
+  toggleCheckMat: function (itemId) {
+    if (!itemId) return;
+    commit(function (s) {
+      s.checkedMats = s.checkedMats && typeof s.checkedMats === 'object' ? s.checkedMats : {};
+      if (s.checkedMats[itemId]) delete s.checkedMats[itemId];
+      else s.checkedMats[itemId] = true;
+    });
+  },
+
+  setHaptics: function (on) {
+    commit(function (s) {
+      s.settings = s.settings || {};
+      s.settings.haptics = !!on;
+    });
+  },
+
+  setSealDate: function (dateStr) {
+    commit(function (s) {
+      s.settings = s.settings || {};
+      s.settings.sealDate = String(dateStr || '');
+    });
+  },
+
+  setActiveTab: function (idx) {
+    const n = Number(idx);
+    if (!Number.isInteger(n) || n < 0 || n > 4) return;
+    if (uiState.activeTabIndex === n) return;
+    uiState.activeTabIndex = n;
+    emitUi();
+  },
+
+  setSheetOpen: function (key, open) {
+    if (!key) return;
+    if (open) uiState.openSheets[key] = true;
+    else delete uiState.openSheets[key];
+    emitUi();
+  },
+
+  setPricesSubTab: function (tab) {
+    const next = tab === 'fav' ? 'fav' : (tab === 'all' ? 'all' : '');
+    uiState.pricesSubTab = next;
+    emitUi();
+  },
+
+  openWatchlist: function (favKey) {
+    uiState.pricesSubTab = 'fav';
+    uiState.pendingWatchKey = favKey ? String(favKey) : '';
+    emitUi();
+  },
+
+  consumePendingWatchKey: function () {
+    const key = uiState.pendingWatchKey || '';
+    if (key) {
+      uiState.pendingWatchKey = '';
+      emitUi();
+    }
+    return key;
+  },
+
+  toggleFavorite: function (key, meta) {
+    const k = String(key || '').trim();
+    if (!k) return false;
+    let added = false;
+    commit(function (s) {
+      s.favorites = s.favorites && typeof s.favorites === 'object' ? s.favorites : {};
+      if (s.favorites[k]) {
+        delete s.favorites[k];
+        added = false;
+      } else {
+        s.favorites[k] = {
+          key: k,
+          pinned: false,
+          targetLow: null,
+          targetHigh: null,
+          addedAt: Date.now(),
+          meta: meta && typeof meta === 'object' ? Object.assign({}, meta) : null
+        };
+        added = true;
+      }
+    });
+    return added;
+  },
+
+  togglePinFavorite: function (key) {
+    const k = String(key || '').trim();
+    if (!k || !state.favorites || !state.favorites[k]) return false;
+    let pinned = false;
+    commit(function (s) {
+      if (!s.favorites || !s.favorites[k]) return;
+      pinned = !s.favorites[k].pinned;
+      s.favorites[k] = Object.assign({}, s.favorites[k], { pinned: pinned });
+    });
+    return pinned;
+  },
+
+  setFavoriteTargets: function (key, patch, meta) {
+    const k = String(key || '').trim();
+    if (!k) return false;
+    const p = patch || {};
+    commit(function (s) {
+      s.favorites = s.favorites && typeof s.favorites === 'object' ? s.favorites : {};
+      const cur = s.favorites[k] || {
+        key: k,
+        pinned: false,
+        targetLow: null,
+        targetHigh: null,
+        addedAt: Date.now(),
+        meta: meta && typeof meta === 'object' ? Object.assign({}, meta) : null
+      };
+      const next = Object.assign({}, cur);
+      if (Object.prototype.hasOwnProperty.call(p, 'targetLow')) {
+        const tl = Number(p.targetLow);
+        next.targetLow = p.targetLow === '' || p.targetLow == null || !Number.isFinite(tl) || tl <= 0 ? null : round(tl, 2);
+      }
+      if (Object.prototype.hasOwnProperty.call(p, 'targetHigh')) {
+        const th = Number(p.targetHigh);
+        next.targetHigh = p.targetHigh === '' || p.targetHigh == null || !Number.isFinite(th) || th <= 0 ? null : round(th, 2);
+      }
+      s.favorites[k] = next;
+    });
+    return true;
+  },
+
+  importFavorites: function (keys) {
+    if (!Array.isArray(keys) || !keys.length) return 0;
+    let addedCount = 0;
+    commit(function (s) {
+      s.favorites = s.favorites && typeof s.favorites === 'object' ? s.favorites : {};
+      const now = Date.now();
+      keys.forEach(function (raw, idx) {
+        const k = String(raw || '').trim();
+        if (!k || s.favorites[k]) return;
+        if (k.indexOf('item:') === 0) {
+          if (!findItem(s, k.slice(5))) return;
+        } else if (k.indexOf('stone:') === 0) {
+          const lvl = Number(k.slice(6));
+          if (!Number.isInteger(lvl) || lvl < 1 || lvl > 8) return;
+        } else {
+          return;
+        }
+        s.favorites[k] = {
+          key: k,
+          pinned: false,
+          targetLow: null,
+          targetHigh: null,
+          addedAt: now - idx,
+          meta: null
+        };
+        addedCount++;
+      });
+    });
+    return addedCount;
+  },
+
   setTheme: function (theme) {
-    const next = theme === 'dark' ? 'dark' : theme === 'tech' ? 'tech' : 'light';
+    const allowed = { peach: true, sticker: true, parchment: true, kawaii: true };
+    const next = allowed[theme] ? theme : 'peach';
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.theme = next;
       s.settings.themePicked = true;
-      s.settings.themeVersion = 2;
+      s.settings.themeVersion = 5;
     });
     return next;
   },
@@ -98,6 +356,33 @@ export const actions = {
       s.settings.taxRateVersion = 1;
     });
     return true;
+  },
+
+  setCritRate: function (rate) {
+    const n = Number(rate);
+    if (!Number.isFinite(n) || n < 0 || n > 1) return false;
+    commit(function (s) {
+      s.settings = s.settings || {};
+      s.settings.critRate = Math.round(n * 1000) / 1000;
+      s.settings.critRateVersion = 2;
+    });
+    return true;
+  },
+
+  setRealizableMode: function (on) {
+    commit(function (s) {
+      s.settings = s.settings || {};
+      s.settings.realizableMode = !!on;
+    });
+    return !!on;
+  },
+
+  setSmartAvoidance: function (on) {
+    commit(function (s) {
+      s.settings = s.settings || {};
+      s.settings.smartAvoidance = !!on;
+    });
+    return !!on;
   },
 
   setPrice: function (itemId, value, serverId) {
@@ -271,7 +556,7 @@ export const actions = {
         verified: false,
         custom: true
       });
-    });
+    }, true);
     return id;
   },
 
@@ -297,7 +582,7 @@ export const actions = {
         });
         s.recipes.unshift(saved);
       }
-    });
+    }, true);
     return saved;
   },
 
@@ -312,7 +597,7 @@ export const actions = {
         (x.materials || []).forEach(function (m) { used.add(m.item); });
       });
       s.items = s.items.filter(function (it) { return !it.custom || used.has(it.id); });
-    });
+    }, true);
     return true;
   },
 
@@ -322,7 +607,7 @@ export const actions = {
     commit(function (s) {
       const idx = s.recipes.findIndex(function (r) { return r.id === id; });
       if (idx >= 0) s.recipes[idx] = clone(original);
-    });
+    }, true);
     return true;
   },
 
@@ -330,7 +615,7 @@ export const actions = {
     commit(function (s) {
       s.items = clone(DATA_ITEMS);
       s.recipes = clone(DATA_RECIPES);
-    });
+    }, true);
   },
 
   resetAll: function () {

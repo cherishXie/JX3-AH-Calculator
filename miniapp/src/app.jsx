@@ -5,8 +5,8 @@ import { syncRemotePrices } from './shared/remotePrices';
 import { PRICE_AUTO_SYNC_MS } from './shared/cloudConfig';
 import { applyTheme, getTheme } from './shared/theme';
 import './app.css';
-import './styles/v1.css';
 import './styles/v2.css';
+import './styles/v5.css';
 
 function setupMiniUpdate() {
   if (process.env.TARO_ENV !== 'weapp' || !Taro.getUpdateManager) return;
@@ -24,14 +24,13 @@ function setupMiniUpdate() {
 
 class App extends Component {
   componentDidMount() {
-    applyTheme(getTheme(getState()));
+    applyTheme(getTheme(getState()), true);
     setupMiniUpdate();
     this.startPriceSync();
   }
 
   componentDidShow() {
     applyTheme(getTheme(getState()));
-    // 从后台回到前台时立即强制刷新，避免继续使用旧行情。
     this.startPriceSync();
   }
 
@@ -52,7 +51,6 @@ class App extends Component {
     if (process.env.TARO_ENV !== 'weapp') return;
     this.syncPrices(true);
     if (this.priceTimer) clearInterval(this.priceTimer);
-    // 停留在任意页面时，前台每分钟自动检查一次云端行情。
     this.priceTimer = setInterval(() => this.syncPrices(true), PRICE_AUTO_SYNC_MS);
   }
 
