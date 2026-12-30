@@ -44,14 +44,18 @@ class App extends Component {
 
   syncPrices(force) {
     if (process.env.TARO_ENV !== 'weapp') return;
-    syncRemotePrices(actions, force, getState());
+    syncRemotePrices(actions, !!force, getState());
   }
 
   startPriceSync() {
     if (process.env.TARO_ENV !== 'weapp') return;
-    this.syncPrices(true);
+    const now = Date.now();
+    if (!this.lastSyncStartAt || now - this.lastSyncStartAt > 5000) {
+      this.lastSyncStartAt = now;
+      this.syncPrices(false);
+    }
     if (this.priceTimer) clearInterval(this.priceTimer);
-    this.priceTimer = setInterval(() => this.syncPrices(true), PRICE_AUTO_SYNC_MS);
+    this.priceTimer = setInterval(() => this.syncPrices(false), PRICE_AUTO_SYNC_MS);
   }
 
   stopPriceSync() {

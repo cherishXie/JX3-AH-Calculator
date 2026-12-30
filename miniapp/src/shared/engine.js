@@ -3,7 +3,7 @@
    微信小程序、小红书小程序、H5 共用
    ========================================================================= */
 import catalog from './catalog.json';
-import { num, round } from './format';
+import { num, round, compareZh } from './format';
 import { circulationOf, isEmptyBookQuote } from './circulation';
 
 export const DATA = catalog;
@@ -14,6 +14,34 @@ export const SCHEMA = 4;
 
 export function clone(v) {
   return v == null ? v : JSON.parse(JSON.stringify(v));
+}
+
+function cloneItems(list) {
+  if (!Array.isArray(list)) return [];
+  const out = new Array(list.length);
+  for (let i = 0; i < list.length; i++) {
+    out[i] = list[i] ? Object.assign({}, list[i]) : list[i];
+  }
+  return out;
+}
+
+function cloneRecipes(list) {
+  if (!Array.isArray(list)) return [];
+  const out = new Array(list.length);
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (!r) { out[i] = r; continue; }
+    out[i] = Object.assign({}, r, {
+      outputs: Array.isArray(r.outputs) ? r.outputs.map(function (o) { return o ? Object.assign({}, o) : o; }) : [],
+      materials: Array.isArray(r.materials) ? r.materials.map(function (m) { return m ? Object.assign({}, m) : m; }) : []
+    });
+  }
+  return out;
+}
+
+function cloneServers(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map(function (s) { return s ? Object.assign({}, s) : s; });
 }
 
 const itemsIndexCache = new WeakMap();
@@ -100,9 +128,9 @@ export function seedState() {
     schema: SCHEMA,
     seedVersion: DATA.meta.seedVersion,
     serverId: DATA.servers[0].id,
-    servers: clone(DATA.servers),
-    items: clone(DATA.items),
-    recipes: clone(DATA.recipes),
+    servers: cloneServers(DATA.servers),
+    items: cloneItems(DATA.items),
+    recipes: cloneRecipes(DATA.recipes),
     prices: {},
     stonePrices: {},
     stoneChances: {},
@@ -192,14 +220,14 @@ export function normalize(saved) {
   state.favorites = cleanFavs;
   if (state.settings.haptics == null) state.settings.haptics = true;
   if (typeof state.settings.sealDate !== 'string') state.settings.sealDate = '';
-  if (!Array.isArray(state.servers) || !state.servers.length) state.servers = clone(DATA.servers);
+  if (!Array.isArray(state.servers) || !state.servers.length) state.servers = cloneServers(DATA.servers);
   if (!findServer(state, state.serverId)) state.serverId = state.servers[0].id;
 
   if (saved && (saved.schema !== SCHEMA || saved.seedVersion !== DATA.meta.seedVersion)) {
     const customItems = (saved.items || []).filter(function (i) { return i && i.custom; });
     const customRecipes = (saved.recipes || []).filter(function (r) { return r && r.custom; });
-    state.items = clone(DATA.items).concat(clone(customItems));
-    state.recipes = clone(DATA.recipes).concat(clone(customRecipes));
+    state.items = cloneItems(DATA.items).concat(cloneItems(customItems));
+    state.recipes = cloneRecipes(DATA.recipes).concat(cloneRecipes(customRecipes));
     state.schema = SCHEMA;
     state.seedVersion = DATA.meta.seedVersion;
     if (state.settings && state.settings.gatherEnergy === 20) state.settings.gatherEnergy = 40;
@@ -570,7 +598,7 @@ export function sortRows(rows, sort, dir) {
     if (av == null && bv == null) return 0;
     if (av == null) return 1;
     if (bv == null) return -1;
-    if (typeof av === 'string') return av.localeCompare(bv, 'zh-CN') * mul;
+    if (typeof av === 'string') return compareZh(av, bv) * mul;
     return (av - bv) * mul;
   });
 }

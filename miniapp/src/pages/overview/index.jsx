@@ -73,7 +73,7 @@ function Overview() {
     setMascotPaused(false);
     if (!isCloudConfigured()) return;
     const t = setTimeout(function () {
-      syncRemotePrices(actions, true, getState());
+      syncRemotePrices(actions, false, getState());
     }, 350);
     return function () { clearTimeout(t); };
   });
@@ -84,8 +84,12 @@ function Overview() {
 
   const watchlist = useMemo(function () {
     if (!favCount) return { items: [], summary: { total: 0, hitCount: 0 } };
-    return buildWatchlist(state, trendData, meta);
-  }, [state, trendData, favCount, meta.dangerInk, meta.okInk, meta.primaryInk]);
+    return buildWatchlist(state, trendData, meta, { withSpark: false });
+  }, [
+    state.serverId, state.favorites, state.prices, state.stonePrices,
+    state.marketPrices, state.stoneMarketPrices, state.marketMeta, state.items,
+    trendData, favCount, meta.dangerInk, meta.okInk, meta.primaryInk
+  ]);
 
   const stats = useMemo(function () { return statsOf(state, state.serverId); }, [state]);
   const server = findServer(state, state.serverId) || { name: '梦江南' };

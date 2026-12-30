@@ -18,6 +18,11 @@ import CATALOG from '../../data/market-catalog.json';
 
 const PAGE_SIZE = 50;
 
+const CATEGORY_MAP = Object.create(null);
+(CATALOG.categories || []).forEach(function (c) { CATEGORY_MAP[c.id] = c.name; });
+const TIER_MAP = Object.create(null);
+(CATALOG.tiers || []).forEach(function (t) { TIER_MAP[Number(t.id)] = t.name; });
+
 function sourceOf(state, serverId, item) {
   const user = state.prices && state.prices[serverId] && state.prices[serverId][item.id];
   if (user && Number.isFinite(Number(user.v))) {
@@ -34,14 +39,22 @@ function sourceOf(state, serverId, item) {
 }
 
 function categoryName(id) {
-  const hit = (CATALOG.categories || []).find(function (c) { return c.id === id; });
-  return hit ? hit.name : '其他';
+  return CATEGORY_MAP[id] || '其他';
 }
 
 function tierName(id) {
-  const hit = (CATALOG.tiers || []).find(function (t) { return t.id === Number(id); });
-  return hit ? hit.name : '';
+  return TIER_MAP[Number(id)] || '';
 }
+
+const INDEXED_ITEMS = (CATALOG.items || []).map(function (item) {
+  const catName = categoryName(item.category);
+  return {
+    item: item,
+    catName: catName,
+    tierLabel: tierName(item.tier) || (item.tier + ' 品'),
+    hay: (item.name + ' ' + catName + ' ' + (item.source || '')).toLowerCase()
+  };
+});
 
 function Directory() {
   const [state, actions] = useStore();
@@ -103,15 +116,19 @@ function Directory() {
 
   const filtered = useMemo(function () {
     const keyword = q.trim().toLowerCase();
-    return (CATALOG.items || []).filter(function (item) {
+    const out = [];
+    for (let i = 0; i < INDEXED_ITEMS.length; i++) {
+      const entry = INDEXED_ITEMS[i];
+      const item = entry.item;
       if (category === 'fav') {
-        if (!isFavorited(state, favKeyOf('dir', item.id))) return false;
+        if (!isFavorited(state, favKeyOf('dir', item.id))) continue;
       } else if (category !== 'all' && item.category !== category) {
-        return false;
+        continue;
       }
-      if (!keyword) return true;
-      return (item.name + ' ' + categoryName(item.category) + ' ' + (item.source || '')).toLowerCase().indexOf(keyword) !== -1;
-    });
+      if (keyword && entry.hay.indexOf(keyword) === -1) continue;
+      out.push(item);
+    }
+    return out;
   }, [q, category, state.favorites]);
 
   const visible = filtered.slice(0, limit);

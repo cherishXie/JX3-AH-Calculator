@@ -17,7 +17,7 @@ import { syncRemotePrices } from '../../shared/remotePrices';
 import { isCloudConfigured } from '../../shared/cloudConfig';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
 import { buildWatchlist, favKeyOf, fmtCompact, isFavorited } from '../../shared/watchlist';
-import { fmt, fmtPct, fmtTime } from '../../shared/format';
+import { fmt, fmtPct, fmtTime, compareZh } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
@@ -123,7 +123,7 @@ function Prices() {
     }
     if (!isCloudConfigured()) return;
     setTimeout(function () {
-      syncRemotePrices(actions, true, getState());
+      syncRemotePrices(actions, false, getState());
       loadTrendData(false).then(function () { setTrendData(getTrendData()); });
     }, 350);
   });
@@ -132,7 +132,11 @@ function Prices() {
 
   const watchlist = useMemo(function () {
     return buildWatchlist(state, trendData, meta);
-  }, [state, trendData, meta.dangerInk, meta.okInk, meta.primaryInk]);
+  }, [
+    state.serverId, state.favorites, state.prices, state.stonePrices,
+    state.marketPrices, state.stoneMarketPrices, state.marketMeta, state.items,
+    trendData, meta.dangerInk, meta.okInk, meta.primaryInk
+  ]);
 
   const filteredWatch = useMemo(function () {
     const list = watchlist.items.filter(function (it) {
@@ -176,14 +180,20 @@ function Prices() {
 
   const sortedItems = useMemo(function () {
     const list = state.items.map(function (it) {
-      return { it: it, p: priceOf(state, it.id, state.serverId), skName: skillOf(it.skillId).name };
+      const skName = skillOf(it.skillId).name;
+      return {
+        it: it,
+        p: priceOf(state, it.id, state.serverId),
+        skName: skName,
+        searchKey: (it.name + ' ' + skName).toLowerCase()
+      };
     });
     list.sort(function (a, b) {
       if (a.p.missing !== b.p.missing) return a.p.missing ? -1 : 1;
-      return a.it.name.localeCompare(b.it.name, 'zh-CN');
+      return compareZh(a.it.name, b.it.name);
     });
     return list;
-  }, [state]);
+  }, [state.items, state.serverId, state.prices, state.marketPrices, state.marketMeta]);
 
   const items = useMemo(function () {
     const needle = q ? q.toLowerCase() : '';
@@ -192,7 +202,7 @@ function Prices() {
       if (kind && x.it.kind !== kind) return false;
       if (skillId && x.it.skillId !== skillId) return false;
       if (onlyMissing && !x.p.missing) return false;
-      if (needle && (x.it.name + ' ' + x.skName).toLowerCase().indexOf(needle) === -1) return false;
+      if (needle && x.searchKey.indexOf(needle) === -1) return false;
       return true;
     });
   }, [sortedItems, q, category, kind, skillId, onlyMissing]);

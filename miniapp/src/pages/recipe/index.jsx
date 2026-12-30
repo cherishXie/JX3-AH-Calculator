@@ -13,7 +13,7 @@ import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, findItem, findRecipe, findServer, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
 import { CRIT_TIERS } from '../../shared/energyCompare';
-import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
+import { fmt, fmtInt, fmtPct, fmtSigned, compareZh } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
@@ -125,7 +125,7 @@ function Recipe() {
       const ap = prefer === 'product' ? (a.kind === 'product' ? 0 : 1) : (a.kind === 'material' ? 0 : 1);
       const bp = prefer === 'product' ? (b.kind === 'product' ? 0 : 1) : (b.kind === 'material' ? 0 : 1);
       if (ap !== bp) return ap - bp;
-      return a.name.localeCompare(b.name, 'zh-CN');
+      return compareZh(a.name, b.name);
     });
   }
 

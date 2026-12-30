@@ -1,5 +1,16 @@
+const env = process.env.TARO_ENV || 'weapp';
+const outputRoot = 'dist/' + env;
+const extraCopy = env !== 'xhs' ? [{
+  from: 'src/shared/breakthrough.json',
+  to: outputRoot + '/market/breakthrough-bundled.js',
+  transform: function (buf) {
+    return 'module.exports=' + buf.toString('utf8') + ';';
+  }
+}] : [];
+
 module.exports = {
   env: { NODE_ENV: '"development"' },
+  copy: { patterns: extraCopy, options: {} },
   mini: {},
   h5: {}
 };

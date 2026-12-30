@@ -1,6 +1,6 @@
 /* 全局状态：Taro storage + 订阅式 React hook（微信 / 小红书共用） */
 import Taro from '@tarojs/taro';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   DATA, seedState, normalize, priceOf, rowsOf, statsOf, simulate,
   median, avg, filterRows, sortRows, serverSpreads, findServer, findRecipe, findItem,
@@ -14,6 +14,8 @@ const DATA_ITEMS = DATA.items;
 const DATA_RECIPES = DATA.recipes;
 const listeners = new Set();
 const uiListeners = new Set();
+
+export const PageActiveContext = createContext(null);
 const uiState = {
   activeTabIndex: 0,
   openSheets: Object.create(null),
@@ -76,16 +78,30 @@ function shallowCloneState(s) {
   });
 }
 
+export function buildPersistedState(s) {
+  if (!s || typeof s !== 'object') return s;
+  const hasCustomItems = Array.isArray(s.items) && s.items.some(function (i) { return i && i.custom; });
+  const hasEditedRecipes = Array.isArray(s.recipes) && s.recipes.some(function (r) {
+    return r && (r.custom || String(r.origin || '').indexOf('用户编辑') === 0);
+  });
+  if (hasCustomItems && hasEditedRecipes) return s;
+  const copy = Object.assign({}, s);
+  if (!hasCustomItems) delete copy.items;
+  if (!hasEditedRecipes) delete copy.recipes;
+  return copy;
+}
+
 function writeStorageNow() {
+  const payload = buildPersistedState(state);
   if (Taro.setStorage) {
     try {
-      const res = Taro.setStorage({ key: KEY, data: state });
+      const res = Taro.setStorage({ key: KEY, data: payload });
       if (res && typeof res.catch === 'function') res.catch(function () {});
       return;
     } catch (e) { /* 回退同步写入 */ }
   }
   try {
-    Taro.setStorageSync(KEY, state);
+    Taro.setStorageSync(KEY, payload);
   } catch (e) {
     // 小程序存储空间/权限异常时保持内存态
   }
@@ -93,14 +109,13 @@ function writeStorageNow() {
 
 function persist() {
   clearTimeout(persistTimer);
-  persistTimer = setTimeout(writeStorageNow, 150);
+  persistTimer = setTimeout(writeStorageNow, 320);
 }
 
 function emit() {
   listeners.forEach(function (fn) {
     try { fn(state); } catch (e) { /* ignore */ }
   });
-  emitUi();
 }
 
 function commit(mutator, fullClone) {
@@ -116,14 +131,40 @@ export function getState() {
   return state;
 }
 
-export function useStore() {
+export function useStore(ctrlOverride) {
+  const ctxCtrl = useContext(PageActiveContext);
+  const pageCtrl = ctrlOverride || ctxCtrl;
   const [snap, setSnap] = useState(state);
+  const dirtyRef = useRef(false);
+
   useEffect(function () {
-    const fn = function (s) { setSnap(s); };
-    listeners.add(fn);
-    setSnap(state);
-    return function () { listeners.delete(fn); };
-  }, []);
+    const onState = function (s) {
+      if (pageCtrl && !pageCtrl.current) {
+        dirtyRef.current = true;
+        return;
+      }
+      dirtyRef.current = false;
+      setSnap(s);
+    };
+    const onShow = function () {
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        setSnap(state);
+      }
+    };
+    listeners.add(onState);
+    if (pageCtrl && pageCtrl.subs) pageCtrl.subs.add(onShow);
+    if (!pageCtrl || pageCtrl.current) {
+      setSnap(function (prev) { return prev === state ? prev : state; });
+    } else if (snap !== state) {
+      dirtyRef.current = true;
+    }
+    return function () {
+      listeners.delete(onState);
+      if (pageCtrl && pageCtrl.subs) pageCtrl.subs.delete(onShow);
+    };
+  }, [pageCtrl]);
+
   return [snap, actions];
 }
 
@@ -195,6 +236,7 @@ export const actions = {
       s.settings = s.settings || {};
       s.settings.haptics = !!on;
     });
+    emitUi();
   },
 
   setSealDate: function (dateStr) {
@@ -344,6 +386,7 @@ export const actions = {
       s.settings.themePicked = true;
       s.settings.themeVersion = 5;
     });
+    emitUi();
     return next;
   },
 
@@ -436,14 +479,29 @@ export const actions = {
 
   applyMarketPrices: function (payload) {
     if (!payload) return false;
+    const nextPriceAt = payload.priceUpdatedAt || '';
+    const nextStoneAt = payload.stonePriceUpdatedAt || nextPriceAt || '';
+    const nextVer = payload.catalogVersion || '';
+    const curMeta = state.marketMeta;
+    if (
+      curMeta &&
+      nextPriceAt &&
+      curMeta.priceUpdatedAt === nextPriceAt &&
+      curMeta.stonePriceUpdatedAt === nextStoneAt &&
+      curMeta.catalogVersion === nextVer &&
+      state.marketPrices && Object.keys(state.marketPrices).length > 0
+    ) {
+      curMeta.fetchedAt = Date.now();
+      return false;
+    }
     commit(function (s) {
       s.marketPrices = payload.serverPrices || {};
       s.stoneMarketPrices = payload.stonePrices || {};
       s.marketMeta = {
         schema: payload.schema || 1,
-        catalogVersion: payload.catalogVersion || '',
-        priceUpdatedAt: payload.priceUpdatedAt || new Date().toISOString(),
-        stonePriceUpdatedAt: payload.stonePriceUpdatedAt || payload.priceUpdatedAt || new Date().toISOString(),
+        catalogVersion: nextVer,
+        priceUpdatedAt: nextPriceAt || new Date().toISOString(),
+        stonePriceUpdatedAt: nextStoneAt || new Date().toISOString(),
         fetchedAt: Date.now()
       };
     });
@@ -622,6 +680,7 @@ export const actions = {
     state = normalize(seedState());
     persist();
     emit();
+    emitUi();
   },
 
   importPrices: function (text, serverId) {
@@ -677,6 +736,7 @@ export const actions = {
     state = normalize(incoming);
     persist();
     emit();
+    emitUi();
   }
 };
 

@@ -1,15 +1,35 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
-import { allSkillsSummary, SKILL_IDS } from '../shared/breakthrough';
+import {
+  allSkillsSummary, SKILL_IDS, isBreakthroughReady, ensureBreakthroughData, subscribeBreakthrough
+} from '../shared/breakthrough';
 import { fmt, fmtInt, fmtSigned } from '../shared/format';
 
 export default function BreakthroughMini() {
   const [state] = useStore();
+  const [btReady, setBtReady] = useState(isBreakthroughReady);
+
+  useEffect(function () {
+    if (btReady) return function () {};
+    let alive = true;
+    const unsub = subscribeBreakthrough(function () {
+      if (alive && isBreakthroughReady()) setBtReady(true);
+    });
+    ensureBreakthroughData().then(function () {
+      if (alive && isBreakthroughReady()) setBtReady(true);
+    });
+    return function () {
+      alive = false;
+      unsub();
+    };
+  }, [btReady]);
+
   const list = useMemo(function () {
+    if (!btReady) return [];
     return allSkillsSummary(state, 'gold');
-  }, [state]);
+  }, [state, btReady]);
   const top = list.slice(0, 4);
   const energyMin = Math.min.apply(null, list.filter(function (s) { return s.energy != null; }).map(function (s) { return s.energy; }));
   const energyMax = Math.max.apply(null, list.filter(function (s) { return s.energy != null; }).map(function (s) { return s.energy; }));

@@ -389,6 +389,8 @@ function evaluateZijiangRef(allRows, budget) {
   };
 }
 
+const comparisonCache = new WeakMap();
+
 export function buildEnergyComparison(state, opts) {
   opts = opts || {};
   const serverId = opts.serverId || state.serverId;
@@ -402,6 +404,10 @@ export function buildEnergyComparison(state, opts) {
   const smartAvoidance = opts.smartAvoidance != null
     ? !!opts.smartAvoidance
     : !(state.settings && state.settings.smartAvoidance === false);
+
+  let cacheMap = state && typeof state === 'object' ? comparisonCache.get(state) : null;
+  const cacheKey = serverId + '|' + basis + '|' + budget + '|' + critRate + '|' + (realizableMode ? '1' : '0') + '|' + (smartAvoidance ? '1' : '0');
+  if (cacheMap && cacheMap[cacheKey]) return cacheMap[cacheKey];
 
   const allRows = rowsOf(state, {
     serverId: serverId,
@@ -449,7 +455,7 @@ export function buildEnergyComparison(state, opts) {
   // 6. 梓匠家园参考（独立折叠）
   const zijiangRef = evaluateZijiangRef(allRows, budget);
 
-  return {
+  const result = {
     budget: budget,
     critRate: critRate,
     realizableMode: realizableMode,
@@ -460,6 +466,14 @@ export function buildEnergyComparison(state, opts) {
     critMatrix: critMatrix,
     zijiangRef: zijiangRef
   };
+  if (state && typeof state === 'object') {
+    if (!cacheMap) {
+      cacheMap = Object.create(null);
+      comparisonCache.set(state, cacheMap);
+    }
+    cacheMap[cacheKey] = result;
+  }
+  return result;
 }
 
 /**

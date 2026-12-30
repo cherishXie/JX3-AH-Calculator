@@ -14,7 +14,7 @@ import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, priceOf, rowsOf, filterRows, sortRows, findItem, findServer } from '../../shared/engine';
 import { CRIT_TIERS } from '../../shared/energyCompare';
-import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
+import { fmt, fmtInt, fmtPct, fmtSigned, compareZh } from '../../shared/format';
 import { gradeOf, isVisibleGrade, gradeCounts } from '../../shared/landability';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
@@ -186,7 +186,7 @@ function Skills() {
       const bf = isFavorited(state, favKeyOf('item', b.item.id)) ? 1 : 0;
       if (af !== bf) return bf - af;
       if (a.roleGroup !== b.roleGroup) return a.roleGroup === 'product' ? -1 : 1;
-      return a.item.name.localeCompare(b.item.name, 'zh-CN');
+      return compareZh(a.item.name, b.item.name);
     });
     return out;
   }, [rows, sk.type, state.items, state.favorites]);

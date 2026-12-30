@@ -1,5 +1,5 @@
 import withTheme from '../../components/withTheme';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, Picker, Canvas, ScrollView } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
@@ -23,7 +23,8 @@ import { usePageShare, buildPath } from '../../shared/share';
 
 const RANGE_OPTIONS = [
   { value: '24h', label: '近 24 小时' },
-  { value: 'all', label: '全部快照' }
+  { value: '3d', label: '近 3 日' },
+  { value: '7d', label: '近 7 日' }
 ];
 const TYPE_OPTIONS = [
   { value: 'all', label: '全部' },
@@ -31,170 +32,246 @@ const TYPE_OPTIONS = [
   { value: 'product', label: '成品' },
   { value: 'stone', label: '五行石' }
 ];
+const CHART_THEMES = {
+  peach: { grid: 'rgba(138, 108, 92, 0.16)', label: '#866D5E', line: '#D97B38', fillTop: 'rgba(248, 185, 134, 0.34)', fillBot: 'rgba(248, 185, 134, 0.02)', stroke: '#FFFFFF' },
+  sticker: { grid: 'rgba(116, 128, 178, 0.18)', label: '#6B7490', line: '#2E7CC8', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
+  parchment: { grid: 'rgba(17, 19, 26, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
+  kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF' }
+};
+const RANK_PAGE = 20;
+const NODE_PAGE = 20;
 
-function timeText(at) {
-  const text = String(at || '');
-  return text.length >= 16 ? text.slice(11, 16) : '';
+let cachedDpr = 0;
+function getDpr() {
+  if (!cachedDpr) {
+    try {
+      cachedDpr = (Taro.getSystemInfoSync && Taro.getSystemInfoSync().pixelRatio) || 2;
+    } catch (e) {
+      cachedDpr = 2;
+    }
+  }
+  return cachedDpr;
 }
 
-function drawChart(series, theme, favEntry) {
-  series = (series || []).filter(function (p) { return p && Number.isFinite(Number(p.price)); });
+function normalizeInitRange(raw) {
+  if (raw === '3d') return '3d';
+  if (raw === '7d' || raw === 'all') return '7d';
+  return '24h';
+}
+
+function axisTimeText(at, multiDay) {
+  const text = String(at || '');
+  if (text.length < 16) return text;
+  return multiDay ? text.slice(5, 16).replace('T', ' ') : text.slice(11, 16);
+}
+
+/** 保极值分桶降采样：点数 > maxPts 时保留首尾及每桶最低/最高点，不丢峰谷。 */
+function downsampleSeries(series, maxPts) {
+  const len = series.length;
+  if (len <= maxPts) return series;
+  const out = [series[0]];
+  const innerCount = len - 2;
+  const buckets = Math.max(1, Math.floor((maxPts - 2) / 2));
+  const step = innerCount / buckets;
+  for (let b = 0; b < buckets; b++) {
+    const start = 1 + Math.floor(b * step);
+    const end = Math.min(len - 1, 1 + Math.floor((b + 1) * step));
+    if (start >= end) continue;
+    let minIdx = start;
+    let maxIdx = start;
+    for (let i = start + 1; i < end; i++) {
+      if (series[i].price < series[minIdx].price) minIdx = i;
+      if (series[i].price > series[maxIdx].price) maxIdx = i;
+    }
+    if (minIdx === maxIdx) {
+      out.push(series[minIdx]);
+    } else if (minIdx < maxIdx) {
+      out.push(series[minIdx], series[maxIdx]);
+    } else {
+      out.push(series[maxIdx], series[minIdx]);
+    }
+  }
+  out.push(series[len - 1]);
+  return out;
+}
+
+function paintSeries(cache, series, theme, favEntry) {
+  const canvas = cache.node;
+  const ctx = cache.ctx;
+  const width = cache.width;
+  const height = cache.height;
+  const dpr = cache.dpr;
+  if (!canvas || !ctx || !(width > 0) || !(height > 0)) return;
+
+  const physW = Math.round(width * dpr);
+  const physH = Math.round(height * dpr);
+  if (canvas.width !== physW || canvas.height !== physH) {
+    canvas.width = physW;
+    canvas.height = physH;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
   if (!series.length) return;
-  setTimeout(function () {
-    const query = Taro.createSelectorQuery();
-    query.select('#trend-canvas').fields({ node: true, size: true }).exec(function (res) {
-      const info = res && res[0];
-      if (!info || !info.node) return;
-      const canvas = info.node;
-      const width = Math.max(1, Number(info.width) || 0);
-      const height = Math.max(1, Number(info.height) || 0);
-      const dpr = (Taro.getSystemInfoSync().pixelRatio) || 2;
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, width, height);
 
-      const CHART_THEMES = {
-        peach: { grid: 'rgba(138, 108, 92, 0.16)', label: '#866D5E', line: '#D97B38', fillTop: 'rgba(248, 185, 134, 0.34)', fillBot: 'rgba(248, 185, 134, 0.02)', stroke: '#FFFFFF' },
-        sticker: { grid: 'rgba(116, 128, 178, 0.18)', label: '#6B7490', line: '#2E7CC8', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
-        parchment: { grid: 'rgba(17, 19, 26, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
-        kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF' }
-      };
-      const pal = CHART_THEMES[theme] || CHART_THEMES.peach;
-      const padL = 58;
-      const padR = 12;
-      const padT = 16;
-      const padB = 24;
-      const plotW = Math.max(1, width - padL - padR);
-      const plotH = Math.max(1, height - padT - padB);
-      let min = series[0].price;
-      let max = series[0].price;
-      series.forEach(function (p) {
-        if (p.price < min) min = p.price;
-        if (p.price > max) max = p.price;
-      });
-      if (favEntry && favEntry.targetLow != null) {
-        min = Math.min(min, favEntry.targetLow);
-        max = Math.max(max, favEntry.targetLow);
-      }
-      if (favEntry && favEntry.targetHigh != null) {
-        min = Math.min(min, favEntry.targetHigh);
-        max = Math.max(max, favEntry.targetHigh);
-      }
-      if (max === min) {
-        max = max * 1.08 + 0.01;
-        min = Math.max(0, min * 0.92 - 0.01);
-      }
-      const yOf = function (v) { return padT + (1 - (v - min) / (max - min)) * plotH; };
-      const xOf = function (i) { return series.length <= 1 ? padL + plotW / 2 : padL + (i / (series.length - 1)) * plotW; };
+  const drawPts = downsampleSeries(series, 96);
+  const pal = CHART_THEMES[theme] || CHART_THEMES.peach;
+  const padL = 58;
+  const padR = 12;
+  const padT = 16;
+  const padB = 24;
+  const plotW = Math.max(1, width - padL - padR);
+  const plotH = Math.max(1, height - padT - padB);
 
-      ctx.font = '10px sans-serif';
-      ctx.fillStyle = pal.label;
-      ctx.strokeStyle = pal.grid;
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 3; i++) {
-        const y = padT + (plotH / 2) * i;
-        ctx.beginPath();
-        ctx.moveTo(padL, y);
-        ctx.lineTo(width - padR, y);
-        ctx.stroke();
-      }
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(fmt(max, 2), padL - 6, padT);
-      ctx.fillText(fmt((max + min) / 2, 2), padL - 6, padT + plotH / 2);
-      ctx.fillText(fmt(min, 2), padL - 6, padT + plotH);
+  let min = drawPts[0].price;
+  let max = drawPts[0].price;
+  let minIdx = 0;
+  let maxIdx = 0;
+  for (let i = 1; i < drawPts.length; i++) {
+    const pv = drawPts[i].price;
+    if (pv < min) { min = pv; minIdx = i; }
+    if (pv > max) { max = pv; maxIdx = i; }
+  }
+  if (favEntry && favEntry.targetLow != null) {
+    min = Math.min(min, favEntry.targetLow);
+    max = Math.max(max, favEntry.targetLow);
+  }
+  if (favEntry && favEntry.targetHigh != null) {
+    min = Math.min(min, favEntry.targetHigh);
+    max = Math.max(max, favEntry.targetHigh);
+  }
+  if (max === min) {
+    max = max * 1.08 + 0.01;
+    min = Math.max(0, min * 0.92 - 0.01);
+  }
+  const span = max - min;
+  const denom = Math.max(1, drawPts.length - 1);
+  const yOf = function (v) { return padT + (1 - (v - min) / span) * plotH; };
+  const xOf = function (i) { return drawPts.length <= 1 ? padL + plotW / 2 : padL + (i / denom) * plotW; };
 
-      const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
-      grad.addColorStop(0, pal.fillTop);
-      grad.addColorStop(1, pal.fillBot);
-      ctx.beginPath();
-      series.forEach(function (p, i) {
-        const x = xOf(i);
-        const y = yOf(p.price);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.lineTo(xOf(series.length - 1), padT + plotH);
-      ctx.lineTo(xOf(0), padT + plotH);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.fill();
+  ctx.font = '10px sans-serif';
+  ctx.fillStyle = pal.label;
+  ctx.strokeStyle = pal.grid;
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const y = padT + (plotH / 2) * i;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(width - padR, y);
+    ctx.stroke();
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fmt(max, 2), padL - 6, padT);
+  ctx.fillText(fmt((max + min) / 2, 2), padL - 6, padT + plotH / 2);
+  ctx.fillText(fmt(min, 2), padL - 6, padT + plotH);
 
-      ctx.beginPath();
-      series.forEach(function (p, i) {
-        const x = xOf(i);
-        const y = yOf(p.price);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.strokeStyle = pal.line;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+  const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+  grad.addColorStop(0, pal.fillTop);
+  grad.addColorStop(1, pal.fillBot);
+  ctx.beginPath();
+  for (let i = 0; i < drawPts.length; i++) {
+    const x = xOf(i);
+    const y = yOf(drawPts[i].price);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineTo(xOf(drawPts.length - 1), padT + plotH);
+  ctx.lineTo(xOf(0), padT + plotH);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
 
-      series.forEach(function (p, i) {
-        const x = xOf(i);
-        const y = yOf(p.price);
-        ctx.beginPath();
-        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = pal.line;
-        ctx.fill();
-        ctx.strokeStyle = pal.stroke;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      });
+  ctx.beginPath();
+  for (let i = 0; i < drawPts.length; i++) {
+    const x = xOf(i);
+    const y = yOf(drawPts[i].price);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = pal.line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-      ctx.fillStyle = pal.label;
-      ctx.textBaseline = 'top';
-      ctx.textAlign = 'left';
-      ctx.fillText(timeText(series[0].at), padL, padT + plotH + 8);
-      if (series.length > 1) {
-        ctx.textAlign = 'right';
-        ctx.fillText(timeText(series[series.length - 1].at), width - padR, padT + plotH + 8);
-      }
+  function drawDot(idx, r) {
+    const x = xOf(idx);
+    const y = yOf(drawPts[idx].price);
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = pal.line;
+    ctx.fill();
+    ctx.strokeStyle = pal.stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 
-      function drawTargetLine(val, label, strokeColor) {
-        if (val == null || !Number.isFinite(val)) return;
-        const ty = yOf(val);
-        ctx.save();
-        if (typeof ctx.setLineDash === 'function') ctx.setLineDash([4, 3]);
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(padL, ty);
-        ctx.lineTo(width - padR, ty);
-        ctx.stroke();
-        if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
-        ctx.font = 'bold 10px sans-serif';
-        ctx.fillStyle = strokeColor;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(label + ' ' + fmtCompact(val), padL + 4, Math.max(padT + 10, ty - 2));
-        ctx.restore();
-      }
-      if (favEntry && favEntry.targetLow != null) drawTargetLine(favEntry.targetLow, '低价线', '#12664e');
-      if (favEntry && favEntry.targetHigh != null) drawTargetLine(favEntry.targetHigh, '出货线', '#b45309');
+  if (drawPts.length <= 36) {
+    for (let i = 0; i < drawPts.length; i++) drawDot(i, 2.5);
+  } else {
+    // 3日 / 7日密集曲线仅标出首、尾、最高、最低四个关键点，省掉 350+ 次冗余描边绘制
+    const keySet = Object.create(null);
+    [0, drawPts.length - 1, minIdx, maxIdx].forEach(function (idx) {
+      if (keySet[idx]) return;
+      keySet[idx] = true;
+      drawDot(idx, 3);
     });
-  }, 40);
+  }
+
+  const multiDay = series[0].date !== series[series.length - 1].date;
+  ctx.fillStyle = pal.label;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText(axisTimeText(series[0].at, multiDay), padL, padT + plotH + 8);
+  if (series.length > 1) {
+    ctx.textAlign = 'right';
+    ctx.fillText(axisTimeText(series[series.length - 1].at, multiDay), width - padR, padT + plotH + 8);
+  }
+
+  function drawTargetLine(val, label, strokeColor) {
+    if (val == null || !Number.isFinite(val)) return;
+    const ty = yOf(val);
+    ctx.save();
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(padL, ty);
+    ctx.lineTo(width - padR, ty);
+    ctx.stroke();
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = strokeColor;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label + ' ' + fmtCompact(val), padL + 4, Math.max(padT + 10, ty - 2));
+    ctx.restore();
+  }
+  if (favEntry && favEntry.targetLow != null) drawTargetLine(favEntry.targetLow, '低价线', '#12664e');
+  if (favEntry && favEntry.targetHigh != null) drawTargetLine(favEntry.targetHigh, '出货线', '#b45309');
 }
 
 function Trends() {
   const [state, actions] = useStore();
   const router = useRouter();
-  const [range, setRange] = useState('24h');
+  const [range, setRange] = useState(function () {
+    return normalizeInitRange(router && router.params && router.params.range);
+  });
   const [type, setType] = useState('all');
   const [skillId, setSkillId] = useState('');
   const [focusKey, setFocusKey] = useState((router.params && router.params.item) || '');
-  const [trendData, setTrendData] = useState(getTrendData());
-  const [meta, setMeta] = useState(getTrendMeta());
+  const [trendData, setTrendData] = useState(getTrendData);
+  const [meta, setMeta] = useState(getTrendMeta);
   const [loading, setLoading] = useState(false);
   const [showItemPicker, setShowItemPicker] = useState(false);
   const [rankFilter, setRankFilter] = useState('all');
-  const [rankLimit, setRankLimit] = useState(30);
+  const [rankLimit, setRankLimit] = useState(RANK_PAGE);
+  const [nodeLimit, setNodeLimit] = useState(NODE_PAGE);
 
-  const themeMeta = getThemeMeta(getTheme(state));
+  const canvasCacheRef = useRef({ node: null, ctx: null, width: 0, height: 0, dpr: 2 });
+  const drawTimerRef = useRef(null);
+
+  const theme = getTheme(state);
+  const themeMeta = getThemeMeta(theme);
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const refreshIcon = useMemo(function () { return getIconUri('refresh', themeMeta.ink, themeMeta.iconStroke); }, [themeMeta.ink, themeMeta.iconStroke]);
 
@@ -212,7 +289,15 @@ function Trends() {
       setMeta(getTrendMeta());
       setLoading(false);
     });
-    return function () { alive = false; unsub(); };
+    return function () {
+      alive = false;
+      unsub();
+      if (drawTimerRef.current) {
+        clearTimeout(drawTimerRef.current);
+        drawTimerRef.current = null;
+      }
+      canvasCacheRef.current = { node: null, ctx: null, width: 0, height: 0, dpr: 2 };
+    };
   }, []);
 
   async function refreshTrends() {
@@ -229,7 +314,9 @@ function Trends() {
     else Taro.showToast({ title: '已是最新', icon: 'none' });
   }
 
-  const skillOptions = ['全部技艺'].concat(DATA.skills.map(function (s) { return s.name; })).concat(['五行石']);
+  const skillOptions = useMemo(function () {
+    return ['全部技艺'].concat(DATA.skills.map(function (s) { return s.name; })).concat(['五行石']);
+  }, []);
   const skillIdx = skillId === 'stone' ? skillOptions.length - 1 : (skillId ? DATA.skills.findIndex(function (s) { return s.id === skillId; }) + 1 : 0);
 
   const allItems = useMemo(function () {
@@ -245,16 +332,26 @@ function Trends() {
   }, [points, range]);
 
   const ranked = useMemo(function () {
-    return rankItems(viewPoints, allItems, 12);
+    return rankItems(viewPoints, allItems, allItems.length);
   }, [viewPoints, allItems]);
 
   const focusItem = useMemo(function () {
-    const found = allItems.find(function (i) { return i.key === focusKey; });
-    if (found) return found;
+    if (focusKey) {
+      for (let i = 0; i < allItems.length; i++) {
+        if (allItems[i].key === focusKey) return allItems[i];
+      }
+    }
     if (ranked.length) {
-      const products = ranked.filter(function (r) { return r.item.kind === 'product'; });
-      const pool = products.length ? products : ranked;
-      return pool.slice().sort(function (a, b) { return b.summary.last - a.summary.last; })[0].item;
+      let bestProd = null;
+      let bestAny = ranked[0];
+      for (let i = 0; i < ranked.length; i++) {
+        const r = ranked[i];
+        if (r.summary.last > bestAny.summary.last) bestAny = r;
+        if (r.item.kind === 'product' && (!bestProd || r.summary.last > bestProd.summary.last)) {
+          bestProd = r;
+        }
+      }
+      return (bestProd || bestAny).item;
     }
     return allItems[0] || null;
   }, [allItems, focusKey, ranked]);
@@ -270,7 +367,7 @@ function Trends() {
       : '【' + server.name + '】苍生铸世物价走势快照';
     return {
       title: title,
-      path: buildPath('/pages/trends/index', { server: state.serverId, item: focusItem ? focusItem.key : undefined })
+      path: buildPath('/pages/trends/index', { server: state.serverId, item: focusItem ? focusItem.key : undefined, range: range })
     };
   });
 
@@ -279,39 +376,116 @@ function Trends() {
   }, [focusSeries]);
 
   const isCustom = meta.serverIds.indexOf(state.serverId) === -1;
-  const serverName = (state.servers.find(function (s) { return s.id === state.serverId; }) || {}).name || '—';
+  const serverName = (findServer(state, state.serverId) || {}).name || '—';
   const focusStarred = focusItem ? isFavorited(state, focusItem.key) : false;
   const focusFavEntry = focusItem ? getFavoriteEntry(state, focusItem.key) : null;
   const starUri = useMemo(function () {
     return getStarIconUri(focusStarred, themeMeta.onStar, themeMeta.lineStrong, 2);
   }, [focusStarred, themeMeta.onStar, themeMeta.lineStrong]);
+
   const favQuickItems = useMemo(function () {
     const favs = (state && state.favorites) || {};
-    return Object.keys(favs).map(function (k) {
-      return allItems.find(function (it) { return it.key === k; }) || null;
-    }).filter(Boolean).slice(0, 12);
+    const keys = Object.keys(favs);
+    if (!keys.length) return [];
+    const byKey = Object.create(null);
+    for (let i = 0; i < allItems.length; i++) byKey[allItems[i].key] = allItems[i];
+    const out = [];
+    for (let i = 0; i < keys.length && out.length < 12; i++) {
+      if (byKey[keys[i]]) out.push(byKey[keys[i]]);
+    }
+    return out;
   }, [state.favorites, allItems]);
 
+  const rankStats = useMemo(function () {
+    let up = 0;
+    let down = 0;
+    let fav = 0;
+    const favMap = (state && state.favorites) || {};
+    for (let i = 0; i < ranked.length; i++) {
+      const r = ranked[i];
+      if (r.summary.changePct > 0) up++;
+      else if (r.summary.changePct < 0) down++;
+      if (favMap[r.item.key]) fav++;
+    }
+    return { up: up, down: down, fav: fav };
+  }, [ranked, state.favorites]);
+
+  const rankedFiltered = useMemo(function () {
+    if (rankFilter === 'all') return ranked;
+    const favMap = (state && state.favorites) || {};
+    return ranked.filter(function (r) {
+      if (rankFilter === 'fav') return !!favMap[r.item.key];
+      if (rankFilter === 'up') return r.summary.changePct > 0;
+      if (rankFilter === 'down') return r.summary.changePct < 0;
+      return true;
+    });
+  }, [ranked, rankFilter, state.favorites]);
+
+  const visibleNodes = useMemo(function () {
+    const len = viewPoints.length;
+    if (!len) return [];
+    const take = Math.min(len, nodeLimit);
+    const out = new Array(take);
+    for (let i = 0; i < take; i++) {
+      out[i] = viewPoints[len - 1 - i];
+    }
+    return out;
+  }, [viewPoints, nodeLimit]);
+
+  const pickerItems = useMemo(function () {
+    if (!showItemPicker) return [];
+    return allItems.map(function (i) {
+      return { id: i.key, name: i.name, sub: i.skillName + (i.tierName ? ' · ' + i.tierName : '') };
+    });
+  }, [showItemPicker, allItems]);
+
   useEffect(function () {
-    drawChart(focusSeries, state.settings.theme || 'peach', focusFavEntry);
-  }, [focusSeries, focusItem, state.settings.theme, focusFavEntry]);
+    setRankLimit(RANK_PAGE);
+    setNodeLimit(NODE_PAGE);
+  }, [range, type, skillId]);
+
+  useEffect(function () {
+    if (!meta.points) return;
+    if (drawTimerRef.current) {
+      clearTimeout(drawTimerRef.current);
+      drawTimerRef.current = null;
+    }
+    const valid = (focusSeries || []).filter(function (p) { return p && Number.isFinite(Number(p.price)); });
+    const cache = canvasCacheRef.current;
+    if (cache.node && cache.ctx && cache.width > 0 && cache.height > 0) {
+      paintSeries(cache, valid, theme, focusFavEntry);
+      return;
+    }
+    drawTimerRef.current = setTimeout(function () {
+      drawTimerRef.current = null;
+      const query = Taro.createSelectorQuery();
+      query.select('#trend-canvas').fields({ node: true, size: true }).exec(function (res) {
+        const info = res && res[0];
+        if (!info || !info.node) return;
+        const ctx = info.node.getContext('2d');
+        if (!ctx) return;
+        canvasCacheRef.current = {
+          node: info.node,
+          ctx: ctx,
+          width: Math.max(1, Number(info.width) || 0),
+          height: Math.max(1, Number(info.height) || 0),
+          dpr: getDpr()
+        };
+        paintSeries(canvasCacheRef.current, valid, theme, focusFavEntry);
+      });
+    }, 30);
+  }, [focusSeries, theme, focusFavEntry, meta.points]);
 
   function copyNodes() {
     const lines = ['时间,价格,有价物品,变化物品,来源'];
-    viewPoints.slice().reverse().forEach(function (point) {
+    for (let i = viewPoints.length - 1; i >= 0; i--) {
+      const point = viewPoints[i];
       const price = focusItem ? priceOfPoint(point, focusItem) : null;
       lines.push([trendAtText(point.at), price == null ? '' : price, point.pricedCount, point.changed, point.source === 'seed' ? '基准' : '更新'].join(','));
-    });
+    }
     Taro.setClipboardData({ data: lines.join('\n') });
     Taro.showToast({ title: '已复制历史节点 CSV', icon: 'none' });
   }
-
-  const rankedFiltered = ranked.filter(function (r) {
-    if (rankFilter === 'fav') return isFavorited(state, r.item.key);
-    if (rankFilter === 'up') return r.summary.changePct > 0;
-    if (rankFilter === 'down') return r.summary.changePct < 0;
-    return true;
-  });
 
   if (!meta.points) {
     return (
@@ -448,15 +622,15 @@ function Trends() {
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>区间涨跌榜</Text>
-        <Text className='v5-sec-s'>涨 {ranked.filter(function (r) { return r.summary.changePct > 0; }).length} / 跌 {ranked.filter(function (r) { return r.summary.changePct < 0; }).length}</Text>
+        <Text className='v5-sec-s'>涨 {rankStats.up} / 跌 {rankStats.down}</Text>
       </View>
       <View className='v5-chip-row' style={{ marginBottom: '12rpx' }}>
-        <View className={'v5-chip v5-press' + (rankFilter === 'all' ? ' on' : '')} onClick={function () { setRankFilter('all'); setRankLimit(30); }}><Text className='v5-unskew'>全部 {ranked.length}</Text></View>
+        <View className={'v5-chip v5-press' + (rankFilter === 'all' ? ' on' : '')} onClick={function () { setRankFilter('all'); setRankLimit(RANK_PAGE); }}><Text className='v5-unskew'>全部 {ranked.length}</Text></View>
         {favQuickItems.length > 0 ? (
-          <View className={'v5-chip v5-press' + (rankFilter === 'fav' ? ' on' : '')} onClick={function () { setRankFilter('fav'); setRankLimit(30); }}><Text className='v5-unskew'>★ 关注 {ranked.filter(function (r) { return isFavorited(state, r.item.key); }).length}</Text></View>
+          <View className={'v5-chip v5-press' + (rankFilter === 'fav' ? ' on' : '')} onClick={function () { setRankFilter('fav'); setRankLimit(RANK_PAGE); }}><Text className='v5-unskew'>★ 关注 {rankStats.fav}</Text></View>
         ) : null}
-        <View className={'v5-chip v5-press' + (rankFilter === 'up' ? ' on' : '')} onClick={function () { setRankFilter('up'); setRankLimit(30); }}><Text className='v5-unskew'>上涨 {ranked.filter(function (r) { return r.summary.changePct > 0; }).length}</Text></View>
-        <View className={'v5-chip v5-press' + (rankFilter === 'down' ? ' on' : '')} onClick={function () { setRankFilter('down'); setRankLimit(30); }}><Text className='v5-unskew'>下跌 {ranked.filter(function (r) { return r.summary.changePct < 0; }).length}</Text></View>
+        <View className={'v5-chip v5-press' + (rankFilter === 'up' ? ' on' : '')} onClick={function () { setRankFilter('up'); setRankLimit(RANK_PAGE); }}><Text className='v5-unskew'>上涨 {rankStats.up}</Text></View>
+        <View className={'v5-chip v5-press' + (rankFilter === 'down' ? ' on' : '')} onClick={function () { setRankFilter('down'); setRankLimit(RANK_PAGE); }}><Text className='v5-unskew'>下跌 {rankStats.down}</Text></View>
       </View>
 
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
@@ -493,11 +667,11 @@ function Trends() {
       ) : null}
 
       <View className='v5-sec-h'>
-        <Text className='v5-sec-t'>历史节点</Text>
+        <Text className='v5-sec-t'>历史节点 ({viewPoints.length})</Text>
         <Text className='v5-sec-s' onClick={copyNodes}>复制 CSV</Text>
       </View>
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
-        {viewPoints.slice().reverse().map(function (point, i) {
+        {visibleNodes.map(function (point, i) {
           const price = focusItem ? priceOfPoint(point, focusItem) : null;
           return (
             <View className='v5-row' key={point.at + i}>
@@ -510,13 +684,19 @@ function Trends() {
           );
         })}
       </View>
+      {viewPoints.length > visibleNodes.length ? (
+        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }}
+          onClick={function () { setNodeLimit(nodeLimit + 40); }}>
+          <Text className='v5-unskew-lg'>加载更多节点 · {visibleNodes.length} / {viewPoints.length}</Text>
+        </View>
+      ) : null}
 
       <DataNote />
 
       <ItemPicker
         open={showItemPicker}
         title='选择物品'
-        items={allItems.map(function (i) { return { id: i.key, name: i.name, sub: i.skillName + (i.tierName ? ' · ' + i.tierName : '') }; })}
+        items={pickerItems}
         value={focusKey}
         onSelect={function (it) { setFocusKey(it.id); setShowItemPicker(false); }}
         onClose={function () { setShowItemPicker(false); }}

@@ -1,24 +1,27 @@
-/* 物价走势数据订阅：同一时刻只发起一次云端/缓存加载，组件间共享结果。 */
+/* 物价走势数据订阅：复用 trends.js 并发去重与增量缓存，组件间实时同步。 */
 import { useEffect, useState } from 'react';
-import { getTrendData, getTrendMeta, loadTrendData } from './trends';
-
-let loading = null;
+import { getTrendData, getTrendMeta, loadTrendData, subscribeTrends } from './trends';
 
 export function useTrendData() {
-  const [data, setData] = useState(getTrendData());
-  const [meta, setMeta] = useState(getTrendMeta());
+  const [data, setData] = useState(getTrendData);
+  const [meta, setMeta] = useState(getTrendMeta);
 
   useEffect(function () {
     let alive = true;
-    if (!loading) {
-      loading = loadTrendData(false).catch(function () { return null; });
-    }
-    loading.then(function () {
+    const unsub = subscribeTrends(function () {
       if (!alive) return;
       setData(getTrendData());
       setMeta(getTrendMeta());
     });
-    return function () { alive = false; };
+    loadTrendData(false).then(function () {
+      if (!alive) return;
+      setData(getTrendData());
+      setMeta(getTrendMeta());
+    }).catch(function () {});
+    return function () {
+      alive = false;
+      unsub();
+    };
   }, []);
 
   return { data: data, meta: meta };

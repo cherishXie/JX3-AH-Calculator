@@ -112,10 +112,11 @@ async function run(actions) {
     };
   }
 
-  actions.applyMarketPrices(cleaned);
+  const applied = actions.applyMarketPrices(cleaned);
 
   return {
     ok: true,
+    unchanged: !applied,
     updatedAt: cleaned.priceUpdatedAt,
     servers: Object.keys(serverPrices).length,
     items: Object.keys(serverPrices).reduce(function (n, sid) { return n + Object.keys(serverPrices[sid]).length; }, 0),

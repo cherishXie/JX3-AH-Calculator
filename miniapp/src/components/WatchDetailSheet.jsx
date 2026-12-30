@@ -118,7 +118,7 @@ export default function WatchDetailSheet(props) {
 
   function openTrends() {
     props.onClose();
-    Taro.navigateTo({ url: '/pages/trends/index?item=' + encodeURIComponent(item.trendKey) });
+    Taro.navigateTo({ url: '/pages/trends/index?item=' + encodeURIComponent(item.trendKey) + '&range=7d' });
   }
 
   function openServerTrends() {

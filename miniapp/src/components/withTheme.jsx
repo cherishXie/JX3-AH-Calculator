@@ -1,7 +1,7 @@
 import { Component, memo, useEffect, useRef } from 'react';
-import Taro, { useDidShow, useRouter, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import Taro, { useDidHide, useDidShow, useRouter, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { View, Text } from '@tarojs/components';
-import { useStore, getState } from '../store';
+import { PageActiveContext, useStore, getState } from '../store';
 import { findServer } from '../shared/engine';
 import { applyTheme, getTheme, currentRoute, tabIndexOfRoute } from '../shared/theme';
 import {
@@ -56,7 +56,25 @@ export default function withTheme(Page) {
   const MemoPage = memo(Page);
 
   function ThemedPage(props) {
-    const [state, actions] = useStore();
+    const pageCtrlRef = useRef(null);
+    if (!pageCtrlRef.current) {
+      const subs = new Set();
+      pageCtrlRef.current = {
+        current: true,
+        subs: subs,
+        setActive: function (active) {
+          const prev = pageCtrlRef.current.current;
+          pageCtrlRef.current.current = !!active;
+          if (active && !prev) {
+            subs.forEach(function (fn) {
+              try { fn(); } catch (e) { /* ignore */ }
+            });
+          }
+        }
+      };
+    }
+
+    const [state, actions] = useStore(pageCtrlRef.current);
     const theme = getTheme(state);
     const shareGetterRef = useRef(null);
     const router = useRouter();
@@ -148,20 +166,27 @@ export default function withTheme(Page) {
     }, []);
 
     useDidShow(function () {
+      pageCtrlRef.current.setActive(true);
       applyTheme(theme);
       const curIdx = tabIndexOfRoute(currentRoute() || (routerRef.current && routerRef.current.path));
       if (curIdx >= 0) actions.setActiveTab(curIdx);
     });
 
+    useDidHide(function () {
+      pageCtrlRef.current.setActive(false);
+    });
+
     return (
-      <ShareContext.Provider value={shareGetterRef}>
-        <View className={'theme-root theme-' + theme + (tabIdx >= 0 ? ' is-tab-page' : ' is-sub-page')}>
-          <PageBoundary>
-            <MemoPage {...props} />
-          </PageBoundary>
-          {IS_H5 && tabIdx >= 0 ? <CustomTabBar /> : null}
-        </View>
-      </ShareContext.Provider>
+      <PageActiveContext.Provider value={pageCtrlRef.current}>
+        <ShareContext.Provider value={shareGetterRef}>
+          <View className={'theme-root theme-' + theme + (tabIdx >= 0 ? ' is-tab-page' : ' is-sub-page')}>
+            <PageBoundary>
+              <MemoPage {...props} />
+            </PageBoundary>
+            {IS_H5 && tabIdx >= 0 ? <CustomTabBar /> : null}
+          </View>
+        </ShareContext.Provider>
+      </PageActiveContext.Provider>
     );
   }
 

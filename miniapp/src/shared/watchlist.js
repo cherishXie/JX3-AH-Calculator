@@ -4,7 +4,7 @@
    ========================================================================= */
 import { findItem, priceOf, rowsOf, skillOf, isMarketFresh } from './engine';
 import { stoneLevelInfo, stonePrice } from './stones';
-import { buildPoints, filterPoints, seriesOf, summarize, trendItem } from './trends';
+import { buildPoints, filterPoints, seriesOf, summarizeItemPoints, trendItem } from './trends';
 import { getSparklineUri } from './icons';
 import { fmt } from './format';
 
@@ -84,8 +84,9 @@ function resolveDirPrice(state, rawId, meta) {
   return { v: 0, missing: true };
 }
 
-function resolveEntry(state, entry, trendCtx, themeMeta) {
+function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
   if (!entry || !entry.key) return null;
+  const withSpark = !(opts && opts.withSpark === false);
   const key = entry.key;
   let kind = 'item';
   let rawId = '';
@@ -168,35 +169,42 @@ function resolveEntry(state, entry, trendCtx, themeMeta) {
   if (trendKey && trendCtx && trendCtx.points7d && trendCtx.points7d.length) {
     const tItem = trendItem(trendKey);
     if (tItem) {
-      const s24 = seriesOf(trendCtx.points24h, tItem);
-      const s7d = seriesOf(trendCtx.points7d, tItem);
-      const vals24 = s24.map(function (x) { return x.price; });
-      if (!p.missing && p.v > 0 && vals24.length >= 1) {
-        const lastHist = vals24[vals24.length - 1];
-        if (Math.abs(lastHist - p.v) > 1e-4) vals24.push(p.v);
-      }
-      const sum24 = summarize(s24);
-      if (vals24.length >= 2 && vals24[0] > 0) {
-        change24Pct = ((vals24[vals24.length - 1] / vals24[0]) - 1) * 100;
+      const sum24 = summarizeItemPoints(trendCtx.points24h, tItem);
+      const sum7d = summarizeItemPoints(trendCtx.points7d, tItem);
+
+      if (sum24.count >= 1 && sum24.first > 0) {
+        const endVal = (!p.missing && p.v > 0 && Math.abs(sum24.last - p.v) > 1e-4) ? p.v : sum24.last;
+        if (sum24.count >= 2 || (!p.missing && p.v > 0 && Math.abs(sum24.first - p.v) > 1e-4)) {
+          change24Pct = ((endVal / sum24.first) - 1) * 100;
+        }
       } else if (sum24.changePct != null) {
         change24Pct = sum24.changePct;
       }
 
-      const sparkPool = vals24.length >= 2 ? vals24 : s7d.map(function (x) { return x.price; });
-      if (sparkPool.length >= 2) {
-        const down = downsample(sparkPool, 9);
-        const upColor = (themeMeta && themeMeta.dangerInk) || '#b52b46';
-        const dnColor = (themeMeta && themeMeta.okInk) || '#12664e';
-        const flatColor = (themeMeta && themeMeta.primaryInk) || '#9c3c1a';
-        const c = change24Pct != null && change24Pct > 0.05
-          ? upColor
-          : change24Pct != null && change24Pct < -0.05
-            ? dnColor
-            : flatColor;
-        sparkUri = getSparklineUri(down, c);
+      if (withSpark) {
+        const s24 = seriesOf(trendCtx.points24h, tItem);
+        const vals24 = s24.map(function (x) { return x.price; });
+        if (!p.missing && p.v > 0 && vals24.length >= 1) {
+          const lastHist = vals24[vals24.length - 1];
+          if (Math.abs(lastHist - p.v) > 1e-4) vals24.push(p.v);
+        }
+        const sparkPool = vals24.length >= 2
+          ? vals24
+          : seriesOf(trendCtx.points7d, tItem).map(function (x) { return x.price; });
+        if (sparkPool.length >= 2) {
+          const down = downsample(sparkPool, 9);
+          const upColor = (themeMeta && themeMeta.dangerInk) || '#b52b46';
+          const dnColor = (themeMeta && themeMeta.okInk) || '#12664e';
+          const flatColor = (themeMeta && themeMeta.primaryInk) || '#9c3c1a';
+          const c = change24Pct != null && change24Pct > 0.05
+            ? upColor
+            : change24Pct != null && change24Pct < -0.05
+              ? dnColor
+              : flatColor;
+          sparkUri = getSparklineUri(down, c);
+        }
       }
 
-      const sum7d = summarize(s7d);
       if (sum7d.min != null && sum7d.max != null) {
         low7d = p.missing ? sum7d.min : Math.min(sum7d.min, p.v);
         high7d = p.missing ? sum7d.max : Math.max(sum7d.max, p.v);
@@ -260,7 +268,7 @@ function resolveEntry(state, entry, trendCtx, themeMeta) {
   };
 }
 
-export function resolveWatchItem(state, favKey, trendData, themeMeta, fallbackMeta) {
+export function resolveWatchItem(state, favKey, trendData, themeMeta, fallbackMeta, opts) {
   if (!state || !favKey) return null;
   const k = String(favKey).trim();
   if (!k) return null;
@@ -269,10 +277,10 @@ export function resolveWatchItem(state, favKey, trendData, themeMeta, fallbackMe
     ? Object.assign({}, stored, { meta: stored.meta || fallbackMeta || null })
     : { key: k, pinned: false, targetLow: null, targetHigh: null, addedAt: 0, meta: fallbackMeta || null };
   const trendCtx = buildTrendContext(state.serverId, trendData);
-  return resolveEntry(state, entry, trendCtx, themeMeta);
+  return resolveEntry(state, entry, trendCtx, themeMeta, opts);
 }
 
-export function buildWatchlist(state, trendData, themeMeta) {
+export function buildWatchlist(state, trendData, themeMeta, opts) {
   const favs = (state && state.favorites) || {};
   const keys = Object.keys(favs);
   if (!keys.length) {
@@ -292,7 +300,7 @@ export function buildWatchlist(state, trendData, themeMeta) {
   let otherCount = 0;
 
   for (let i = 0; i < keys.length; i++) {
-    const resolved = resolveEntry(state, favs[keys[i]], trendCtx, themeMeta);
+    const resolved = resolveEntry(state, favs[keys[i]], trendCtx, themeMeta, opts);
     if (!resolved) continue;
     items.push(resolved);
     if (resolved.alert) hitCount++;

@@ -62,3 +62,19 @@ export function today() {
   const p = function (n) { return String(n).padStart(2, '0'); };
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
+
+const zhCollator = (function () {
+  try {
+    return typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('zh-CN') : null;
+  } catch (e) {
+    return null;
+  }
+})();
+
+/** 复用单例 zh-CN Collator，避免 iOS JSCore 每次 localeCompare 重建排序器。 */
+export function compareZh(a, b) {
+  const x = String(a == null ? '' : a);
+  const y = String(b == null ? '' : b);
+  if (x === y) return 0;
+  return zhCollator ? zhCollator.compare(x, y) : x.localeCompare(y, 'zh-CN');
+}

@@ -1,17 +1,26 @@
-/* 物价走势小程序适配：优先读微信云数据库历史，失败回退打包快照（微信端放 market 分包零主包增重）。 */
+/* 物价走势小程序适配：按日分键云缓存 + 核心目录裁剪 + Float64Array 按日增量回放缓存。 */
 import Taro from '@tarojs/taro';
 import catalog from './catalog.json';
 import { CLOUD_ENV, isCloudConfigured } from './cloudConfig';
+import { compareZh } from './format';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
-const CACHE_KEY = 'jx3-trends-cloud-v1';
+const LEGACY_CACHE_KEY = 'jx3-trends-cloud-v1';
+const META_CACHE_KEY = 'jx3-trends-meta-v2';
+const DAY_CACHE_PREFIX = 'jx3-trends-day-v2:';
 // 行情每 30 分钟更新；趋势缓存 5 分钟，配合页面刷新按钮兼顾及时性与云读次数。
 const CACHE_TTL = 5 * 60 * 1000;
 const EMPTY_TRENDS = { schema: 1, updatedAt: '', generatedAt: '', catalogVersion: '', servers: [], days: [] };
+
 let active = EMPTY_TRENDS;
 let activeKind = 'bundled';
 let cloudInited = false;
 let bundledPromise = null;
+let hydratePromise = null;
+let hydrated = false;
+let inflightLoad = null;
+let memMeta = null;
+const memDaysByDate = Object.create(null);
 const trendListeners = new Set();
 
 function notifyTrends() {
@@ -72,17 +81,22 @@ function ensureBundledTrends() {
   return bundledPromise;
 }
 
-const skillMap = {};
-const skillOrder = {};
+const skillMap = Object.create(null);
+const skillOrder = Object.create(null);
 (catalog.skills || []).forEach(function (s, i) {
   skillMap[s.id] = s;
   skillOrder[s.id] = i;
 });
-const tierMap = {};
+const tierMap = Object.create(null);
 (catalog.tiers || []).forEach(function (t) { tierMap[t.id] = t; });
 
+const knownServerSet = Object.create(null);
+(catalog.servers || []).forEach(function (s) {
+  if (s && s.id) knownServerSet[s.id] = true;
+});
+
 /* 材料可能被多个技艺使用；走势筛选按「使用它的技艺」归类。 */
-const usageSkills = {};
+const usageSkills = Object.create(null);
 (catalog.recipes || []).forEach(function (recipe) {
   (recipe.materials || []).forEach(function (mat) {
     if (!mat || !mat.item) return;
@@ -91,13 +105,26 @@ const usageSkills = {};
   });
 });
 
+function skillName(id) {
+  return skillMap[id] ? skillMap[id].name : (id || '其他');
+}
+function skillColor(id) {
+  return skillMap[id] && skillMap[id].color ? skillMap[id].color : '#64748B';
+}
+
 const items = [];
+const coreIdToIdx = Object.create(null);
+const stoneLvToIdx = Object.create(null);
+
 (catalog.items || []).forEach(function (item) {
   if (!item || !item.id) return;
+  const idx = items.length;
+  coreIdToIdx[item.id] = idx;
   const used = (usageSkills[item.id] || []).slice();
   if (item.skillId && used.indexOf(item.skillId) === -1) used.unshift(item.skillId);
   const skillIds = used.length ? used : (item.skillId ? [item.skillId] : []);
   items.push({
+    _idx: idx,
     key: 'item:' + item.id,
     id: item.id,
     name: item.name || item.id,
@@ -113,13 +140,20 @@ const items = [];
     tierColor: (tierMap[item.tier] || {}).color || '#64748B'
   });
 });
+
+const N_CORE = items.length;
+
 (catalog.stones || []).forEach(function (stone) {
   if (!stone || stone.level === undefined) return;
+  const idx = items.length;
+  const lv = String(stone.level);
+  stoneLvToIdx[lv] = idx;
   items.push({
-    key: 'stone:' + stone.level,
-    id: 'stone:' + stone.level,
-    level: String(stone.level),
-    name: stone.name || ('五行石（' + stone.level + '级）'),
+    _idx: idx,
+    key: 'stone:' + lv,
+    id: 'stone:' + lv,
+    level: lv,
+    name: stone.name || ('五行石（' + lv + '级）'),
     kind: 'stone',
     skillId: 'stone',
     skillIds: ['stone'],
@@ -133,129 +167,503 @@ const items = [];
   });
 });
 
-const itemMap = {};
+export const TREND_ITEM_COUNT = items.length;
+
+const itemMap = Object.create(null);
 items.forEach(function (item) { itemMap[item.key] = item; });
 
-function skillName(id) {
-  return skillMap[id] ? skillMap[id].name : (id || '其他');
-}
-function skillColor(id) {
-  return skillMap[id] && skillMap[id].color ? skillMap[id].color : '#64748B';
-}
+const trendItemsCache = Object.create(null);
+
 function isPrice(v) {
   return typeof v === 'number' && Number.isFinite(v) && v > 0;
 }
-function clone(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-function applyDelta(target, delta) {
-  if (!delta) return 0;
-  let count = 0;
-  Object.keys(delta).forEach(function (key) {
-    if (delta[key] === null) {
-      delete target[key];
-      count++;
-    } else if (isPrice(delta[key])) {
-      target[key] = delta[key];
-      count++;
+
+function slimBucket(bucket, indexMap) {
+  if (!bucket || typeof bucket !== 'object') return undefined;
+  let out = null;
+  for (const id in bucket) {
+    if (indexMap[id] === undefined) continue;
+    const v = bucket[id];
+    if (v === null || isPrice(v)) {
+      if (!out) out = {};
+      out[id] = v;
     }
-  });
-  return count;
+  }
+  return out || undefined;
 }
-function effective(catalogPrices, quotes) {
-  const out = {};
-  Object.keys(catalogPrices || {}).forEach(function (id) {
-    if (isPrice(catalogPrices[id])) out[id] = catalogPrices[id];
-  });
-  Object.keys(quotes || {}).forEach(function (id) {
-    if (isPrice(quotes[id])) out[id] = quotes[id];
-  });
+
+function slimServerBuckets(buckets, indexMap) {
+  if (!buckets || typeof buckets !== 'object') return undefined;
+  let out = null;
+  for (const sid in buckets) {
+    const b = slimBucket(buckets[sid], indexMap);
+    if (b) {
+      if (!out) out = {};
+      out[sid] = b;
+    }
+  }
+  return out || undefined;
+}
+
+/** 裁剪单日历史：只保留小程序核心目录与五行石，剔除 556 项非核心目录与无用日志字段。 */
+export function slimDay(day) {
+  if (!day || !day.base) return null;
+  if (day._slim) return day;
+  const base = day.base;
+  const nextBase = {
+    at: base.at,
+    source: base.source || 'seed'
+  };
+  const baseCat = slimBucket(base.catalogPrices, coreIdToIdx);
+  const baseSCat = slimBucket(base.stoneCatalogPrices, stoneLvToIdx);
+  const baseP = slimServerBuckets(base.prices, coreIdToIdx);
+  const baseS = slimServerBuckets(base.stones, stoneLvToIdx);
+  if (baseCat) nextBase.catalogPrices = baseCat;
+  if (baseSCat) nextBase.stoneCatalogPrices = baseSCat;
+  if (baseP) nextBase.prices = baseP;
+  if (baseS) nextBase.stones = baseS;
+
+  const rawSamples = Array.isArray(day.samples) ? day.samples : [];
+  const nextSamples = new Array(rawSamples.length);
+  for (let i = 0; i < rawSamples.length; i++) {
+    const s = rawSamples[i];
+    if (!s) continue;
+    const ns = { at: s.at, source: s.source || 'update' };
+    const sCat = slimBucket(s.catalogPrices, coreIdToIdx);
+    const sSCat = slimBucket(s.stoneCatalogPrices, stoneLvToIdx);
+    const sP = slimServerBuckets(s.prices, coreIdToIdx);
+    const sS = slimServerBuckets(s.stones, stoneLvToIdx);
+    if (sCat) ns.catalogPrices = sCat;
+    if (sSCat) ns.stoneCatalogPrices = sSCat;
+    if (sP) ns.prices = sP;
+    if (sS) ns.stones = sS;
+    nextSamples[i] = ns;
+  }
+
+  const out = {
+    date: day.date,
+    itemCount: N_CORE,
+    base: nextBase,
+    samples: nextSamples.filter(Boolean)
+  };
+  Object.defineProperty(out, '_slim', { value: true, enumerable: false });
   return out;
 }
-function makePoint(at, date, kind, quotes, stones, catalogPrices, stoneCatalogPrices, coverage, changed, source, day) {
-  const prices = effective(catalogPrices, quotes);
-  const stonePrices = effective(stoneCatalogPrices, stones);
-  return {
-    at: at,
-    date: date,
-    kind: kind,
-    source: source || 'seed',
-    quotes: clone(quotes),
-    stones: clone(stones),
-    catalog: clone(catalogPrices),
-    stoneCatalog: clone(stoneCatalogPrices),
-    prices: prices,
-    stonePrices: stonePrices,
-    coverage: coverage || null,
-    changed: changed || 0,
-    quoteCount: Object.keys(quotes || {}).length,
-    stoneCount: Object.keys(stones || {}).length,
-    pricedCount: Object.keys(prices || {}).length,
-    itemCount: Number(day && day.itemCount) || (catalog.items || []).length
-  };
+
+const dayTimeCache = new WeakMap();
+const dayFullCache = new WeakMap();
+const dayQuoteCache = new WeakMap();
+const fullPointsCache = new WeakMap();
+const quotePointsCache = new WeakMap();
+const filterPointsCache = new WeakMap();
+
+function getDayTimes(day) {
+  let entry = dayTimeCache.get(day);
+  if (!entry) {
+    const samples = Array.isArray(day.samples) ? day.samples : [];
+    const sampleMs = new Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      sampleMs[i] = Date.parse(samples[i].at);
+    }
+    entry = { baseMs: Date.parse(day.base.at), sampleMs: sampleMs };
+    dayTimeCache.set(day, entry);
+  }
+  return entry;
 }
 
-/** 把某服的历史日文件还原成时间节点。 */
-export function buildPoints(serverId, data) {
-  const points = [];
-  ((data || active).days || []).forEach(function (day) {
-    if (!day || !day.base) return;
-    const base = day.base;
-    const quotes = clone((base.prices && base.prices[serverId]) || {});
-    const stones = clone((base.stones && base.stones[serverId]) || {});
-    const catalogPrices = clone(base.catalogPrices || {});
-    const stoneCatalogPrices = clone(base.stoneCatalogPrices || {});
-    let coverage = (base.coverage && base.coverage[serverId]) || null;
-    let source = base.source || 'seed';
-    points.push(makePoint(base.at, day.date, 'base', quotes, stones, catalogPrices, stoneCatalogPrices, coverage, 0, source, day));
+function replayDay(day, serverId, quotesOnly) {
+  if (!day || !day.base) return [];
+  const isKnown = !!knownServerSet[serverId];
+  const cacheKey = isKnown ? serverId : '__custom__';
 
-    (day.samples || []).forEach(function (sample) {
-      let changed = 0;
-      changed += applyDelta(quotes, sample.prices && sample.prices[serverId]);
-      changed += applyDelta(stones, sample.stones && sample.stones[serverId]);
-      changed += applyDelta(catalogPrices, sample.catalogPrices);
-      changed += applyDelta(stoneCatalogPrices, sample.stoneCatalogPrices);
-      if (sample.coverage && sample.coverage[serverId]) coverage = sample.coverage[serverId];
-      source = sample.source || 'update';
-      points.push(makePoint(sample.at, day.date, 'update', quotes, stones, catalogPrices, stoneCatalogPrices, coverage, changed, source, day));
-    });
-  });
-  points.sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); });
+  // 若已有 full 缓存（同时包含 _p 与 _q），quotesOnly 模式直接复用
+  let fullMap = dayFullCache.get(day);
+  if (fullMap && fullMap[cacheKey]) return fullMap[cacheKey];
+
+  if (quotesOnly) {
+    let qMap = dayQuoteCache.get(day);
+    if (qMap && qMap[cacheKey]) return qMap[cacheKey];
+  }
+
+  const times = getDayTimes(day);
+  const base = day.base;
+  const samples = Array.isArray(day.samples) ? day.samples : [];
+  const nTotal = TREND_ITEM_COUNT;
+  const curQ = new Float64Array(nTotal);
+  const curCat = quotesOnly ? null : new Float64Array(nTotal);
+  const curEff = quotesOnly ? null : new Float64Array(nTotal);
+  let quoteCount = 0;
+  let stoneCount = 0;
+  let pricedCount = 0;
+
+  if (!quotesOnly) {
+    const bCat = base.catalogPrices;
+    if (bCat) {
+      for (const id in bCat) {
+        const ix = coreIdToIdx[id];
+        if (ix !== undefined && isPrice(bCat[id])) curCat[ix] = bCat[id];
+      }
+    }
+    const bSCat = base.stoneCatalogPrices;
+    if (bSCat) {
+      for (const lv in bSCat) {
+        const ix = stoneLvToIdx[lv];
+        if (ix !== undefined && isPrice(bSCat[lv])) curCat[ix] = bSCat[lv];
+      }
+    }
+  }
+
+  if (isKnown) {
+    const bp = base.prices && base.prices[serverId];
+    if (bp) {
+      for (const id in bp) {
+        const ix = coreIdToIdx[id];
+        if (ix !== undefined && isPrice(bp[id])) {
+          curQ[ix] = bp[id];
+          quoteCount++;
+        }
+      }
+    }
+    const bs = base.stones && base.stones[serverId];
+    if (bs) {
+      for (const lv in bs) {
+        const ix = stoneLvToIdx[lv];
+        if (ix !== undefined && isPrice(bs[lv])) {
+          curQ[ix] = bs[lv];
+          stoneCount++;
+        }
+      }
+    }
+  }
+
+  if (!quotesOnly) {
+    for (let i = 0; i < nTotal; i++) {
+      const v = curQ[i] > 0 ? curQ[i] : curCat[i];
+      curEff[i] = v;
+      if (v > 0 && i < N_CORE) pricedCount++;
+    }
+  }
+
+  const points = new Array(1 + samples.length);
+  const itemCount = Number(day.itemCount) || N_CORE;
+  let prevMs = times.baseMs;
+  let ordered = true;
+
+  points[0] = {
+    at: base.at,
+    ms: times.baseMs,
+    date: day.date,
+    kind: 'base',
+    source: base.source || 'seed',
+    changed: 0,
+    quoteCount: quoteCount,
+    stoneCount: stoneCount,
+    pricedCount: pricedCount,
+    itemCount: itemCount,
+    _q: curQ.slice(),
+    _p: quotesOnly ? null : curEff.slice()
+  };
+
+  for (let si = 0; si < samples.length; si++) {
+    const sample = samples[si];
+    let changed = 0;
+
+    if (isKnown) {
+      const sp = sample.prices && sample.prices[serverId];
+      if (sp) {
+        for (const id in sp) {
+          const ix = coreIdToIdx[id];
+          if (ix === undefined) continue;
+          const val = sp[id];
+          if (val === null) {
+            changed++;
+            if (curQ[ix] > 0) {
+              curQ[ix] = 0;
+              quoteCount--;
+              if (!quotesOnly) {
+                const nextEff = curCat[ix];
+                if (curEff[ix] > 0 && !(nextEff > 0)) pricedCount--;
+                curEff[ix] = nextEff;
+              }
+            }
+          } else if (isPrice(val)) {
+            changed++;
+            if (!(curQ[ix] > 0)) quoteCount++;
+            curQ[ix] = val;
+            if (!quotesOnly) {
+              if (!(curEff[ix] > 0)) pricedCount++;
+              curEff[ix] = val;
+            }
+          }
+        }
+      }
+      const ss = sample.stones && sample.stones[serverId];
+      if (ss) {
+        for (const lv in ss) {
+          const ix = stoneLvToIdx[lv];
+          if (ix === undefined) continue;
+          const val = ss[lv];
+          if (val === null) {
+            changed++;
+            if (curQ[ix] > 0) {
+              curQ[ix] = 0;
+              stoneCount--;
+              if (!quotesOnly) curEff[ix] = curCat[ix];
+            }
+          } else if (isPrice(val)) {
+            changed++;
+            if (!(curQ[ix] > 0)) stoneCount++;
+            curQ[ix] = val;
+            if (!quotesOnly) curEff[ix] = val;
+          }
+        }
+      }
+    }
+
+    if (!quotesOnly) {
+      const sc = sample.catalogPrices;
+      if (sc) {
+        for (const id in sc) {
+          const ix = coreIdToIdx[id];
+          if (ix === undefined) continue;
+          const val = sc[id];
+          if (val === null) {
+            changed++;
+            curCat[ix] = 0;
+            if (!(curQ[ix] > 0) && curEff[ix] > 0) {
+              curEff[ix] = 0;
+              pricedCount--;
+            }
+          } else if (isPrice(val)) {
+            changed++;
+            curCat[ix] = val;
+            if (!(curQ[ix] > 0)) {
+              if (!(curEff[ix] > 0)) pricedCount++;
+              curEff[ix] = val;
+            }
+          }
+        }
+      }
+      const ssc = sample.stoneCatalogPrices;
+      if (ssc) {
+        for (const lv in ssc) {
+          const ix = stoneLvToIdx[lv];
+          if (ix === undefined) continue;
+          const val = ssc[lv];
+          if (val === null) {
+            changed++;
+            curCat[ix] = 0;
+            if (!(curQ[ix] > 0)) curEff[ix] = 0;
+          } else if (isPrice(val)) {
+            changed++;
+            curCat[ix] = val;
+            if (!(curQ[ix] > 0)) curEff[ix] = val;
+          }
+        }
+      }
+    }
+
+    const ms = times.sampleMs[si];
+    if (ms < prevMs) ordered = false;
+    prevMs = ms;
+
+    points[si + 1] = {
+      at: sample.at,
+      ms: ms,
+      date: day.date,
+      kind: 'update',
+      source: sample.source || 'update',
+      changed: changed,
+      quoteCount: quoteCount,
+      stoneCount: stoneCount,
+      pricedCount: pricedCount,
+      itemCount: itemCount,
+      _q: curQ.slice(),
+      _p: quotesOnly ? null : curEff.slice()
+    };
+  }
+
+  if (!ordered) {
+    points.sort(function (a, b) { return a.ms - b.ms; });
+  }
+
+  if (quotesOnly) {
+    let qMap = dayQuoteCache.get(day);
+    if (!qMap) { qMap = Object.create(null); dayQuoteCache.set(day, qMap); }
+    qMap[cacheKey] = points;
+  } else {
+    if (!fullMap) { fullMap = Object.create(null); dayFullCache.set(day, fullMap); }
+    fullMap[cacheKey] = points;
+  }
   return points;
+}
+
+function concatDayPoints(days, serverId, quotesOnly) {
+  const out = [];
+  let prevMs = -Infinity;
+  let ordered = true;
+  for (let i = 0; i < days.length; i++) {
+    const dayPts = replayDay(days[i], serverId, quotesOnly);
+    for (let j = 0; j < dayPts.length; j++) {
+      const pt = dayPts[j];
+      if (pt.ms < prevMs) ordered = false;
+      prevMs = pt.ms;
+      out.push(pt);
+    }
+  }
+  if (!ordered) out.sort(function (a, b) { return a.ms - b.ms; });
+  return out;
+}
+
+/** 把某服的历史日文件还原成时间节点（带按日 + 按数据集多级 WeakMap 缓存）。 */
+export function buildPoints(serverId, data) {
+  const src = data || active;
+  const days = (src && src.days) || [];
+  if (!days.length) return [];
+  const cacheKey = knownServerSet[serverId] ? serverId : '__custom__';
+  let map = fullPointsCache.get(src);
+  if (map && map[cacheKey]) return map[cacheKey];
+  const points = concatDayPoints(days, serverId, false);
+  if (src && typeof src === 'object') {
+    if (!map) { map = Object.create(null); fullPointsCache.set(src, map); }
+    map[cacheKey] = points;
+  }
+  return points;
+}
+
+/**
+ * 仅供跨服趋势使用：只回放最近 maxDays 个自然日的本服真实报价向量 _q，
+ * 跳过全目录基准价合并，且按日缓存供今日/3日/7日复用。
+ */
+export function buildQuotePoints(serverId, data, maxDays) {
+  const src = data || active;
+  const allDays = (src && src.days) || [];
+  if (!allDays.length) return [];
+  const take = maxDays > 0 && maxDays < allDays.length ? maxDays : allDays.length;
+  const cacheKey = take + '|' + (knownServerSet[serverId] ? serverId : '__custom__');
+  let map = quotePointsCache.get(src);
+  if (map && map[cacheKey]) return map[cacheKey];
+  const slice = take < allDays.length ? allDays.slice(-take) : allDays;
+  const points = concatDayPoints(slice, serverId, true);
+  if (src && typeof src === 'object') {
+    if (!map) { map = Object.create(null); quotePointsCache.set(src, map); }
+    map[cacheKey] = points;
+  }
+  return points;
+}
+
+/** 分帧空闲预热各日 _q 缓存，避免点击 3 日 / 7 日时冷计算阻塞。 */
+export function prewarmQuoteDays(serverIds, data) {
+  const src = data || active;
+  const days = (src && src.days) || [];
+  if (days.length <= 1 || !Array.isArray(serverIds) || !serverIds.length) return function () {};
+  let cancelled = false;
+  let timer = null;
+  // 从倒数第 2 天往更早预热（最后 1 天通常已随「今日」预热完毕）
+  let dayIdx = days.length - 2;
+
+  function step() {
+    if (cancelled || dayIdx < 0) return;
+    const day = days[dayIdx];
+    dayIdx--;
+    if (day && day.base) {
+      for (let i = 0; i < serverIds.length; i++) {
+        if (cancelled) return;
+        replayDay(day, serverIds[i], true);
+      }
+    }
+    if (!cancelled && dayIdx >= 0) {
+      timer = setTimeout(step, 20);
+    }
+  }
+
+  timer = setTimeout(step, 120);
+  return function cancel() {
+    cancelled = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
 }
 
 export function filterPoints(points, range) {
   if (!points || !points.length) return [];
-  if (range !== '24h') return points;
-  const last = Date.parse(points[points.length - 1].at);
-  if (!Number.isFinite(last)) return points;
-  const from = last - 24 * 3600000;
-  const list = points.filter(function (p) {
-    const ms = Date.parse(p.at);
-    return Number.isFinite(ms) && ms >= from;
-  });
-  return list.length ? list : points;
+  const r = range || '24h';
+  let cache = filterPointsCache.get(points);
+  if (cache && cache[r]) return cache[r];
+
+  let result = points;
+  if (r === '24h') {
+    const lastPt = points[points.length - 1];
+    const last = lastPt.ms != null ? lastPt.ms : Date.parse(lastPt.at);
+    if (Number.isFinite(last)) {
+      const from = last - 24 * 3600000;
+      const list = [];
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        const ms = pt.ms != null ? pt.ms : Date.parse(pt.at);
+        if (Number.isFinite(ms) && ms >= from) list.push(pt);
+      }
+      result = list.length ? list : points;
+    }
+  } else if (r === 'today' || r === '1d' || r === '3d') {
+    const maxDays = r === '3d' ? 3 : 1;
+    const dates = [];
+    const seen = Object.create(null);
+    for (let i = 0; i < points.length; i++) {
+      const d = points[i].date;
+      if (d && !seen[d]) {
+        seen[d] = true;
+        dates.push(d);
+      }
+    }
+    if (dates.length > maxDays) {
+      dates.sort();
+      const keep = Object.create(null);
+      for (let i = dates.length - maxDays; i < dates.length; i++) keep[dates[i]] = true;
+      const list = [];
+      for (let i = 0; i < points.length; i++) {
+        if (keep[points[i].date]) list.push(points[i]);
+      }
+      result = list.length ? list : points;
+    }
+  }
+  // '7d' / 'all' 返回全量（云端最多保留 7 天）
+
+  if (!cache) {
+    cache = Object.create(null);
+    filterPointsCache.set(points, cache);
+  }
+  cache[r] = result;
+  return result;
 }
 
 export function trendItems(opts) {
   opts = opts || {};
+  const type = opts.type === 'material' || opts.type === 'product' || opts.type === 'stone' ? opts.type : 'all';
+  const skillId = opts.skillId || '';
+  const cacheKey = type + '|' + skillId;
+  if (trendItemsCache[cacheKey]) return trendItemsCache[cacheKey];
+
   let list = items.slice();
-  if (opts.type === 'material' || opts.type === 'product' || opts.type === 'stone') {
-    list = list.filter(function (i) { return i.kind === opts.type; });
+  if (type !== 'all') {
+    list = list.filter(function (i) { return i.kind === type; });
   }
-  if (opts.skillId === 'stone') {
+  if (skillId === 'stone') {
     list = list.filter(function (i) { return i.kind === 'stone'; });
-  } else if (opts.skillId) {
+  } else if (skillId) {
     list = list.filter(function (i) {
-      return i.kind !== 'stone' && (i.skillIds || [i.skillId]).indexOf(opts.skillId) !== -1;
+      return i.kind !== 'stone' && (i.skillIds || [i.skillId]).indexOf(skillId) !== -1;
     });
   }
   list.sort(function (a, b) {
     if (a.skillOrder !== b.skillOrder) return a.skillOrder - b.skillOrder;
     if (a.kind !== b.kind) return a.kind === 'product' ? -1 : 1;
     if (a.tier !== b.tier) return b.tier - a.tier;
-    return String(a.name).localeCompare(String(b.name), 'zh-CN');
+    return compareZh(a.name, b.name);
   });
+  trendItemsCache[cacheKey] = list;
   return list;
 }
 
@@ -265,6 +673,10 @@ export function trendItem(key) {
 
 export function priceOfPoint(point, item) {
   if (!point || !item) return null;
+  if (point._p && item._idx !== undefined) {
+    const v = point._p[item._idx];
+    return v > 0 ? v : null;
+  }
   if (item.kind === 'stone') {
     const v = point.stonePrices && point.stonePrices[item.level];
     return isPrice(v) ? v : null;
@@ -273,24 +685,107 @@ export function priceOfPoint(point, item) {
   return isPrice(v) ? v : null;
 }
 
+export function quoteOfPoint(point, item) {
+  if (!point || !item) return null;
+  if (point._q && item._idx !== undefined) {
+    const v = point._q[item._idx];
+    return v > 0 ? v : null;
+  }
+  if (item.kind === 'stone') {
+    const v = point.stones && point.stones[item.level];
+    return isPrice(v) ? v : null;
+  }
+  const v = point.quotes && point.quotes[item.id];
+  return isPrice(v) ? v : null;
+}
+
 export function seriesOf(points, item) {
-  if (!item) return [];
+  if (!item || !points || !points.length) return [];
   const out = [];
-  (points || []).forEach(function (point) {
-    const price = priceOfPoint(point, item);
-    if (price == null) return;
+  const idx = item._idx;
+  const isStone = item.kind === 'stone';
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    let price = null;
     let quote = null;
-    if (item.kind === 'stone') quote = point.stones && point.stones[item.level];
-    else quote = point.quotes && point.quotes[item.id];
+    if (point._p && idx !== undefined) {
+      const pv = point._p[idx];
+      if (!(pv > 0)) continue;
+      price = pv;
+      const qv = point._q ? point._q[idx] : 0;
+      quote = qv > 0 ? qv : null;
+    } else {
+      price = priceOfPoint(point, item);
+      if (price == null) continue;
+      const rawQ = isStone ? (point.stones && point.stones[item.level]) : (point.quotes && point.quotes[item.id]);
+      quote = isPrice(rawQ) ? rawQ : null;
+    }
     out.push({
       at: point.at,
       date: point.date,
       price: price,
-      quote: isPrice(quote) ? quote : null,
-      source: isPrice(quote) ? '本服报价' : '基准价'
+      quote: quote,
+      source: quote != null ? '本服报价' : '基准价'
     });
-  });
+  }
   return out;
+}
+
+/** 零分配汇总单物品在区间节点内的首末价、涨跌幅、极值。 */
+export function summarizeItemPoints(points, item) {
+  if (!item || !points || !points.length) {
+    return { count: 0, first: null, last: null, changePct: null, min: null, max: null, source: '—' };
+  }
+  const idx = item._idx;
+  const len = points.length;
+  let count = 0;
+  let first = 0;
+  let last = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  let firstAt = '';
+  let lastAt = '';
+  let lastHasQuote = false;
+
+  for (let i = 0; i < len; i++) {
+    const pt = points[i];
+    let v;
+    let hasQ;
+    if (pt._p && idx !== undefined) {
+      v = pt._p[idx];
+      if (!(v > 0)) continue;
+      hasQ = !!(pt._q && pt._q[idx] > 0);
+    } else {
+      v = priceOfPoint(pt, item);
+      if (v == null) continue;
+      hasQ = quoteOfPoint(pt, item) != null;
+    }
+    if (count === 0) {
+      first = v;
+      firstAt = pt.at;
+    }
+    last = v;
+    lastAt = pt.at;
+    lastHasQuote = hasQ;
+    if (v < min) min = v;
+    if (v > max) max = v;
+    count++;
+  }
+
+  if (!count) {
+    return { count: 0, first: null, last: null, changePct: null, min: null, max: null, source: '—' };
+  }
+  return {
+    count: count,
+    first: first,
+    last: last,
+    changePct: first > 0 ? (last / first - 1) * 100 : null,
+    min: min,
+    max: max,
+    source: lastHasQuote ? '本服报价' : '基准价',
+    firstAt: firstAt,
+    lastAt: lastAt
+  };
 }
 
 export function summarize(series) {
@@ -301,10 +796,11 @@ export function summarize(series) {
   const last = series[series.length - 1].price;
   let min = last;
   let max = last;
-  series.forEach(function (p) {
-    if (p.price < min) min = p.price;
-    if (p.price > max) max = p.price;
-  });
+  for (let i = 0; i < series.length; i++) {
+    const p = series[i].price;
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
   return {
     count: series.length,
     first: first,
@@ -318,22 +814,24 @@ export function summarize(series) {
   };
 }
 
-/** 区间涨跌榜；至少两个有效节点才参与。 */
+/** 区间涨跌榜（零临时对象单趟扫描）；至少两个有效节点才参与。 */
 export function rankItems(points, list, limit) {
+  if (!points || points.length < 2 || !list || !list.length) return [];
   const rows = [];
-  (list || []).forEach(function (item) {
-    const series = seriesOf(points, item);
-    if (series.length < 2) return;
-    const summary = summarize(series);
-    if (summary.changePct == null || !Number.isFinite(summary.changePct)) return;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    const summary = summarizeItemPoints(points, item);
+    if (summary.count < 2) continue;
+    if (summary.changePct == null || !Number.isFinite(summary.changePct)) continue;
     rows.push({ item: item, summary: summary });
-  });
+  }
   rows.sort(function (a, b) {
     const d = Math.abs(b.summary.changePct) - Math.abs(a.summary.changePct);
     if (d) return d;
-    return String(a.item.name).localeCompare(String(b.item.name), 'zh-CN');
+    return compareZh(a.item.name, b.item.name);
   });
-  return rows.slice(0, limit || 12);
+  const cap = limit == null ? 12 : limit;
+  return cap > 0 && rows.length > cap ? rows.slice(0, cap) : rows;
 }
 
 export function trendAtText(at) {
@@ -347,12 +845,16 @@ export function trendDateText(at) {
 
 function metaOf(data, kind) {
   const days = (data && data.days) || [];
+  let points = 0;
+  for (let i = 0; i < days.length; i++) {
+    points += 1 + ((days[i].samples && days[i].samples.length) || 0);
+  }
   return {
     updatedAt: (data && data.updatedAt) || '',
     generatedAt: (data && data.generatedAt) || '',
     catalogVersion: (data && data.catalogVersion) || '',
     days: days.length,
-    points: days.reduce(function (n, d) { return n + 1 + ((d.samples || []).length); }, 0),
+    points: points,
     serverIds: ((data && data.servers) || []).map(function (s) { return s.id; }),
     kind: kind || 'bundled',
     sourceLabel: kind === 'cloud' ? '云端历史' : '离线快照'
@@ -371,10 +873,17 @@ export function getTrendMeta() {
 
 export function applyTrendData(data, kind) {
   if (!data || !Array.isArray(data.days) || !data.days.length) return false;
-  const days = data.days.filter(function (day) { return day && day.base; }).slice().sort(function (a, b) {
-    return String(a.date || '').localeCompare(String(b.date || ''));
-  });
+  const days = [];
+  for (let i = 0; i < data.days.length; i++) {
+    const slim = slimDay(data.days[i]);
+    if (slim) days.push(slim);
+  }
   if (!days.length) return false;
+  days.sort(function (a, b) {
+    const da = String(a.date || '');
+    const db = String(b.date || '');
+    return da < db ? -1 : da > db ? 1 : 0;
+  });
   active = {
     schema: 1,
     updatedAt: data.updatedAt || '',
@@ -396,24 +905,162 @@ function initCloud() {
   cloudInited = true;
 }
 
-function readCache() {
+function getStorageAsync(key) {
+  if (Taro.getStorage) {
+    return new Promise(function (resolve) {
+      try {
+        const res = Taro.getStorage({
+          key: key,
+          success: function (r) { resolve(r ? r.data : null); },
+          fail: function () { resolve(null); }
+        });
+        if (res && typeof res.then === 'function') {
+          res.then(function (r) { resolve(r ? r.data : null); }, function () { resolve(null); });
+        }
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
   try {
-    const raw = Taro.getStorageSync(CACHE_KEY);
-    const cache = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (!cache || !cache.data || !Array.isArray(cache.data.days) || !cache.data.days.length) return null;
-    return cache;
+    return Promise.resolve(Taro.getStorageSync ? Taro.getStorageSync(key) : null);
+  } catch (e) {
+    return Promise.resolve(null);
+  }
+}
+
+function setStorageAsync(key, data) {
+  if (Taro.setStorage) {
+    try {
+      const res = Taro.setStorage({ key: key, data: data, fail: function () {} });
+      if (res && typeof res.catch === 'function') res.catch(function () {});
+      return;
+    } catch (e) { /* ignore */ }
+  }
+  try {
+    if (Taro.setStorageSync) Taro.setStorageSync(key, data);
+  } catch (e) { /* 缓存失败不影响页面 */ }
+}
+
+function removeStorageAsync(key) {
+  if (Taro.removeStorage) {
+    try {
+      const res = Taro.removeStorage({ key: key, fail: function () {} });
+      if (res && typeof res.catch === 'function') res.catch(function () {});
+      return;
+    } catch (e) { /* ignore */ }
+  }
+  try {
+    if (Taro.removeStorageSync) Taro.removeStorageSync(key);
+  } catch (e) { /* ignore */ }
+}
+
+function parseMaybeJson(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'string') {
+    try { return JSON.parse(raw); } catch (e) { return null; }
+  }
+  return typeof raw === 'object' ? raw : null;
+}
+
+function hydrateStorageCache() {
+  if (hydrated) return Promise.resolve();
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async function () {
+    // 清理旧版超 1MB 的单键缓存，释放存储配额
+    removeStorageAsync(LEGACY_CACHE_KEY);
+    const meta = parseMaybeJson(await getStorageAsync(META_CACHE_KEY));
+    if (!meta || !Array.isArray(meta.dates) || !meta.dates.length) {
+      hydrated = true;
+      return;
+    }
+    const dayDocs = await Promise.all(meta.dates.map(function (date) {
+      return getStorageAsync(DAY_CACHE_PREFIX + date).then(function (raw) {
+        const parsed = parseMaybeJson(raw);
+        return parsed ? slimDay(parsed) : null;
+      });
+    }));
+    const validDays = [];
+    for (let i = 0; i < dayDocs.length; i++) {
+      const d = dayDocs[i];
+      if (d && d.date && d.base) {
+        memDaysByDate[d.date] = d;
+        validDays.push(d);
+      }
+    }
+    if (validDays.length) {
+      memMeta = meta;
+      if (activeKind !== 'cloud' || !active.days.length) {
+        applyTrendData({
+          schema: 1,
+          updatedAt: meta.updatedAt || '',
+          generatedAt: meta.generatedAt || '',
+          catalogVersion: meta.catalogVersion || '',
+          servers: meta.servers || [],
+          days: validDays
+        }, 'cloud');
+      }
+    }
+    hydrated = true;
+  })().catch(function () {
+    hydrated = true;
+  });
+  return hydratePromise;
+}
+
+function persistDayMeta(meta, days) {
+  const prevDates = (memMeta && Array.isArray(memMeta.dates)) ? memMeta.dates : [];
+  const nextDates = days.map(function (d) { return d.date; });
+  const keepSet = Object.create(null);
+  nextDates.forEach(function (d) { keepSet[d] = true; });
+
+  const pointsByDate = {};
+  days.forEach(function (d) {
+    pointsByDate[d.date] = 1 + ((d.samples && d.samples.length) || 0);
+  });
+
+  memMeta = {
+    fetchedAt: Date.now(),
+    updatedAt: meta.updatedAt || '',
+    generatedAt: meta.generatedAt || '',
+    catalogVersion: meta.catalogVersion || '',
+    servers: meta.servers || [],
+    dates: nextDates,
+    pointsByDate: pointsByDate
+  };
+  setStorageAsync(META_CACHE_KEY, memMeta);
+
+  // 清理过期日期缓存键，避免本地存储无限增长
+  for (let i = 0; i < prevDates.length; i++) {
+    if (!keepSet[prevDates[i]]) {
+      delete memDaysByDate[prevDates[i]];
+      removeStorageAsync(DAY_CACHE_PREFIX + prevDates[i]);
+    }
+  }
+}
+
+async function fetchSingleCloudDay(db, date) {
+  try {
+    const res = await db.collection('prices').doc('history_' + date).get();
+    const day = res && res.data;
+    if (!day) return null;
+    if (Number(day.chunks) > 0) {
+      const parts = await Promise.all(Array.from({ length: Number(day.chunks) }, function (_, i) {
+        return db.collection('prices').doc('history_' + date + '_s' + i).get()
+          .then(function (r) { return r && r.data; })
+          .catch(function () { return null; });
+      }));
+      day.samples = parts.reduce(function (all, part) {
+        return part && Array.isArray(part.samples) ? all.concat(part.samples) : all;
+      }, []);
+    }
+    return slimDay(day);
   } catch (e) {
     return null;
   }
 }
 
-function writeCache(data) {
-  try {
-    Taro.setStorageSync(CACHE_KEY, { fetchedAt: Date.now(), data: data });
-  } catch (e) { /* 缓存失败不影响页面 */ }
-}
-
-async function fetchCloudData() {
+async function fetchCloudIncremental(force) {
   initCloud();
   const db = Taro.cloud.database();
   const metaRes = await db.collection('prices').doc('history_meta').get();
@@ -422,73 +1069,121 @@ async function fetchCloudData() {
     throw new Error('云端趋势索引不存在');
   }
   const picked = meta.days.slice(-7);
-  const fetchDay = async function (date) {
-    try {
-      const res = await db.collection('prices').doc('history_' + date).get();
-      const day = res && res.data;
-      if (!day) return null;
-      // 单日样本过多时云端会拆成 history_DATE_s0..N，这里拼回去
-      if (Number(day.chunks) > 0) {
-        const parts = await Promise.all(Array.from({ length: Number(day.chunks) }, function (_, i) {
-          return db.collection('prices').doc('history_' + date + '_s' + i).get()
-            .then(function (r) { return r && r.data; })
-            .catch(function () { return null; });
-        }));
-        day.samples = parts.reduce(function (all, part) { return part && Array.isArray(part.samples) ? all.concat(part.samples) : all; }, []);
+  const latestDate = picked[picked.length - 1].date;
+  const metaUpdatedAt = meta.updatedAt || '';
+  const prevUpdatedAt = (memMeta && memMeta.updatedAt) || '';
+
+  const toFetch = [];
+  for (let i = 0; i < picked.length; i++) {
+    const entry = picked[i];
+    const cached = memDaysByDate[entry.date];
+    const cachedPts = cached ? 1 + ((cached.samples && cached.samples.length) || 0) : 0;
+    const expectedPts = Number(entry.points) || 0;
+    const isLatest = entry.date === latestDate;
+    const need = !cached ||
+      (expectedPts > 0 && cachedPts !== expectedPts) ||
+      (isLatest && (force ? metaUpdatedAt !== prevUpdatedAt : metaUpdatedAt !== prevUpdatedAt));
+    if (need) toFetch.push(entry.date);
+  }
+
+  // 所有 7 天均未变化：零日文档下载、零状态重建
+  if (!toFetch.length) {
+    const cachedDays = picked.map(function (e) { return memDaysByDate[e.date]; }).filter(Boolean);
+    if (cachedDays.length) {
+      persistDayMeta(meta, cachedDays);
+      if (activeKind !== 'cloud' || active.days.length !== cachedDays.length) {
+        applyTrendData({
+          schema: 1,
+          updatedAt: metaUpdatedAt,
+          generatedAt: meta.generatedAt || '',
+          catalogVersion: meta.catalogVersion || '',
+          servers: meta.servers || [],
+          days: cachedDays
+        }, 'cloud');
       }
-      return day;
-    } catch (e) { return null; }
-  };
-  const docs = await Promise.all(picked.map(function (entry) { return fetchDay(entry.date); }));
-  const days = docs.filter(function (day) { return day && day.base; });
+      return { ok: true, source: 'cache', unchanged: true, fetchedDays: 0, meta: getTrendMeta(), data: active };
+    }
+  }
+
+  let finishedAll = false;
+  const coldStart = activeKind !== 'cloud' || !active.days.length;
+  const fetchedList = await Promise.all(toFetch.map(function (date) {
+    return fetchSingleCloudDay(db, date).then(function (slim) {
+      if (slim) {
+        memDaysByDate[date] = slim;
+        setStorageAsync(DAY_CACHE_PREFIX + date, slim);
+        // 首次冷拉取多天时，最新一天先到就先渲染首屏，不等其余 6 天
+        if (coldStart && !finishedAll && date === latestDate && toFetch.length > 1) {
+          applyTrendData({
+            schema: 1,
+            updatedAt: metaUpdatedAt,
+            generatedAt: meta.generatedAt || '',
+            catalogVersion: meta.catalogVersion || '',
+            servers: meta.servers || [],
+            days: [slim]
+          }, 'cloud');
+        }
+      }
+      return slim;
+    });
+  }));
+  finishedAll = true;
+  void fetchedList;
+
+  const days = picked.map(function (entry) { return memDaysByDate[entry.date]; }).filter(function (d) { return d && d.base; });
   if (!days.length) throw new Error('云端趋势节点为空');
+
   const data = {
     schema: 1,
-    updatedAt: meta.updatedAt || '',
+    updatedAt: metaUpdatedAt,
     generatedAt: meta.generatedAt || '',
     catalogVersion: meta.catalogVersion || '',
     servers: meta.servers || [],
     days: days
   };
   applyTrendData(data, 'cloud');
-  writeCache(data);
-  return { ok: true, source: 'cloud', meta: getTrendMeta(), data: data };
+  persistDayMeta(meta, days);
+  return { ok: true, source: 'cloud', fetchedDays: toFetch.length, meta: getTrendMeta(), data: active };
 }
 
 /**
- * 载入趋势：云历史 > 本地缓存 > 打包快照。
- * force=true 时跳过 1 小时 TTL，供页面刷新按钮使用。
+ * 载入趋势：内存热态 > 按日分键缓存 > 增量云拉取 > 打包快照。
+ * force=true 时跳过 5 分钟 TTL，供页面刷新按钮使用。
  */
 export async function loadTrendData(force) {
   if (!isCloudConfigured()) {
     await ensureBundledTrends();
     return { ok: true, source: 'bundled', meta: getTrendMeta(), data: active };
   }
-  const cache = readCache();
-  if (!force && cache && Date.now() - Number(cache.fetchedAt || 0) < CACHE_TTL) {
-    applyTrendData(cache.data, 'cloud');
-    return { ok: true, source: 'cache', meta: getTrendMeta(), data: active };
-  }
-  try {
-    return await fetchCloudData();
-  } catch (e) {
-    if (cache) {
-      applyTrendData(cache.data, 'cloud');
-      return { ok: false, source: 'cache', meta: getTrendMeta(), data: active, error: e.message };
+  if (!force && inflightLoad) return inflightLoad;
+
+  const task = (async function () {
+    await hydrateStorageCache();
+    if (!force && memMeta && activeKind === 'cloud' && active.days.length && Date.now() - Number(memMeta.fetchedAt || 0) < CACHE_TTL) {
+      return { ok: true, source: 'cache', fetchedDays: 0, meta: getTrendMeta(), data: active };
     }
-    await ensureBundledTrends();
-    return { ok: false, source: 'bundled', meta: getTrendMeta(), data: active, error: e.message };
+    try {
+      return await fetchCloudIncremental(!!force);
+    } catch (e) {
+      if (activeKind === 'cloud' && active.days.length) {
+        return { ok: false, source: 'cache', meta: getTrendMeta(), data: active, error: e.message };
+      }
+      await ensureBundledTrends();
+      return { ok: false, source: 'bundled', meta: getTrendMeta(), data: active, error: e.message };
+    }
+  })();
+
+  if (!force) {
+    inflightLoad = task.then(function (r) { inflightLoad = null; return r; }, function (err) { inflightLoad = null; throw err; });
+    return inflightLoad;
   }
+  return task;
 }
 
-// 启动时同步恢复本地云缓存；无缓存时异步挂载分包离线快照
-(function bootstrapTrends() {
-  const cached = readCache();
-  if (cached && cached.data) {
-    applyTrendData(cached.data, 'cloud');
-  } else {
-    ensureBundledTrends();
-  }
-})();
+// 非微信端或离线兜底轻量初始化；微信端不在启动时同步阻塞读取 MB 级 storage，
+// 由走势/自选页按需异步加载。
+if (!IS_WEAPP) {
+  ensureBundledTrends();
+}
 
 export { items as TREND_ITEMS };

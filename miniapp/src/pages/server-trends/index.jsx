@@ -7,7 +7,7 @@ import Seg from '../../components/Seg';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import { useStore } from '../../store';
-import { loadTrendData, getTrendData, getTrendMeta, subscribeTrends } from '../../shared/trends';
+import { loadTrendData, getTrendData, getTrendMeta, subscribeTrends, prewarmQuoteDays } from '../../shared/trends';
 import { buildServerTrends, buildItemTrends, serverItems } from '../../shared/serverTrends';
 import { isFavorited } from '../../shared/watchlist';
 import { fmt, fmtPct } from '../../shared/format';
@@ -27,9 +27,10 @@ const QUICK_NAMES = ['羊皮', '骨头', '猫眼石', '鱼肉'];
 function pct(v) {
   return v == null || !Number.isFinite(v) ? '—' : fmtPct(v, 1);
 }
-function timeText(at) {
+function timeText(at, multiDay) {
   const text = String(at || '');
-  return text.length >= 16 ? text.slice(11, 16) : text;
+  if (text.length < 16) return text;
+  return multiDay ? text.slice(5, 16).replace('T', ' ') : text.slice(11, 16);
 }
 function heatColor(v) {
   if (v == null || !Number.isFinite(v)) return 'transparent';
@@ -58,6 +59,19 @@ function ServerTrends() {
   const router = useRouter();
   const initItem = (router && router.params && router.params.item) ? decodeURIComponent(String(router.params.item)) : '';
   const allItems = useMemo(function () { return serverItems(); }, []);
+  const allItemsIndex = useMemo(function () {
+    const byKey = Object.create(null);
+    const searchable = new Array(allItems.length);
+    for (let i = 0; i < allItems.length; i++) {
+      const it = allItems[i];
+      byKey[it.key] = it;
+      searchable[i] = {
+        item: it,
+        hay: (it.name + ' ' + it.skillName + ' ' + it.tierName).toLowerCase().replace(/\s+/g, '')
+      };
+    }
+    return { byKey: byKey, searchable: searchable };
+  }, [allItems]);
   const [trendData, setTrendData] = useState(getTrendData());
   const [meta, setMeta] = useState(getTrendMeta());
   const [view, setView] = useState(initItem ? 'item' : 'server');
@@ -112,19 +126,30 @@ function ServerTrends() {
   }
 
   const selectedSet = useMemo(function () {
-    const map = {};
+    const map = Object.create(null);
     selectedIds.forEach(function (id) { map[id] = true; });
     return map;
   }, [selectedIds]);
 
+  const serversStateView = useMemo(function () {
+    return { servers: state.servers };
+  }, [state.servers]);
+
   const serverCtx = useMemo(function () {
-    return buildServerTrends(state, trendData, selectedIds, range);
-  }, [state, trendData, selectedIds, range]);
+    return buildServerTrends(serversStateView, trendData, selectedIds, range);
+  }, [serversStateView, trendData, selectedIds, range]);
+
+  // 首屏「今日」渲染后，在空闲帧分批预热其余历史日 _q 缓存，点击 3 日 / 7 日直接命中
+  useEffect(function () {
+    if (!trendData || !trendData.days || trendData.days.length <= 1) return function () {};
+    const ids = (state.servers || []).map(function (s) { return s.id; });
+    return prewarmQuoteDays(ids, trendData);
+  }, [trendData, state.servers]);
 
   const itemCtx = useMemo(function () {
     if (view !== 'item') return null;
-    return buildItemTrends(state, trendData, focusKey, selectedIds, range, serverCtx);
-  }, [view, state, trendData, focusKey, selectedIds, range, serverCtx]);
+    return buildItemTrends(serversStateView, trendData, focusKey, selectedIds, range, serverCtx);
+  }, [view, serversStateView, trendData, focusKey, selectedIds, range, serverCtx]);
 
   const selectedServer = useMemo(function () {
     if (!serverCtx.servers.length) return null;
@@ -135,23 +160,28 @@ function ServerTrends() {
     const keys = [];
     const favKeys = Object.keys((state && state.favorites) || {});
     const fallback = recent.length ? recent : QUICK_NAMES.map(function (name) {
-      const item = allItems.filter(function (i) { return i.name === name; })[0];
+      const item = allItems.find(function (i) { return i.name === name; });
       return item ? item.key : '';
     }).concat(['stone:6']);
     favKeys.concat(fallback).forEach(function (key) {
-      if (key && allItems.some(function (i) { return i.key === key; }) && keys.indexOf(key) === -1) keys.push(key);
+      if (key && allItemsIndex.byKey[key] && keys.indexOf(key) === -1) keys.push(key);
     });
     return keys.slice(0, 12);
-  }, [recent, allItems, state.favorites]);
+  }, [recent, allItems, allItemsIndex, state.favorites]);
 
   const searchItems = useMemo(function () {
     const q = String(query || '').trim().toLowerCase().replace(/\s+/g, '');
     if (!q) return [];
-    return allItems.filter(function (item) {
-      const text = (item.name + ' ' + item.skillName + ' ' + item.tierName).toLowerCase().replace(/\s+/g, '');
-      return text.indexOf(q) !== -1;
-    }).slice(0, 12);
-  }, [query, allItems]);
+    const list = allItemsIndex.searchable;
+    const out = [];
+    for (let i = 0; i < list.length && out.length < 12; i++) {
+      if (list[i].hay.indexOf(q) !== -1) out.push(list[i].item);
+    }
+    return out;
+  }, [query, allItemsIndex]);
+
+  const multiDay = range !== 'today' && serverCtx.columns.length > 1;
+  const heatColStyle = multiDay ? { width: '142rpx' } : undefined;
 
   const toggleServer = function (id) {
     setSelectedIds(function (list) {
@@ -209,9 +239,15 @@ function ServerTrends() {
         <View className='st-filter-head'>
           <Text className='v2-tiny'>区服 {selectedIds.length}/{state.servers.length}</Text>
           <View className='st-filter-actions'>
-            <Text className={'st-link' + (loading ? ' disabled' : '')} onClick={refreshTrends}>{loading ? '同步中…' : '刷新'}</Text>
-            <Text className='st-link' onClick={function () { setSelectedIds(state.servers.map(function (s) { return s.id; })); }}>全选</Text>
-            <Text className='st-link' onClick={function () { setSelectedIds([]); }}>清空</Text>
+            <View className={'v5-act-pill v5-press' + (loading ? ' disabled' : '')} onClick={refreshTrends}>
+              <Text className='v5-unskew'>{loading ? '同步中…' : '刷新'}</Text>
+            </View>
+            <View className='v5-act-pill v5-press' onClick={function () { setSelectedIds(state.servers.map(function (s) { return s.id; })); }}>
+              <Text className='v5-unskew'>全选</Text>
+            </View>
+            <View className='v5-act-pill v5-press' onClick={function () { setSelectedIds([]); }}>
+              <Text className='v5-unskew'>清空</Text>
+            </View>
           </View>
         </View>
         <ScrollView scrollX className='st-server-scroll' showScrollbar={false}>
@@ -247,21 +283,30 @@ function ServerTrends() {
 
           <View className='v5-sec-h'>
             <Text className='v5-sec-t'>区服净广度热力图</Text>
-            <Text className='v5-sec-s'>左右滑动查看</Text>
+            <Text className='v5-sec-s'>
+              {serverCtx.totalPoints > serverCtx.columns.length
+                ? ('采样 ' + serverCtx.columns.length + '/' + serverCtx.totalPoints + ' 节点 · 左右滑动')
+                : '左右滑动查看'}
+            </Text>
           </View>
           <View className='v5-card' style={{ padding: '14rpx 18rpx' }}>
             <ScrollView scrollX className='st-heat-scroll' showScrollbar={false}>
               <View className='st-heat-table'>
                 <View className='st-heat-row'>
                   <Text className='st-heat-name'>区服</Text>
-                  {serverCtx.columns.map(function (at) { return <Text className='st-heat-head' key={at}>{timeText(at)}</Text>; })}
+                  {serverCtx.columns.map(function (at) {
+                    return <Text className='st-heat-head' style={heatColStyle} key={at}>{timeText(at, multiDay)}</Text>;
+                  })}
                 </View>
                 {serverCtx.servers.map(function (s) {
                   return (
                     <View className='st-heat-row' key={s.id}>
                       <Text className='st-heat-name'>{s.name}</Text>
                       {s.heat.map(function (v, i) {
-                        return <View className='st-heat-cell' key={i} style={{ background: heatColor(v) }}><Text className={'st-heat-val ' + toneClass(v)}>{v == null ? '—' : pct(v)}</Text></View>;
+                        const cellStyle = multiDay
+                          ? { width: '142rpx', background: heatColor(v) }
+                          : { background: heatColor(v) };
+                        return <View className='st-heat-cell' key={i} style={cellStyle}><Text className={'st-heat-val ' + toneClass(v)}>{v == null ? '—' : pct(v)}</Text></View>;
                       })}
                     </View>
                   );
@@ -342,7 +387,7 @@ function ServerTrends() {
             <ScrollView scrollX className='st-server-scroll' showScrollbar={false}>
               <View className='st-server-chips'>
                 {quickKeys.map(function (key) {
-                  const item = allItems.filter(function (i) { return i.key === key; })[0];
+                  const item = allItemsIndex.byKey[key];
                   if (!item) return null;
                   const fav = isFavorited(state, key);
                   const on = itemCtx && itemCtx.item && itemCtx.item.key === key;

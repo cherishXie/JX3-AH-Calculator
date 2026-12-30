@@ -21,11 +21,21 @@ export default function ItemPicker(props) {
     if (props.open) setQ('');
   }, [props.open]);
 
+  const searchable = useMemo(function () {
+    if (!props.open) return [];
+    return (props.items || []).map(function (it) {
+      return { it: it, hay: (it.name + ' ' + (it.sub || '')).toLowerCase() };
+    });
+  }, [props.open, props.items]);
+
   if (!props.open) return null;
   const keyword = q.trim().toLowerCase();
-  const list = (props.items || []).filter(function (it) {
-    return !keyword || (it.name + ' ' + (it.sub || '')).toLowerCase().indexOf(keyword) !== -1;
-  });
+  const list = [];
+  for (let i = 0; i < searchable.length; i++) {
+    if (!keyword || searchable[i].hay.indexOf(keyword) !== -1) {
+      list.push(searchable[i].it);
+    }
+  }
   const limited = list.slice(0, 60);
 
   return (

@@ -1,5 +1,5 @@
 import withTheme from '../../components/withTheme';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, ScrollView } from '@tarojs/components';
 import { useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
@@ -10,7 +10,8 @@ import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, findServer } from '../../shared/engine';
 import {
-  analyze, strategyLabel, formatRange, itemOf, gatherOutputs, BT
+  analyze, strategyLabel, formatRange, itemOf, gatherOutputs, BT,
+  isBreakthroughReady, ensureBreakthroughData, subscribeBreakthrough
 } from '../../shared/breakthrough';
 import { fmt, fmtInt, fmtSigned, fmtWan } from '../../shared/format';
 import { getTheme, getThemeMeta } from '../../shared/theme';
@@ -41,13 +42,29 @@ function Breakthrough() {
   const [strategy, setStrategy] = useState(initStrategy);
   const [open, setOpen] = useState('');
   const [showExperience, setShowExperience] = useState(false);
+  const [btReady, setBtReady] = useState(isBreakthroughReady);
+
+  useEffect(function () {
+    if (btReady) return function () {};
+    let alive = true;
+    const unsub = subscribeBreakthrough(function () {
+      if (alive && isBreakthroughReady()) setBtReady(true);
+    });
+    ensureBreakthroughData().then(function () {
+      if (alive && isBreakthroughReady()) setBtReady(true);
+    });
+    return function () {
+      alive = false;
+      unsub();
+    };
+  }, [btReady]);
 
   const meta = getThemeMeta(getTheme(state));
   const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
 
   const result = useMemo(function () {
     return analyze(state, skillId, strategy, null, 'mid');
-  }, [state, skillId, strategy]);
+  }, [state, skillId, strategy, btReady]);
 
   const t = result.totals;
   const isGather = result.meta.type === 'gather';
@@ -68,6 +85,18 @@ function Breakthrough() {
 
   function toggle(key) {
     setOpen(function (cur) { return cur === key ? '' : key; });
+  }
+
+  if (!btReady) {
+    return (
+      <View className='v5-page bt-page'>
+        <StageHeader back title='晋秩突破 · 1→50' sub='正在载入模型…' />
+        <View className='v5-card-featured' style={{ padding: '36rpx 24rpx', textAlign: 'center' }}>
+          <Text className='v5-title-md'>正在加载晋秩突破数据…</Text>
+          <Text className='v2-tiny' style={{ marginTop: '8rpx' }}>首次加载分包模型后即时展示 1→50 最优路线</Text>
+        </View>
+      </View>
+    );
   }
 
   return (

@@ -33,7 +33,7 @@ export default function ServerTrendMini() {
       if (!alive) return;
       try {
         const ids = (state.servers || []).map(function (s) { return s.id; });
-        setCtx(buildServerTrends(state, data, ids, 'today'));
+        setCtx(buildServerTrends({ servers: state.servers }, data, ids, 'today'));
       } catch (e) {
         setCtx({ servers: [], rank: [], items: [], globalUp: 0, globalDown: 0, globalBreadth: null, positive: 0, negative: 0, columns: [], skills: [] });
       }
@@ -42,7 +42,7 @@ export default function ServerTrendMini() {
       alive = false;
       clearTimeout(timer);
     };
-  }, [state, data]);
+  }, [state.servers, data]);
 
   const view = useMemo(function () {
     if (!ctx || !ctx.rank.length) return null;
