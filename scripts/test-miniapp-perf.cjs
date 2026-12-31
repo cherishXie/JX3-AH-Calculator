@@ -207,12 +207,12 @@ async function main() {
         .replace(/from\s+['"]react['"]/g, "from './react.mjs'")
         .replace(/from\s+['"]\.\/catalog\.json['"]/g, "from './catalog.mjs'")
         .replace(/from\s+['"]\.\/circulation\.json['"]/g, "from './circulation-data.mjs'")
-        .replace(/from\s+['"]\.\/shared\/(engine|format|stones)['"]/g, "from './$1.mjs'")
-        .replace(/from\s+['"]\.\/(format|circulation|engine|stones|cloudConfig|trends|serverTrends)['"]/g, "from './$1.mjs'");
+        .replace(/from\s+['"]\.\/shared\/(engine|format|stones|theme|marketCatalog|scene)['"]/g, "from './$1.mjs'")
+        .replace(/from\s+['"]\.\/(format|circulation|engine|stones|cloudConfig|trends|serverTrends|scene|theme|marketCatalog)['"]/g, "from './$1.mjs'");
       fs.writeFileSync(path.join(tmpDir, outName), src);
     };
 
-    ['format.js', 'circulation.js', 'stones.js', 'engine.js', 'cloudConfig.js', 'trends.js', 'serverTrends.js']
+    ['format.js', 'circulation.js', 'stones.js', 'engine.js', 'scene.js', 'theme.js', 'marketCatalog.js', 'cloudConfig.js', 'trends.js', 'serverTrends.js']
       .forEach((f) => copyModule(path.join(sharedDir, f), f.replace(/\.js$/, '.mjs')));
     copyModule(path.join(ROOT, 'miniapp/src/store.js'), 'store.mjs');
 

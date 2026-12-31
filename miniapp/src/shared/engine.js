@@ -287,6 +287,7 @@ export function seedState() {
     marketMeta: null,
     basket: {},
     checkedMats: {},
+    stockMats: {},
     favorites: {},
     settings: {
       energyBudget: 3000,
@@ -346,6 +347,13 @@ export function normalize(saved) {
   state.stoneCustomRecipes = Array.isArray(state.stoneCustomRecipes) ? state.stoneCustomRecipes : [];
   state.basket = state.basket && typeof state.basket === 'object' ? state.basket : {};
   state.checkedMats = state.checkedMats && typeof state.checkedMats === 'object' ? state.checkedMats : {};
+  const rawStock = state.stockMats && typeof state.stockMats === 'object' ? state.stockMats : {};
+  const cleanStock = {};
+  Object.keys(rawStock).forEach(function (k) {
+    const n = Math.floor(Number(rawStock[k]));
+    if (k && Number.isFinite(n) && n > 0) cleanStock[k] = Math.min(999999, n);
+  });
+  state.stockMats = cleanStock;
   const rawFavs = state.favorites && typeof state.favorites === 'object' ? state.favorites : {};
   const cleanFavs = {};
   Object.keys(rawFavs).forEach(function (k) {

@@ -81,6 +81,7 @@ function shallowCloneState(s) {
     settings: Object.assign({}, s.settings || {}),
     basket: Object.assign({}, s.basket || {}),
     checkedMats: Object.assign({}, s.checkedMats || {}),
+    stockMats: Object.assign({}, s.stockMats || {}),
     favorites: shallowCopyBuckets(s.favorites),
     prices: shallowCopyBuckets(s.prices),
     fixedPrices: shallowCopyBuckets(s.fixedPrices),
@@ -153,6 +154,8 @@ function cloneSlice(s, key) {
       return Object.assign({}, s.basket || {});
     case 'checkedMats':
       return Object.assign({}, s.checkedMats || {});
+    case 'stockMats':
+      return Object.assign({}, s.stockMats || {});
     case 'favorites':
       return Object.assign({}, s.favorites || {});
     case 'prices':
@@ -308,6 +311,22 @@ export const actions = {
       if (s.checkedMats[itemId]) delete s.checkedMats[itemId];
       else s.checkedMats[itemId] = true;
     }, ['checkedMats']);
+  },
+
+  setStockMat: function (itemId, qty) {
+    if (!itemId) return;
+    const n = Math.max(0, Math.min(999999, Math.floor(Number(qty) || 0)));
+    commit(function (s) {
+      s.stockMats = s.stockMats && typeof s.stockMats === 'object' ? s.stockMats : {};
+      if (n <= 0) delete s.stockMats[itemId];
+      else s.stockMats[itemId] = n;
+    }, ['stockMats']);
+  },
+
+  clearStockMats: function () {
+    commit(function (s) {
+      s.stockMats = {};
+    }, ['stockMats']);
   },
 
   setHaptics: function (on) {
@@ -1008,6 +1027,7 @@ export const actions = {
         favorites: state.favorites,
         basket: state.basket,
         checkedMats: state.checkedMats,
+        stockMats: state.stockMats,
         customServers: (state.servers || []).filter(function (sv) { return sv && sv.custom; }),
         customItems: (state.items || []).filter(function (it) { return it && it.custom; }),
         customRecipes: (state.recipes || []).filter(function (r) { return r && r.custom; }),
@@ -1061,6 +1081,7 @@ export const actions = {
         favorites: d.favorites,
         basket: d.basket,
         checkedMats: d.checkedMats,
+        stockMats: d.stockMats,
         settings: d.settings,
         seq: d.seq
       };
@@ -1125,6 +1146,7 @@ export const actions = {
         favorites: incoming.favorites,
         basket: incoming.basket,
         checkedMats: incoming.checkedMats,
+        stockMats: incoming.stockMats,
         settings: incoming.settings,
         seq: incoming.seq
       };

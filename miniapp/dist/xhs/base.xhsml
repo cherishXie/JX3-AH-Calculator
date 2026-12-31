@@ -121,6 +121,14 @@
   </image>
 </template>
 
+<template name="tmpl_0_14">
+  <canvas canvas-id="{{i.p0}}" disable-scroll="{{i.p1===undefined?!1:i.p1}}" binderror="eh" bindtouchstart="eh" bindtouchmove="eh" bindtouchend="eh" bindtouchcancel="eh" bindlongtap="eh" style="{{i.st}}" class="{{i.cl}}" bindtap="eh"  id="{{i.uid||i.sid}}" data-sid="{{i.sid}}">
+    <block xhs:for="{{i.cn}}" xhs:key="sid">
+      <template is="{{'tmpl_0_' + item.nn}}" data="{{i:item}}" />
+    </block>
+  </canvas>
+</template>
+
 <template name="tmpl_0_8">
   <block>{{i.v}}</block>
 </template>

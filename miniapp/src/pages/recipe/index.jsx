@@ -18,6 +18,7 @@ import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
 import { favKeyOf, isFavorited, resolveWatchItem } from '../../shared/watchlist';
+import { getSkillTimePolicy, analyzeRecipeMaterialSwings } from '../../shared/marketInsights';
 import { usePageShare, buildPath } from '../../shared/share';
 
 function makeDraft(state, skillId, recipe) {
@@ -87,11 +88,19 @@ function Recipe() {
   const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', meta.lineStrong, 2); }, [meta.lineStrong]);
 
   useEffect(function () {
-    if (!detailKey) return function () {};
+    if (mode !== 'view' && !detailKey) return function () {};
     const unsub = subscribeTrends(function (d) { setTrendData(d); });
     loadTrendData(false).then(function () { setTrendData(getTrendData()); });
     return unsub;
-  }, [detailKey]);
+  }, [mode, detailKey]);
+
+  const timePolicy = useMemo(function () {
+    return getSkillTimePolicy(recipe ? recipe.skillId : '');
+  }, [recipe && recipe.skillId]);
+
+  const matSwings = useMemo(function () {
+    return analyzeRecipeMaterialSwings(state, recipe, calc, trendData);
+  }, [state, recipe, calc, trendData]);
 
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
@@ -654,6 +663,55 @@ function Recipe() {
             <Text style={{ fontWeight: 900 }}>卖货建议：</Text>
             <Text>{calc.emptyBook ? '本服挂牌价远高于 17 服中位价，疑似空盘虚高，建议先核实交易行实单。' : calc.circ.advice}</Text>
           </View>
+
+          <View className='v5-diag-advice' style={{ marginTop: '10rpx' }}>
+            <Text style={{ fontWeight: 900 }}>黄金挂单时段：</Text>
+            <Text>{timePolicy.weekday} / {timePolicy.weekend}；避开 {timePolicy.avoid}。{timePolicy.note}</Text>
+          </View>
+        </View>
+      ) : (
+        <View className='v5-card' style={{ padding: '18rpx 22rpx' }}>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8rpx' }}>
+            <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>黄金挂单时段建议</Text>
+            <Text className='v5-pill info'><Text className='v5-unskew'>{sk.name}</Text></Text>
+          </View>
+          <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', lineHeight: 1.5 }}>
+            推荐上架：{timePolicy.weekday} / {timePolicy.weekend} · 避开压价高峰：{timePolicy.avoid}
+          </Text>
+          <Text className='v2-tiny' style={{ display: 'block', marginTop: '6rpx' }}>
+            {timePolicy.note}
+          </Text>
+        </View>
+      )}
+
+      {recipe.kind === 'craft' && matSwings.alerts.length > 0 ? (
+        <View className={'v5-insight-banner ' + (matSwings.totalCostDelta > 0 ? 'warn' : 'good')}>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx', marginBottom: '8rpx' }}>
+            <Text style={{ fontSize: '25rpx', fontWeight: 900, color: matSwings.totalCostDelta > 0 ? 'var(--danger-ink)' : 'var(--ok-ink)' }}>
+              {matSwings.totalCostDelta > 0 ? '原料 24h 涨价侵蚀预警' : '原料 24h 回落补货红利'}
+            </Text>
+            <Text className={'v5-num ' + (matSwings.profitImpact >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '24rpx', fontWeight: 900 }}>
+              单次利润 {fmtSigned(matSwings.profitImpact, 1)} 金
+            </Text>
+          </View>
+          {matSwings.alerts.slice(0, 4).map(function (a) {
+            const up = a.direction === 'up';
+            return (
+              <View
+                key={a.itemId}
+                className='v5-press'
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6rpx 0', fontSize: '24rpx' }}
+                onClick={function () { setDetailKey(favKeyOf('item', a.itemId)); }}
+              >
+                <Text style={{ fontWeight: 800, color: 'var(--ink)' }}>
+                  {a.name} ×{fmtInt(a.qty)}
+                </Text>
+                <Text className={'v5-num ' + (up ? 'v5-neg' : 'v5-pos')} style={{ fontWeight: 800 }}>
+                  24h {up ? '+' : ''}{fmt(a.changePct, 1)}%（成本 {fmtSigned(a.costDelta, 1)} 金）›
+                </Text>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 

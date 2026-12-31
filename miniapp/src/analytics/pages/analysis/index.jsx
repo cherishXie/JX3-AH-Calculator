@@ -39,7 +39,7 @@ function Analysis() {
 
   const rows = useMemo(function () {
     return rowsOf(state, { serverId: state.serverId, basis: state.settings.basis }).map(function (r) {
-      const g = auditGrade(r.recipe, state.serverId);
+      const g = auditGrade(r.recipe, state.serverId, r.calc);
       const reason = g.grade === 'C' && r.calc.missing ? '材料或产物缺价' : g.reason;
       return Object.assign({}, r, { land: Object.assign({}, g, { reason: reason }) });
     });

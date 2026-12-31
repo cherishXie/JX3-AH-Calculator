@@ -221,7 +221,7 @@ function Skills() {
         return !r.calc.emptyBook && r.calc.circ && r.calc.circ.isViablePool;
       }
       if (effectiveScope === 'ab') {
-        return isVisibleGrade(gradeOf(r.recipe, state.serverId).grade);
+        return isVisibleGrade(gradeOf(r.recipe, state.serverId, r.calc).grade);
       }
       return true;
     });
@@ -239,7 +239,7 @@ function Skills() {
     }).sort(function (x, y) { return y.calc.perEnergy - x.calc.perEnergy; })[0];
     if (liquidBest) return liquidBest;
     const doable = complete.filter(function (r) {
-      const g = gradeOf(r.recipe, state.serverId).grade;
+      const g = gradeOf(r.recipe, state.serverId, r.calc).grade;
       return !r.calc.emptyBook && (g === 'A' || g === 'B' || g === 'G');
     });
     return doable.slice().sort(function (x, y) { return y.calc.perEnergy - x.calc.perEnergy; })[0] || filtered[0] || null;
@@ -524,7 +524,7 @@ function Skills() {
 
           <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
             {visible.map(function (r, i) {
-              const g = gradeOf(r.recipe, state.serverId);
+              const g = gradeOf(r.recipe, state.serverId, r.calc);
               const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
               const primary = primaryOutputItem(state, r.recipe);
               const outStarred = primary ? isFavorited(state, favKeyOf('item', primary.id)) : false;

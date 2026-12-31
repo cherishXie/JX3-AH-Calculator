@@ -5,6 +5,7 @@ import Taro, { useDidShow, useDidHide } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import QixiuStickerMascot from '../../components/QixiuStickerMascot';
 import BasketBar from '../../components/BasketBar';
+import PosterSheet from '../../components/PosterSheet';
 import Sheet from '../../components/Sheet';
 import Seg from '../../components/Seg';
 import Toggle from '../../components/Toggle';
@@ -41,6 +42,7 @@ function Overview() {
   const [showZijiang, setShowZijiang] = useState(false);
   const [showAvoided, setShowAvoided] = useState(false);
   const [showCritSheet, setShowCritSheet] = useState(false);
+  const [showPoster, setShowPoster] = useState(false);
   const [mascotPaused, setMascotPaused] = useState(false);
   const [mascotRefresh, setMascotRefresh] = useState(0);
   const [trendData, setTrendData] = useState(getTrendData);
@@ -386,11 +388,19 @@ function Overview() {
 
       {/* 2. 核心主卡：8 路精力真实收益对比榜（点行原地手风琴展开 70/30 分仓详卡） */}
       <View className='v5-card-featured' style={{ padding: '22rpx 22rpx 16rpx' }}>
-        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8rpx' }}>
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8rpx', gap: '10rpx' }}>
           <Text style={{ fontSize: '28rpx', fontWeight: 900 }}>
             8 路精力收益 <Text style={{ color: 'var(--primary-ink)' }}>· {fmtInt(budget)}精</Text>
           </Text>
-          <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--danger-ink)' }}>┆ 庖丁线</Text>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flexShrink: 0 }}>
+            <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--danger-ink)' }}>┆ 庖丁线</Text>
+            <View
+              className='v5-act-pill v5-press'
+              onClick={function () { vibrate('light', hapticsOn); setShowPoster(true); }}
+            >
+              <Text className='v5-unskew'>生成战报</Text>
+            </View>
+          </View>
         </View>
 
         {cmp.paths.map(function (item, idx) {
@@ -802,6 +812,17 @@ function Overview() {
 
       <DataNote />
       <BasketBar />
+
+      <PosterSheet
+        open={showPoster}
+        mode='overview'
+        overview={cmp}
+        serverName={server.name}
+        budget={budget}
+        critPct={critPct}
+        realizableMode={realizableMode}
+        onClose={function () { setShowPoster(false); }}
+      />
 
       {/* 暴击与计算口径抽屉 */}
       <Sheet

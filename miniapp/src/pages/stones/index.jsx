@@ -15,7 +15,7 @@ import { findServer } from '../../shared/engine';
 import {
   STONE_LEVELS, stonePrice, stoneSummary, stoneLevelInfo, stoneTaxRate, jackpotExpectedProfit
 } from '../../shared/stones';
-import { fmt, fmtInt, fmtPct } from '../../shared/format';
+import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
@@ -393,6 +393,52 @@ function Stones() {
             }}
           />
         </View>
+
+        {summary.jackpots && summary.jackpots.length ? (
+          <View style={{ marginTop: '14rpx', paddingTop: '14rpx', borderTop: '2rpx dashed var(--line)' }}>
+            <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 900, color: 'var(--ink-2)', marginBottom: '8rpx' }}>
+              全部冲七 / 冲八跳级方案同屏对比（点进改公式或设爆率）
+            </Text>
+            {summary.jackpots.map(function (j) {
+              const liveEv = j.recipe.id === 'jack_7'
+                ? ev7
+                : j.recipe.id === 'jack_8'
+                  ? ev8
+                  : (j.targetChance > 0 ? j.profitPerAttempt : null);
+              const beText = j.breakEven && j.breakEven.valid ? ('保本 ' + fmtPct(j.breakEven.p, 1)) : '无法保本';
+              return (
+                <View
+                  key={j.key || j.recipe.id}
+                  className='v5-row v5-press'
+                  style={{ padding: '12rpx 0' }}
+                  onClick={function () { openFormula(j.recipe.id); }}
+                >
+                  <View className='v5-gem-hex v5-num' style={{ background: stoneLevelInfo(j.target).color, flexShrink: 0 }}>{j.target}</View>
+                  <View className='v5-row-main'>
+                    <Text className='v5-row-nm'>{j.recipe.name}</Text>
+                    <Text className='v5-row-ds'>单次耗 {fmtInt(j.cost)} 金 · {beText}</Text>
+                  </View>
+                  <View style={{ textAlign: 'right', flexShrink: 0 }}>
+                    {liveEv != null ? (
+                      <Text className={'v5-num ' + (liveEv >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>
+                        {fmtSigned(liveEv, 0)} 金
+                      </Text>
+                    ) : (
+                      <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--primary-ink)' }}>设爆率 ›</Text>
+                    )}
+                    <Text className='v2-tiny v5-num'>
+                      {j.recipe.id === 'jack_7'
+                        ? ('按 ' + simRate7 + '%')
+                        : j.recipe.id === 'jack_8'
+                          ? ('按 ' + simRate8 + '%')
+                          : (j.targetChance > 0 ? ('按 ' + fmtPct(j.targetChance, 0)) : '未设概率')}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
 
       {/* 合成路线 */}
@@ -436,6 +482,42 @@ function Stones() {
         })}
       </View>
       {!levels.length ? <Empty title='暂无合成方案' desc='需 1–6 级价格。' /> : null}
+
+      {/* 7 / 8 级装备精炼剥离确定性对照表 */}
+      <View className='v5-sec-h'>
+        <Text className='v5-sec-t'>7 / 8 级装备精炼剥离对照表</Text>
+      </View>
+      <View className='v5-card' style={{ padding: '10rpx 22rpx 16rpx' }}>
+        {(summary.extractions || []).map(function (row) {
+          const info = stoneLevelInfo(row.target);
+          const pos = !row.missing && row.unitProfit >= 0;
+          return (
+            <View className='v5-row' key={row.id}>
+              <View className='v5-gem-hex v5-num' style={{ background: info.color, flexShrink: 0 }}>{row.target}</View>
+              <View className='v5-row-main'>
+                <Text className='v5-row-nm'>{row.name}</Text>
+                <Text className='v5-row-ds'>{row.formula}</Text>
+                <Text className='v2-tiny v5-num'>
+                  单颗成本 {fmtInt(row.unitCost)} 金 · 税后卖 {fmtInt(row.targetNet)} 金 · 自用比直买{row.saveVsBuy >= 0 ? '省 ' : '贵 '}{fmtInt(Math.abs(row.saveVsBuy))} 金
+                </Text>
+              </View>
+              <View style={{ textAlign: 'right', flexShrink: 0 }}>
+                <Text className={'v5-num ' + (row.missing ? '' : (pos ? 'v5-pos' : 'v5-neg'))} style={{ display: 'block', fontSize: '26rpx', fontWeight: 900 }}>
+                  {row.missing ? '缺价' : (fmtSigned(row.unitProfit, 0) + ' 金/颗')}
+                </Text>
+                {!row.missing ? (
+                  <Text className='v2-tiny v5-num'>
+                    整件 {fmtSigned(row.totalProfit, 0)} 金
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+        <Text className='v2-tiny' style={{ display: 'block', marginTop: '10rpx', lineHeight: 1.45 }}>
+          装备精炼后剥离为 100% 确定产出（不看脸）；按本服 6/7/8 级行情与扣税后售价核算，负值表示直接拍卖行买成品更划算。
+        </Text>
+      </View>
 
       <DataNote extra={'五行石公式全可编辑 · 售价扣 ' + fmtPct(tax, 0) + ' 交易税'} />
 

@@ -2,11 +2,12 @@ import { findRecipe, calcRecipe, shopPriceOf } from './engine';
 import { fmt, fmtInt, fmtSigned } from './format';
 
 /**
- * 汇总「今日备料单」中的待做配方、总精力、总净赚与合并去重后的交易行采购材料表。
+ * 汇总「今日备料单」中的待做配方、总精力、总净赚与分渠道（交易行 / 主城商店）+ 已有库存抵扣后的采购清单。
  */
 export function computeBasket(state) {
   const basket = (state && state.basket) || {};
   const checked = (state && state.checkedMats) || {};
+  const stockMats = (state && state.stockMats) || {};
   const entries = [];
   const matMap = {};
   let totalEnergy = 0;
@@ -34,12 +35,17 @@ export function computeBasket(state) {
         const vendorSource = m.vendor
           ? (m.vendorSource || '主城商店')
           : (m.fixed && shop ? (m.fixedSource || shop.source) : '');
+        const isVendorChannel = !m.token && (
+          !!m.vendor ||
+          (!!m.fixed && !!shop && Math.abs(Number(m.unit) - Number(shop.value)) < 0.02)
+        );
         matMap[m.itemId] = {
           itemId: m.itemId,
           name: m.name,
           unit: m.unit,
           missing: m.missing,
           vendorSource: vendorSource,
+          channel: isVendorChannel ? 'vendor' : 'ah',
           fixed: !!m.fixed,
           token: !!m.token,
           qty: 0,
@@ -52,26 +58,100 @@ export function computeBasket(state) {
     });
   });
 
-  const shoppingList = Object.keys(matMap).map(function (k) { return matMap[k]; })
-    .sort(function (a, b) { return b.cost - a.cost; });
+  let needMatCost = 0;
+  let stockSavedCost = 0;
+  let ahNeedCost = 0;
+  let vendorNeedCost = 0;
+  let stockedCount = 0;
+
+  const shoppingList = Object.keys(matMap).map(function (k) {
+    const item = matMap[k];
+    const ownedRaw = Number(stockMats[item.itemId]);
+    const ownedQty = Number.isFinite(ownedRaw) && ownedRaw > 0 ? Math.floor(ownedRaw) : 0;
+    const usedStockQty = Math.min(item.qty, ownedQty);
+    const needQty = Math.max(0, item.qty - usedStockQty);
+    const unitVal = Number(item.unit) || 0;
+    const needCost = needQty * unitVal;
+    const savedCost = Math.max(0, item.cost - needCost);
+    item.ownedQty = ownedQty;
+    item.usedStockQty = usedStockQty;
+    item.needQty = needQty;
+    item.needCost = needCost;
+    item.stockSavedCost = savedCost;
+    needMatCost += needCost;
+    stockSavedCost += savedCost;
+    if (usedStockQty > 0) stockedCount++;
+    if (item.channel === 'vendor') vendorNeedCost += needCost;
+    else ahNeedCost += needCost;
+    return item;
+  }).sort(function (a, b) { return b.cost - a.cost; });
+
+  const ahList = shoppingList.filter(function (m) { return m.channel !== 'vendor'; })
+    .sort(function (a, b) { return (b.needCost - a.needCost) || (b.cost - a.cost); });
+  const vendorList = shoppingList.filter(function (m) { return m.channel === 'vendor'; })
+    .sort(function (a, b) {
+      const sa = String(a.vendorSource || '');
+      const sb = String(b.vendorSource || '');
+      if (sa !== sb) return sa < sb ? -1 : 1;
+      return (b.needCost - a.needCost) || (b.cost - a.cost);
+    });
+
   const checkedCount = shoppingList.filter(function (m) { return !!checked[m.itemId]; }).length;
 
   return {
     entries: entries,
     shoppingList: shoppingList,
+    ahList: ahList,
+    vendorList: vendorList,
     totalEnergy: totalEnergy,
     totalProfit: totalProfit,
     totalMatCost: totalMatCost,
-    checkedCount: checkedCount
+    needMatCost: needMatCost,
+    stockSavedCost: stockSavedCost,
+    ahNeedCost: ahNeedCost,
+    vendorNeedCost: vendorNeedCost,
+    checkedCount: checkedCount,
+    stockedCount: stockedCount
   };
 }
 
+function formatMatLine(m) {
+  const tag = m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : '');
+  const used = Number(m.usedStockQty) || 0;
+  if (used > 0) {
+    const needQty = Number(m.needQty) || 0;
+    const needCost = m.needCost != null ? m.needCost : m.cost;
+    if (needQty <= 0) {
+      return m.name + ' × 0（共需 ' + fmtInt(m.qty) + '，库存已备齐）' + tag;
+    }
+    return m.name + ' × ' + fmtInt(needQty) + '（共需 ' + fmtInt(m.qty) + '，库存抵扣 ' + fmtInt(used) + '，实付约 ' + fmt(needCost, 0) + ' 金）' + tag;
+  }
+  return m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag;
+}
+
 export function formatShoppingText(summary, serverName) {
-  const lines = ['【' + (serverName || '本服') + ' · 今日交易行备料采购单】'];
-  (summary.shoppingList || []).forEach(function (m) {
-    const tag = m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : '');
-    lines.push(m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag);
-  });
+  const lines = ['【' + (serverName || '本服') + ' · 今日备料采购单】'];
+  const ahList = Array.isArray(summary.ahList) ? summary.ahList : null;
+  const vendorList = Array.isArray(summary.vendorList) ? summary.vendorList : null;
+
+  if (ahList || vendorList) {
+    if (ahList && ahList.length) {
+      lines.push('— 交易行采购（' + ahList.length + ' 项 · 实付约 ' + fmt(summary.ahNeedCost || 0, 0) + ' 金）—');
+      ahList.forEach(function (m) { lines.push(formatMatLine(m)); });
+    }
+    if (vendorList && vendorList.length) {
+      lines.push('— 主城商店直购（' + vendorList.length + ' 项 · 直购约 ' + fmt(summary.vendorNeedCost || 0, 0) + ' 金）—');
+      vendorList.forEach(function (m) { lines.push(formatMatLine(m)); });
+    }
+  } else {
+    (summary.shoppingList || []).forEach(function (m) {
+      lines.push(formatMatLine(m));
+    });
+  }
+
+  if ((summary.stockSavedCost || 0) > 0) {
+    lines.push('库存抵扣：省 ' + fmt(summary.stockSavedCost, 0) + ' 金 · 实付采购：约 ' + fmt(summary.needMatCost || 0, 0) + ' 金');
+  }
   const profitLabel = summary.totalProfit >= 0 ? '预估净赚：' : '预估盈亏：';
   lines.push('合计精力：' + fmtInt(summary.totalEnergy) + ' · ' + profitLabel + fmtSigned(summary.totalProfit, 0) + ' 金');
   return lines.join('\n');

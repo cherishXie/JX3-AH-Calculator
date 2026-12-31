@@ -382,6 +382,64 @@ function pickBest(all, level) {
   return pool.reduce(function (a, b) { return b.perEnergyTarget > a.perEnergyTarget ? b : a; });
 }
 
+export function stoneExtractionRows(state, serverId) {
+  serverId = serverId || (state && state.serverId);
+  const p6 = stonePrice(state, serverId, 6).v;
+  const p7 = stonePrice(state, serverId, 7).v;
+  const p8 = stonePrice(state, serverId, 8).v;
+  const net7 = stoneNetPrice(state, serverId, 7);
+  const net8 = stoneNetPrice(state, serverId, 8);
+
+  const defs = [
+    {
+      id: 'ext_7_armor',
+      target: 7,
+      name: '7级 · 精5衣/裤',
+      formula: '精5（525金 + 9×6级）→ 剥离 1 颗 7 级',
+      qty: 1,
+      totalCost: 525 + 9 * p6,
+      targetNet: net7,
+      targetMarket: p7,
+      missing: !(p6 > 0) || !(p7 > 0)
+    },
+    {
+      id: 'ext_7_weapon',
+      target: 7,
+      name: '7级 · 精6武器',
+      formula: '精6（1172金 + 32×6级）→ 剥离 3 颗 7 级',
+      qty: 3,
+      totalCost: 1172 + 32 * p6,
+      targetNet: net7,
+      targetMarket: p7,
+      missing: !(p6 > 0) || !(p7 > 0)
+    },
+    {
+      id: 'ext_8_ring',
+      target: 8,
+      name: '8级 · 精8橙戒',
+      formula: '精8（1879金 + 80.2×6级 + 154金）→ 剥离 2 颗 8 级',
+      qty: 2,
+      totalCost: 1879 + 80.2 * p6 + 154,
+      targetNet: net8,
+      targetMarket: p8,
+      missing: !(p6 > 0) || !(p8 > 0)
+    }
+  ];
+
+  return defs.map(function (d) {
+    const unitCost = d.totalCost / d.qty;
+    const unitProfit = d.targetNet - unitCost;
+    const totalProfit = unitProfit * d.qty;
+    const saveVsBuy = d.targetMarket - unitCost;
+    return Object.assign({}, d, {
+      unitCost: unitCost,
+      unitProfit: unitProfit,
+      totalProfit: totalProfit,
+      saveVsBuy: saveVsBuy
+    });
+  });
+}
+
 export function stoneSummary(state) {
   const all = stoneRows(state);
   const best = {};
@@ -394,6 +452,8 @@ export function stoneSummary(state) {
     all: all,
     best: best,
     bestOverall: bestOverall,
+    jackpots: all.filter(function (r) { return r.target >= 7; }),
+    extractions: stoneExtractionRows(state, state && state.serverId),
     be7: all.find(function (r) { return r.recipe.id === 'jack_7'; }) || null,
     be8: all.find(function (r) { return r.recipe.id === 'jack_8'; }) || null,
     be8alt: all.find(function (r) { return r.recipe.id === 'jack_8_alt'; }) || null,

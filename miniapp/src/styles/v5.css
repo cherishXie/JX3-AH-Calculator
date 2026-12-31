@@ -4411,3 +4411,103 @@ button.v4-share-btn.v5-share-hover {
   font-weight: 800;
   text-align: center;
 }
+
+/* ---------- Sprint 4: 备料分渠道、库存抵扣、异动预警、海报 ---------- */
+.v5-basket-group-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin: 6rpx 4rpx 12rpx;
+}
+
+.v5-basket-group-t {
+  font-size: 24rpx;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.v5-basket-group-sub {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+
+.v5-stock-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 2rpx dashed var(--line);
+}
+
+.v5-stock-lbl {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.v5-stock-input {
+  width: 124rpx;
+  height: 52rpx;
+  padding: 0 14rpx;
+  border-radius: var(--r-chip);
+  border: var(--border-ctl);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 25rpx;
+  font-weight: 900;
+  text-align: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.v5-stock-saved {
+  font-size: 24rpx;
+  font-weight: 900;
+  color: var(--ok-ink);
+}
+
+.v5-insight-banner {
+  padding: 16rpx 18rpx;
+  border-radius: var(--r-chip);
+  border: var(--border-pill);
+  background: var(--surface-muted);
+  margin-bottom: 14rpx;
+}
+
+.v5-insight-banner.warn {
+  background: var(--danger-soft, var(--star-bg));
+}
+
+.v5-insight-banner.good {
+  background: var(--ok-soft, var(--star-bg));
+}
+
+.v5-poster-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8rpx 0 16rpx;
+}
+
+.v5-poster-img {
+  width: 560rpx;
+  border-radius: var(--r-card);
+  border: var(--border-card);
+  box-shadow: var(--shadow-card);
+}
+
+.v5-feedback-btn {
+  width: 100%;
+  margin: 0;
+  padding: 0 24rpx;
+  line-height: normal;
+  background: transparent;
+}
+
+.v5-feedback-btn::after {
+  border: 0;
+}

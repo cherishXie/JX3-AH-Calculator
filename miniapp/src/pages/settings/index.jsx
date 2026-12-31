@@ -1,6 +1,6 @@
 import withTheme from '../../components/withTheme';
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Image, Input, Picker, Textarea } from '@tarojs/components';
+import { View, Text, Image, Input, Picker, Textarea, Button } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
@@ -16,6 +16,7 @@ import { THEME_LIST, applyTheme, getTheme, getThemeMeta } from '../../shared/the
 import { getIconUri } from '../../shared/icons';
 import { vibrate } from '../../shared/haptics';
 import { usePageShare, buildPath } from '../../shared/share';
+import { buildDiagnosticReport } from '../../shared/diagnostics';
 import release from '../../shared/release.json';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
@@ -233,6 +234,12 @@ function Settings() {
     const data = actions.exportJSON();
     setBackup(data);
     copyText(data, '备份已复制');
+  }
+
+  function copyDiagnostics() {
+    vibrate('light', hapticsOn);
+    const report = buildDiagnosticReport(state);
+    copyText(report.text, '诊断信息已复制，反馈时可直接粘贴');
   }
 
   function importBackup() {
@@ -476,6 +483,39 @@ function Settings() {
           </View>
           <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
         </ShareButton>
+      </View>
+
+      {/* 诊断与问题反馈 */}
+      <View className='v5-sec-h'>
+        <Text className='v5-sec-t'>诊断与问题反馈</Text>
+      </View>
+      <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
+        <View className='v5-row v5-press' onClick={copyDiagnostics}>
+          <View className='v5-candy v5-candy-sm v5-candy-3'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={slidersIcon} mode='aspectFit' />
+            </View>
+          </View>
+          <View className='v5-row-main'>
+            <Text className='v5-row-nm'>复制诊断信息</Text>
+            <Text className='v5-row-ds'>一键导出版本、区服、口径与缓存状态（不含隐私）</Text>
+          </View>
+          <Text style={{ color: 'var(--primary-ink)', fontSize: '26rpx', fontWeight: 900 }}>复制</Text>
+        </View>
+        {IS_WEAPP ? (
+          <Button openType='feedback' className='v5-row v5-press v5-feedback-btn'>
+            <View className='v5-candy v5-candy-sm v5-candy-5'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={sparkleIcon} mode='aspectFit' />
+              </View>
+            </View>
+            <View className='v5-row-main' style={{ textAlign: 'left' }}>
+              <Text className='v5-row-nm'>意见与异常反馈</Text>
+              <Text className='v5-row-ds'>直连微信官方反馈通道，可粘贴诊断信息快速定位</Text>
+            </View>
+            <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
+          </Button>
+        ) : null}
       </View>
 
       {showPanel ? (
