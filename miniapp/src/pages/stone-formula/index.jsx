@@ -196,7 +196,17 @@ function StoneFormula() {
       <StageHeader
         back
         title={draft.id ? '编辑五行石公式' : '新增五行石公式'}
-        sub='概率合计 ≤100% · 目标/保底需在产出内'
+        right={
+          draft.custom && draft.id ? (
+            <View className='v5-act-pill danger v5-press' onClick={remove}>
+              <Text className='v5-unskew'>删除</Text>
+            </View>
+          ) : !draft.custom && hasOverride ? (
+            <View className='v5-act-pill v5-press' onClick={reset}>
+              <Text className='v5-unskew'>恢复默认</Text>
+            </View>
+          ) : null
+        }
       />
 
       <View className='v5-card'>
@@ -247,9 +257,11 @@ function StoneFormula() {
           </View>
         </View>
 
-        <View className='section-h mt'>
-          <Text className='t'>投入五行石</Text>
-          <Text className='more' onClick={function () { patch({ inputs: draft.inputs.concat([{ level: 1, qty: '1' }]) }); }}>＋ 添加</Text>
+        <View className='v5-sec-h' style={{ margin: '20rpx 0 12rpx' }}>
+          <Text className='v5-sec-t'>投入五行石</Text>
+          <View className='v5-act-pill v5-press' onClick={function () { patch({ inputs: draft.inputs.concat([{ level: 1, qty: '1' }]) }); }}>
+            <Text className='v5-unskew'>＋ 添加</Text>
+          </View>
         </View>
         {draft.inputs.map(function (x, i) {
           return (
@@ -262,18 +274,20 @@ function StoneFormula() {
                 <Input className='input input-sm ml' type='number' value={x.qty} placeholder='数量'
                   placeholderStyle={'color:' + meta.muted} style={{ width: '160rpx' }}
                   onInput={function (e) { updateInput(i, { qty: e.detail.value }); }} />
-                <View className='del' onClick={function () {
+                <View className='del v5-press' onClick={function () {
                   if (draft.inputs.length <= 1) { Taro.showToast({ title: '至少保留一种投入', icon: 'none' }); return; }
                   patch({ inputs: draft.inputs.filter(function (_, j) { return j !== i; }) });
-                }}>×</View>
+                }}><Text className='v5-unskew'>×</Text></View>
               </View>
             </View>
           );
         })}
 
-        <View className='section-h mt'>
-          <Text className='t'>产出与概率</Text>
-          <Text className='more' onClick={function () { patch({ outcomes: draft.outcomes.concat([{ level: Number(draft.target), chancePct: '0' }]) }); }}>＋ 添加</Text>
+        <View className='v5-sec-h' style={{ margin: '20rpx 0 12rpx' }}>
+          <Text className='v5-sec-t'>产出与概率</Text>
+          <View className='v5-act-pill v5-press' onClick={function () { patch({ outcomes: draft.outcomes.concat([{ level: Number(draft.target), chancePct: '0' }]) }); }}>
+            <Text className='v5-unskew'>＋ 添加</Text>
+          </View>
         </View>
         {draft.outcomes.map(function (x, i) {
           return (
@@ -286,22 +300,20 @@ function StoneFormula() {
                 <Input className='input input-sm ml chance-box' type='digit' value={x.chancePct} placeholder='概率'
                   placeholderStyle={'color:' + meta.muted}
                   onInput={function (e) { updateOutcome(i, { chancePct: e.detail.value }); }} />
-                <Text className='v2-tiny' style={{ marginLeft: '8rpx' }}>%</Text>
-                <View className='del' onClick={function () {
+                <Text style={{ marginLeft: '8rpx', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>%</Text>
+                <View className='del v5-press' onClick={function () {
                   if (draft.outcomes.length <= 1) { Taro.showToast({ title: '至少保留一种产出', icon: 'none' }); return; }
                   patch({ outcomes: draft.outcomes.filter(function (_, j) { return j !== i; }) });
-                }}>×</View>
+                }}><Text className='v5-unskew'>×</Text></View>
               </View>
             </View>
           );
         })}
         <Text className={'v2-tiny ' + (sum > 100.001 ? 'v5-neg' : '')} style={{ marginTop: '8rpx', fontWeight: 800 }}>概率合计 {fmt(sum, 1)}%</Text>
 
-        <View className='v2-btn-row mt-lg'>
-          <View className='v5-btn v5-press' onClick={save}><Text className='v5-unskew-lg'>保存公式</Text></View>
-          <View className='v5-btn v5-btn-soft v5-press' onClick={function () { Taro.navigateBack(); }}><Text className='v5-unskew-lg'>取消</Text></View>
-          {draft.custom && draft.id ? <View className='v5-btn v5-btn-danger v5-press' onClick={remove}><Text className='v5-unskew-lg'>删除</Text></View> : null}
-          {!draft.custom && hasOverride ? <View className='v5-btn v5-btn-soft v5-press' onClick={reset}><Text className='v5-unskew-lg'>恢复默认</Text></View> : null}
+        <View style={{ display: 'flex', gap: '14rpx', marginTop: '24rpx' }}>
+          <View className='v5-btn v5-btn-soft v5-press' style={{ flex: 1 }} onClick={function () { Taro.navigateBack(); }}><Text className='v5-unskew-lg'>取消</Text></View>
+          <View className='v5-btn v5-press' style={{ flex: 1.5 }} onClick={save}><Text className='v5-unskew-lg'>保存公式</Text></View>
         </View>
       </View>
       <DataNote />

@@ -46,6 +46,7 @@ function Stones() {
 
   const meta = getThemeMeta(getTheme(state));
   const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const editIcon = useMemo(function () { return getIconUri('edit', meta.primaryInk, meta.iconStroke); }, [meta.primaryInk, meta.iconStroke]);
   const stoneFavKey = favKeyOf('stone', viewLvl);
   const stoneStarred = isFavorited(state, stoneFavKey);
   const starUri = useMemo(function () {
@@ -113,13 +114,9 @@ function Stones() {
   }
 
   function onTileClick(lvl) {
-    if (viewLvl === lvl) {
-      setKpTarget({ kind: 'stone', id: lvl });
-    } else {
-      vibrate('light', hapticsOn);
-      setViewLvl(lvl);
-      setBurstTick(function (n) { return n + 1; });
-    }
+    vibrate('light', hapticsOn);
+    setViewLvl(lvl);
+    setKpTarget({ kind: 'stone', id: lvl });
   }
 
   const curStone = stonePrice(state, state.serverId, viewLvl);
@@ -145,8 +142,8 @@ function Stones() {
                 <Image className='v5-ico' src={shareIcon} mode='aspectFit' />
               </View>
             </ShareButton>
-            <View className='v5-nav-pill v5-press' onClick={function () { Taro.navigateTo({ url: '/pages/stone-formula/index' }); }}>
-              <Text className='v5-unskew'>公式编辑</Text>
+            <View className='v5-nav-pill v5-press' onClick={function () { openFormula(); }}>
+              <Text className='v5-unskew'>＋ 新公式</Text>
             </View>
           </View>
         }
@@ -189,39 +186,42 @@ function Stones() {
                 </View>
               </View>
             </View>
-            <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, opacity: 0.9, marginTop: '4rpx' }}>
-              本服交易行 {curStone.missing ? '缺价' : fmt(curStone.v, 2) + ' 金'}
-            </Text>
-
-            <View className='v5-chip-row' style={{ marginTop: '14rpx' }}>
-              {[
-                { id: 'luck7', t: '剥离7级' },
-                { id: 'luck8', t: '剥离8级' },
-                { id: 'merge', t: '合' + (best ? best.target : 6) + '级' }
-              ].map(function (m) {
-                const on = strikeMode === m.id;
-                return (
-                  <View
-                    key={m.id}
-                    className={'v5-chip v5-press' + (on ? ' on' : '')}
-                    style={{ minHeight: '54rpx', padding: '0 16rpx' }}
-                    onClick={function () {
-                      setStrikeMode(m.id);
-                      setViewLvl(m.id === 'luck7' ? 7 : m.id === 'luck8' ? 8 : (best ? best.target : 6));
-                    }}
-                  >
-                    <Text className='v5-unskew'>{m.t}</Text>
-                  </View>
-                );
-              })}
+            <View
+              className={'v5-price-pill v5-press' + (curStone.missing ? ' missing' : '')}
+              style={{ marginTop: '10rpx' }}
+              onClick={function () { setKpTarget({ kind: 'stone', id: viewLvl }); }}
+            >
+              <View className='v5-unskew'>
+                <Text>{curStone.missing ? '填本服价' : ('本服 ' + fmt(curStone.v, 2) + ' 金')}</Text>
+                <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+              </View>
             </View>
 
-            <View
-              className='v5-btn v5-btn-star v5-btn-block v5-press'
-              style={{ marginTop: '14rpx', minHeight: '68rpx' }}
-              onClick={strikeStone}
-            >
-              <Text className='v5-unskew-lg'>精炼试手气</Text>
+            <View style={{ marginTop: '14rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8rpx', flexWrap: 'wrap' }}>
+              <View style={{ display: 'flex', alignItems: 'center', gap: '6rpx', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'luck7', t: '剥7' },
+                  { id: 'luck8', t: '剥8' },
+                  { id: 'merge', t: '合' + (best ? best.target : 6) }
+                ].map(function (m) {
+                  const on = strikeMode === m.id;
+                  return (
+                    <View
+                      key={m.id}
+                      className={'v5-chip v5-chip-xs v5-press' + (on ? ' on' : '')}
+                      onClick={function () {
+                        setStrikeMode(m.id);
+                        setViewLvl(m.id === 'luck7' ? 7 : m.id === 'luck8' ? 8 : (best ? best.target : 6));
+                      }}
+                    >
+                      <Text className='v5-unskew'>{m.t}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <View className='v5-btn v5-btn-sm v5-btn-soft v5-press' onClick={strikeStone}>
+                <Text className='v5-unskew-lg'>试手气</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -250,7 +250,6 @@ function Stones() {
       {/* 本服 1-8 级五行石行情 */}
       <View className='v5-sec-h' style={{ marginTop: '8rpx' }}>
         <Text className='v5-sec-t'>本服 1–8 级五行石行情</Text>
-        <Text className='v5-sec-s'>单击预览 · 再点改价</Text>
       </View>
 
       <View className='v5-stone-grid'>
@@ -277,7 +276,6 @@ function Stones() {
       {/* 7/8 级装备剥离盈亏模拟 */}
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>7 / 8 级装备剥离盈亏线</Text>
-        <Text className='v5-sec-s'>虚线 = 保本线</Text>
       </View>
       <View className='v5-card-featured'>
         <View>
@@ -356,7 +354,6 @@ function Stones() {
       {/* 合成路线 */}
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>合成路线</Text>
-        <Text className='v5-sec-s'>点行可编辑公式</Text>
       </View>
       <Seg
         value={mode}
@@ -371,15 +368,18 @@ function Stones() {
         {levels.map(function (r) {
           const info = stoneLevelInfo(r.target);
           return (
-            <View className='v5-row' key={r.key || r.recipe.id} onClick={function () { openFormula(r.recipe.id); }}>
-              <View className='v5-gem-hex v5-num' style={{ background: info.color, flexShrink: 0 }}>{r.target}级</View>
+            <View className='v5-row v5-press' key={r.key || r.recipe.id} onClick={function () { openFormula(r.recipe.id); }}>
+              <View className='v5-gem-hex v5-num' style={{ background: info.color, flexShrink: 0 }}>{r.target}</View>
               <View className='v5-row-main'>
                 <Text className='v5-row-nm'>{r.method} · {r.target} 级</Text>
                 <Text className='v5-row-ds'>成本 {fmt(r.costPerTarget, 2)} 金 · {fmtInt(r.energyPerTarget)} 精力</Text>
               </View>
-              <Text className={'v5-num ' + (r.perEnergyTarget >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '28rpx', fontWeight: 900 }}>
-                {fmt(r.perEnergyTarget, 2)}
-              </Text>
+              <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexShrink: 0 }}>
+                <Text className={'v5-num ' + (r.perEnergyTarget >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '28rpx', fontWeight: 900 }}>
+                  {fmt(r.perEnergyTarget, 2)}
+                </Text>
+                <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
+              </View>
             </View>
           );
         })}

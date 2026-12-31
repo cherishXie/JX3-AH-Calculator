@@ -12,7 +12,6 @@ import ItemPicker from '../../components/ItemPicker';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, findItem, findRecipe, findServer, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
-import { CRIT_TIERS } from '../../shared/energyCompare';
 import { fmt, fmtInt, fmtPct, fmtSigned, compareZh } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
@@ -272,7 +271,21 @@ function Recipe() {
     const skillIdx = Math.max(0, DATA.skills.findIndex(function (s) { return s.id === draft.skillId; }));
     return (
       <View className='v5-page'>
-        <StageHeader back title={draft.id ? '编辑配方' : '新增配方'} sub={sk.name} />
+        <StageHeader
+          back
+          title={draft.id ? '编辑配方' : '新增配方'}
+          right={
+            draft.id && draft.custom ? (
+              <View className='v5-act-pill danger v5-press' onClick={removeRecipe}>
+                <Text className='v5-unskew'>删除</Text>
+              </View>
+            ) : draft.id && !draft.custom ? (
+              <View className='v5-act-pill v5-press' onClick={resetRecipe}>
+                <Text className='v5-unskew'>恢复示例</Text>
+              </View>
+            ) : null
+          }
+        />
         <View className='v5-card'>
           {errors.length ? (
             <View className='notice'>
@@ -339,9 +352,11 @@ function Recipe() {
               placeholderStyle={'color:' + meta.muted} onInput={function (e) { setDraft(Object.assign({}, draft, { note: e.detail.value })); }} />
           </View>
 
-          <View className='section-h mt'>
-            <Text className='t'>{draft.kind === 'gather' ? '单次产出' : '产物'}</Text>
-            <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
+          <View className='v5-sec-h' style={{ margin: '20rpx 0 12rpx' }}>
+            <Text className='v5-sec-t'>{draft.kind === 'gather' ? '单次产出' : '产物'}</Text>
+            <View className='v5-act-pill v5-press' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: 1, newName: '' }]) })); }}>
+              <Text className='v5-unskew'>＋ 添加</Text>
+            </View>
           </View>
           {draft.outputs.map(function (o, i) {
             return (
@@ -359,10 +374,10 @@ function Recipe() {
                 <View className='item-line mt'>
                   <Input className='input input-sm flex1' type='number' value={String(o.qty)} placeholder='数量'
                     placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { qty: e.detail.value }); }} />
-                  <View className='del' onClick={function () {
+                  <View className='del v5-press' onClick={function () {
                     if (draft.outputs.length <= 1) { Taro.showToast({ title: '至少保留一个产物', icon: 'none' }); return; }
                     setDraft(Object.assign({}, draft, { outputs: draft.outputs.filter(function (_, j) { return j !== i; }) }));
-                  }}>×</View>
+                  }}><Text className='v5-unskew'>×</Text></View>
                 </View>
               </View>
             );
@@ -370,9 +385,11 @@ function Recipe() {
 
           {draft.kind === 'craft' ? (
             <View>
-              <View className='section-h mt'>
-                <Text className='t'>材料</Text>
-                <Text className='more' onClick={function () { setDraft(Object.assign({}, draft, { materials: draft.materials.concat([{ item: '', qty: 1, newName: '' }]) })); }}>＋ 添加</Text>
+              <View className='v5-sec-h' style={{ margin: '20rpx 0 12rpx' }}>
+                <Text className='v5-sec-t'>材料</Text>
+                <View className='v5-act-pill v5-press' onClick={function () { setDraft(Object.assign({}, draft, { materials: draft.materials.concat([{ item: '', qty: 1, newName: '' }]) })); }}>
+                  <Text className='v5-unskew'>＋ 添加</Text>
+                </View>
               </View>
               {draft.materials.map(function (m, i) {
                 const it = findItem(state, m.item);
@@ -391,9 +408,9 @@ function Recipe() {
                     <View className='item-line mt'>
                       <Input className='input input-sm flex1' type='number' value={String(m.qty)} placeholder='数量'
                         placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateMaterial(i, { qty: e.detail.value }); }} />
-                      <View className='del' onClick={function () {
+                      <View className='del v5-press' onClick={function () {
                         setDraft(Object.assign({}, draft, { materials: draft.materials.filter(function (_, j) { return j !== i; }) }));
-                      }}>×</View>
+                      }}><Text className='v5-unskew'>×</Text></View>
                     </View>
                   </View>
                 );
@@ -401,10 +418,9 @@ function Recipe() {
             </View>
           ) : null}
 
-          <View className='v2-btn-row mt-lg'>
-            <View className='v5-btn v5-press' onClick={save}><Text className='v5-unskew-lg'>保存配方</Text></View>
-            <View className='v5-btn v5-btn-soft v5-press' onClick={cancelEdit}><Text className='v5-unskew-lg'>取消</Text></View>
-            {draft.id && draft.custom ? <View className='v5-btn v5-btn-danger v5-press' onClick={removeRecipe}><Text className='v5-unskew-lg'>删除</Text></View> : null}
+          <View style={{ display: 'flex', gap: '14rpx', marginTop: '24rpx' }}>
+            <View className='v5-btn v5-btn-soft v5-press' style={{ flex: 1 }} onClick={cancelEdit}><Text className='v5-unskew-lg'>取消</Text></View>
+            <View className='v5-btn v5-press' style={{ flex: 1.5 }} onClick={save}><Text className='v5-unskew-lg'>保存配方</Text></View>
           </View>
         </View>
         <ItemPicker
@@ -458,7 +474,6 @@ function Recipe() {
       <StageHeader
         back
         title={recipe.name}
-        sub={sk.name + ' · ' + tierOf(recipe.tier).name + ' · Lv.' + recipe.level}
         right={
           <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx' }}>
             <ShareButton className='v5-nav-icon v5-press'>
@@ -477,10 +492,8 @@ function Recipe() {
         <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16rpx' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
-              <Text style={{ fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
-                {recipe.kind === 'craft'
-                  ? (realizableMode ? '单点精力实战净收益（扣税+压价）' : '单点精力账面净收益（仅扣税）')
-                  : '单点精力净收益'}
+              <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
+                {sk.name} · {tierOf(recipe.tier).name} · Lv.{recipe.level}
               </Text>
               {calc.circ ? (
                 <Text className={'v5-pill ' + (calc.circ.cls || 'info')}>
@@ -490,42 +503,18 @@ function Recipe() {
             </View>
             <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: calc.perEnergy >= 0 ? 'var(--ok-ink)' : 'var(--danger-ink)', marginTop: '6rpx' }}>
               {calc.missing ? '待补价' : fmtSigned(calc.perEnergy, 2)}
-              <Text style={{ fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-3)', marginLeft: '8rpx' }}>金/精力</Text>
+              <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)', marginLeft: '8rpx' }}>金/精力</Text>
+            </Text>
+            <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)', marginTop: '4rpx' }}>
+              {recipe.kind === 'craft'
+                ? (critPct + '%暴击 · ' + (realizableMode ? '实战到手' : '账面税后'))
+                : '单点精力净收益'}
             </Text>
           </View>
           <View className='v5-btn v5-press' onClick={addBatchToPrepList}>
             <Text className='v5-unskew-lg'>＋备料 ×{batch}</Text>
           </View>
         </View>
-
-        {recipe.kind === 'craft' ? (
-          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx', marginTop: '14rpx', paddingTop: '14rpx', borderTop: '2rpx dashed var(--line)', flexWrap: 'wrap' }}>
-            <View style={{ display: 'flex', gap: '8rpx' }}>
-              {CRIT_TIERS.map(function (t) {
-                const on = Math.round(t.value * 100) === critPct;
-                return (
-                  <View
-                    key={t.short}
-                    className={'v5-pill v5-press ' + (on ? 'stamp' : '')}
-                    style={on ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface-muted)', color: 'var(--ink-2)' }}
-                    onClick={function () { vibrate('light', hapticsOn); actions.setCritRate(t.value); }}
-                  >
-                    <Text className='v5-unskew'>{t.short}暴击</Text>
-                  </View>
-                );
-              })}
-            </View>
-            <View
-              className={'v5-pill v5-press ' + (realizableMode ? 'pos' : 'warn')}
-              onClick={function () {
-                vibrate('light', hapticsOn);
-                actions.setRealizableMode(!realizableMode);
-              }}
-            >
-              <Text className='v5-unskew'>{realizableMode ? '实战扣压价 ✓' : '账面挂牌'}</Text>
-            </View>
-          </View>
-        ) : null}
       </View>
 
       <View className='v5-card'>
@@ -588,7 +577,7 @@ function Recipe() {
           </View>
         )}
 
-        <View style={{ display: 'flex', justifyContent: 'space-between', marginTop: '14rpx', fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
+        <View style={{ display: 'flex', justifyContent: 'space-between', marginTop: '14rpx', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
           <Text>总本金 {fmt(calc.totalCost * batch, 0)} 金 · 产值 {fmt(calc.outputValue * batch, 0)} 金</Text>
           <Text>耗精力 {fmtInt(calc.energy * batch)} 点</Text>
         </View>
@@ -605,25 +594,25 @@ function Recipe() {
 
           <View className='v5-diag-grid'>
             <View className='v5-diag-box'>
-              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>14天真买断（扫空抬价）</Text>
+              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', fontWeight: 700 }}>14天真买断</Text>
               <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, marginTop: '4rpx' }}>
-                本服 {calc.circ.up14 != null ? calc.circ.up14 : '—'} 次 <Text style={{ fontSize: '21rpx', color: 'var(--ink-3)' }}>/ 均{calc.circ.avgUp14 != null ? calc.circ.avgUp14 : '—'}</Text>
+                本服 {calc.circ.up14 != null ? calc.circ.up14 : '—'} 次 <Text style={{ fontSize: '24rpx', color: 'var(--ink-3)' }}>/ 均{calc.circ.avgUp14 != null ? calc.circ.avgUp14 : '—'}</Text>
               </Text>
             </View>
             <View className='v5-diag-box'>
-              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>压价 / 买断比（≤4.5安全）</Text>
+              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', fontWeight: 700 }}>压价 / 买断比</Text>
               <Text className={'v5-num ' + (calc.circ.dnUpRatio <= 4.5 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, marginTop: '4rpx' }}>
                 {calc.circ.dnUpRatio >= 99 ? '极少成交' : fmt(calc.circ.dnUpRatio, 1) + (calc.circ.dnUpRatio <= 4.5 ? ' 良性' : ' 偏卷')}
               </Text>
             </View>
             <View className='v5-diag-box' style={{ background: 'var(--blue-bg)' }}>
-              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--primary-ink)', fontWeight: 700 }}>48h 穿价成交率</Text>
+              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--primary-ink)', fontWeight: 700 }}>48h 穿价率</Text>
               <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, color: 'var(--primary-ink)', marginTop: '4rpx' }}>
-                {calc.circ.fill48}% <Text style={{ fontSize: '21rpx' }}>· 滑点 {fmt(calc.slipRate * 100, 1)}%</Text>
+                {calc.circ.fill48}% <Text style={{ fontSize: '24rpx' }}>· 滑点 {fmt(calc.slipRate * 100, 1)}%</Text>
               </Text>
             </View>
             <View className='v5-diag-box' style={{ background: 'var(--star-bg)' }}>
-              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--warn-ink)', fontWeight: 700 }}>实战回本暴击率</Text>
+              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--warn-ink)', fontWeight: 700 }}>回本暴击率</Text>
               <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, color: 'var(--warn-ink)', marginTop: '4rpx' }}>
                 {calc.realBreakEvenCrit == null
                   ? '—'
@@ -632,26 +621,15 @@ function Recipe() {
             </View>
           </View>
 
-          <View style={{ marginTop: '14rpx' }}>
-            <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '21rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
-              <Text>48h 被压价后重新穿价成交概率</Text>
-              <Text className='v5-num'>{calc.circ.fill48}% · 覆盖 {calc.circ.cov}/17 服</Text>
-            </View>
-            <View className='v5-ec-track' style={{ height: '16rpx' }}>
-              <View className='v5-ec-fill' style={{ width: Math.max(4, Math.min(100, calc.circ.fill48)) + '%', background: 'var(--goal-fill-ok)' }} />
-            </View>
-          </View>
-
           <View className='v5-diag-advice'>
-            <Text style={{ fontWeight: 900 }}>防压价卖货建议：</Text>
-            <Text>{calc.emptyBook ? '检测到本服当前挂牌价远高于 17 服中位基准价（疑似空盘虚高），切勿按此高价盲目批量制作，请先核实交易行实单。' : calc.circ.advice}</Text>
+            <Text style={{ fontWeight: 900 }}>卖货建议：</Text>
+            <Text>{calc.emptyBook ? '本服挂牌价远高于 17 服中位价，疑似空盘虚高，建议先核实交易行实单。' : calc.circ.advice}</Text>
           </View>
         </View>
       ) : null}
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>产物与挂单售价</Text>
-        <Text className='v5-sec-s'>点星关注 · 点价校价</Text>
       </View>
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
         {calc.outputs.map(function (o) {
@@ -668,7 +646,7 @@ function Recipe() {
               </View>
               <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', o.itemId)); }}>
                 <Text className='v5-row-nm'>{o.name} ×{fmt(o.qty * batch, 1)}</Text>
-                <Text className='v5-row-ds'>税前单价 · 扣 {fmtPct(state.settings.taxRate, 0)} 交易税 ›</Text>
+                <Text className='v5-row-ds'>扣 {fmtPct(state.settings.taxRate, 0)} 交易税</Text>
               </View>
               <View
                 className={'v5-price-pill v5-press' + (o.missing ? ' missing' : '')}
@@ -689,10 +667,10 @@ function Recipe() {
           <View className='v5-sec-h'>
             <Text className='v5-sec-t'>材料清单 ({calc.materials.length}) · ×{batch} 次</Text>
             {calc.materials.length > 0 && !allMatsStarred ? (
-              <Text className='v5-sec-s' onClick={watchAllMaterials}>一键关注材料</Text>
-            ) : (
-              <Text className='v5-sec-s'>按 ×{batch} 次用量汇总</Text>
-            )}
+              <View className='v5-act-pill v5-press' onClick={watchAllMaterials}>
+                <Text className='v5-unskew'>★ 一键关注材料</Text>
+              </View>
+            ) : null}
           </View>
           <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
             {calc.materials.map(function (m, i) {
@@ -710,7 +688,7 @@ function Recipe() {
                   </View>
                   <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', m.itemId)); }}>
                     <Text className='v5-row-nm'>{m.name} ×{fmtInt(m.qty * batch)}</Text>
-                    <Text className='v5-row-ds'>小计 {fmt(m.sub * batch, 2)} 金 · 占成本 {Math.round((m.sub / totalParts) * 100)}% ›</Text>
+                    <Text className='v5-row-ds'>小计 {fmt(m.sub * batch, 2)} 金 · 占 {Math.round((m.sub / totalParts) * 100)}%</Text>
                   </View>
                   <View
                     className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
@@ -727,14 +705,6 @@ function Recipe() {
           </View>
         </View>
       ) : null}
-
-      <View className='v2-btn-row' style={{ marginTop: '24rpx' }}>
-        <View className='v5-btn v5-press' onClick={startEdit}><Text className='v5-unskew-lg'>编辑配方</Text></View>
-        <ShareButton className='v5-btn v5-btn-star v5-press'><Text className='v5-unskew-lg'>分享配方</Text></ShareButton>
-        {recipe.custom
-          ? <View className='v5-btn v5-btn-danger v5-press' onClick={removeRecipe}><Text className='v5-unskew-lg'>删除</Text></View>
-          : <View className='v5-btn v5-btn-soft v5-press' onClick={resetRecipe}><Text className='v5-unskew-lg'>恢复示例</Text></View>}
-      </View>
 
       <DataNote />
 

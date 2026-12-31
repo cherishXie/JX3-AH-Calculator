@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import StageHeader from '../../../components/StageHeader';
+import BasketBar from '../../../components/BasketBar';
+import ShareButton from '../../../components/ShareButton';
 import PriceKeypadSheet from '../../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../../components/WatchDetailSheet';
 import Empty from '../../../components/Empty';
@@ -13,8 +15,13 @@ import { vibrate } from '../../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../../shared/icons';
 import { favKeyOf, isFavorited, resolveWatchItem } from '../../../shared/watchlist';
+import { hydrateMarketCatalog } from '../../../shared/marketCatalog';
+import { syncRemotePrices } from '../../../shared/remotePrices';
+import { isCloudConfigured } from '../../../shared/cloudConfig';
 import { usePageShare, buildPath } from '../../../shared/share';
 import CATALOG from '../../data/market-catalog.json';
+
+hydrateMarketCatalog(CATALOG);
 
 const PAGE_SIZE = 50;
 
@@ -63,12 +70,15 @@ function Directory() {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [kpTarget, setKpTarget] = useState(null);
   const [detailMeta, setDetailMeta] = useState(null);
+  const [syncing, setSyncing] = useState(false);
 
   const serverId = state.serverId;
   const server = (CATALOG.servers || []).find(function (s) { return s.id === serverId; });
   const userMap = (state.prices && state.prices[serverId]) || {};
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const themeMeta = getThemeMeta(getTheme(state));
+  const shareIcon = useMemo(function () { return getIconUri('share', themeMeta.ink, themeMeta.iconStroke); }, [themeMeta.ink, themeMeta.iconStroke]);
+  const refreshIcon = useMemo(function () { return getIconUri('refresh', themeMeta.ink, themeMeta.iconStroke); }, [themeMeta.ink, themeMeta.iconStroke]);
   const searchIcon = useMemo(function () { return getIconUri('search', themeMeta.muted, themeMeta.iconStroke); }, [themeMeta.muted, themeMeta.iconStroke]);
   const editIcon = useMemo(function () { return getIconUri('edit', themeMeta.primaryInk, themeMeta.iconStroke); }, [themeMeta.primaryInk, themeMeta.iconStroke]);
   const starOnUri = useMemo(function () { return getStarIconUri(true, themeMeta.onStar, themeMeta.lineStrong, 2); }, [themeMeta.onStar, themeMeta.lineStrong]);
@@ -102,6 +112,22 @@ function Directory() {
       base: p.v || meta.quote || meta.base || 10,
       meta: meta
     });
+  }
+
+  async function syncNow() {
+    if (syncing) return;
+    if (!isCloudConfigured()) {
+      Taro.showToast({ title: '已使用包内本服行情', icon: 'none' });
+      return;
+    }
+    setSyncing(true);
+    Taro.showLoading({ title: '同步行情...' });
+    const res = await syncRemotePrices(actions, true, state);
+    Taro.hideLoading();
+    setSyncing(false);
+    if (res.ok && res.stale) Taro.showToast({ title: '云端较旧，已用包内价', icon: 'none' });
+    else if (res.ok) Taro.showToast({ title: '行情已更新', icon: 'none' });
+    else Taro.showToast({ title: res.error || '同步失败', icon: 'none' });
   }
 
   usePageShare(function () {
@@ -158,14 +184,22 @@ function Directory() {
     <View className='v5-page'>
       <StageHeader
         back
-        title='交易行行情目录'
-        sub={(server ? server.name : '当前区服') + ' · 家园 / 强化 / 消耗品'}
+        title='行情目录'
+        right={
+          <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx' }}>
+            <ShareButton className='v5-nav-icon v5-press'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={shareIcon} mode='aspectFit' />
+              </View>
+            </ShareButton>
+            <View className='v5-nav-icon v5-press' onClick={syncNow}>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={refreshIcon} mode='aspectFit' />
+              </View>
+            </View>
+          </View>
+        }
       />
-
-      <View className='notice'>
-        <Text className='ic'>i</Text>
-        <Text>行情目录用于查价、收藏关注与记录本服价格，不进入生活技艺收益计算。</Text>
-      </View>
 
       <View className='v5-card'>
         <View className='v5-search'>
@@ -173,7 +207,7 @@ function Directory() {
           <Input
             className='v2-input'
             value={q}
-            placeholder='搜索物品 / 分类，点星收藏关注'
+            placeholder='搜索物品名称或分类'
             placeholderStyle={'color:' + themeMeta.muted}
             onInput={function (e) { setQ(e.detail.value); }}
           />
@@ -194,10 +228,11 @@ function Directory() {
             })}
           </View>
         </ScrollView>
-        <View className='row-between' style={{ marginTop: '8rpx' }}>
-          <Text className='v2-tiny'>{filtered.length} 项 · 已校价 {userCount} 项</Text>
-          <Text className='v2-tiny'>{server ? server.name : '当前区服'} · {String((CATALOG.meta.priceUpdatedAt || '').slice(0, 10))}</Text>
-        </View>
+      </View>
+
+      <View className='v5-sec-h'>
+        <Text className='v5-sec-t'>目录物品 ({filtered.length})</Text>
+        {userCount > 0 ? <Text className='v5-sec-s'>已核 {userCount} 项</Text> : null}
       </View>
 
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
@@ -253,6 +288,7 @@ function Directory() {
         target={kpTarget}
         onClose={function () { setKpTarget(null); }}
       />
+      <BasketBar />
     </View>
   );
 }

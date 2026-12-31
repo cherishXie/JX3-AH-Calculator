@@ -43,11 +43,6 @@ export default function ItemPicker(props) {
       open={props.open}
       title={props.title || '选择物品'}
       onClose={props.onClose}
-      footer={
-        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' onClick={props.onClose}>
-          <Text className='v5-unskew-lg'>取消</Text>
-        </View>
-      }
     >
       <View className='v5-search'>
         <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
@@ -65,7 +60,6 @@ export default function ItemPicker(props) {
             <View className='v5-row' onClick={function () { props.onNew && props.onNew(); }}>
               <View className='v5-row-main'>
                 <Text className='v5-row-nm'>＋ {props.newLabel || '新建物品'}</Text>
-                <Text className='v5-row-ds'>目录里没有时使用</Text>
               </View>
               <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
             </View>

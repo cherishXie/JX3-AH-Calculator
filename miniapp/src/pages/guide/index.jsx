@@ -5,7 +5,7 @@ import withTheme from '../../components/withTheme';
 import QixiuStickerMascot from '../../components/QixiuStickerMascot';
 import { useStore } from '../../store';
 import { vibrate } from '../../shared/haptics';
-import { applyTheme, getTheme, getThemeMeta } from '../../shared/theme';
+import { applyTheme, getTheme } from '../../shared/theme';
 import { getLaunchTitleSvgUri } from '../../shared/stickerArt';
 import { usePageShare } from '../../shared/share';
 import {
@@ -13,10 +13,10 @@ import {
 } from '../../shared/guideConfig';
 
 const THEME_PILLS = [
-  { id: 'peach', name: '暖杏奶桃', bg: '#fff0b5' },
-  { id: 'sticker', name: '萌贴晴空', bg: '#d4eeff' },
-  { id: 'parchment', name: '漫展明昼', bg: '#e5efff' },
-  { id: 'kawaii', name: '软萌甜心', bg: '#ffd6e8' }
+  { id: 'peach', name: '暖杏奶桃', dot: '#f4a261' },
+  { id: 'sticker', name: '萌贴晴空', dot: '#5bb6ff' },
+  { id: 'parchment', name: '漫展明昼', dot: '#2458e6' },
+  { id: 'kawaii', name: '软萌甜心', dot: '#ff6fa8' }
 ];
 
 function Guide() {
@@ -26,7 +26,6 @@ function Guide() {
   const entered = useRef(false);
   const timer = useRef(null);
   const theme = getTheme(state);
-  const meta = getThemeMeta(theme);
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const titleUri = useMemo(function () { return getLaunchTitleSvgUri(theme); }, [theme]);
 
@@ -104,32 +103,17 @@ function Guide() {
 
   return (
     <View className='v5-guide-page'>
-      {/* 顶部安全区：左侧跳过胶囊（对齐微信右上角胶囊，永不重叠） */}
+      {/* 顶部安全区：版本标识（避让状态栏与右上角系统胶囊） */}
       <View className='v5-guide-top' style={{ paddingTop: topStyle.paddingTop }}>
-        <View
-          className='v5-guide-skip-inline v5-press'
-          style={{ height: topStyle.pillHeight }}
-          onClick={function () { enter(true); }}
-        >
-          <View className='v5-unskew'>
-            <Text>跳过</Text>
-            <Text className='v5-num' style={{ color: 'var(--primary-ink)', marginLeft: '6rpx' }}>
-              {left > 0 ? left + 's' : ''}
-            </Text>
-          </View>
-        </View>
         <View className='v5-guide-ver'>
-          <Text className='v5-unskew'>苍生铸世 50级</Text>
+          <Text className='v5-unskew'>苍生铸世 · 50级</Text>
         </View>
       </View>
 
-      {/* 居中矢量主舞台：3x/4x Retina 无限锐利、全面屏零裁切、跟随 4 套主题变色 */}
+      {/* 居中矢量主舞台：跟随 4 套主题变色 */}
       <View className='v5-guide-stage'>
         <View className='v5-guide-title-wrap'>
           <Image className='v5-guide-title-svg' src={titleUri} mode='aspectFit' />
-          <View className='v5-guide-sub-pill'>
-            <Text className='v5-unskew'>★ 生活技艺收益对比 · 压价流通实盘 · 17服行情 ★</Text>
-          </View>
         </View>
 
         <View className='v5-guide-hero-card v5-card-featured'>
@@ -144,30 +128,30 @@ function Guide() {
           </View>
           <View className='v5-guide-feats'>
             <View className='v5-guide-feat v5-guide-feat-1'>
-              <View className='v5-guide-feat-badge'><Text className='v5-num'>8路</Text></View>
+              <View className='v5-guide-feat-badge'><Text className='v5-num v5-unskew'>8路</Text></View>
               <View className='v5-guide-feat-tx'>
                 <Text className='v5-guide-feat-t'>精力收益对比</Text>
-                <Text className='v5-guide-feat-s'>扣48h压价 · 避冷门死水</Text>
+                <Text className='v5-guide-feat-s'>8路同尺 · 实战扣压价</Text>
               </View>
             </View>
             <View className='v5-guide-feat v5-guide-feat-2'>
-              <View className='v5-guide-feat-badge'><Text className='v5-num'>6级</Text></View>
+              <View className='v5-guide-feat-badge'><Text className='v5-num v5-unskew'>6级</Text></View>
               <View className='v5-guide-feat-tx'>
                 <Text className='v5-guide-feat-t'>五行石精炼</Text>
-                <Text className='v5-guide-feat-s'>3D五行石 · 7/8级保本线</Text>
+                <Text className='v5-guide-feat-s'>1–8级校价 · 剥离保本</Text>
               </View>
             </View>
             <View className='v5-guide-feat v5-guide-feat-3'>
-              <View className='v5-guide-feat-badge'><Text>★</Text></View>
+              <View className='v5-guide-feat-badge'><Text className='v5-unskew'>★</Text></View>
               <View className='v5-guide-feat-tx'>
                 <Text className='v5-guide-feat-t'>收藏关注 · 晋秩</Text>
-                <Text className='v5-guide-feat-s'>心理好价 · 1→50突破</Text>
+                <Text className='v5-guide-feat-s'>好价提醒 · 1→50晋秩</Text>
               </View>
             </View>
           </View>
         </View>
 
-        {/* 4 套精选浅色主题糖豆签（启动页即点即切） */}
+        {/* 4 套精选浅色主题切换签 */}
         <View className='v5-guide-themes'>
           {THEME_PILLS.map(function (tp) {
             const on = theme === tp.id;
@@ -175,37 +159,29 @@ function Guide() {
               <View
                 key={tp.id}
                 className={'v5-guide-theme-pill v5-press' + (on ? ' on' : '')}
-                style={on ? undefined : { background: tp.bg }}
                 onClick={function () { pickTheme(tp.id); }}
               >
-                <Text className='v5-unskew'>{tp.name}</Text>
+                <View className='v5-unskew' style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6rpx' }}>
+                  <View className='v5-guide-theme-dot' style={{ background: tp.dot }} />
+                  <Text>{tp.name}</Text>
+                </View>
               </View>
             );
           })}
         </View>
       </View>
 
-      {/* 底部原生主操作卡 */}
-      <View className='v5-guide-panel v5-card-featured' style={{ marginBottom: 0 }}>
-        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx' }}>
-          <Text className='v5-title-md'>精力做什么 · 苍生铸世 50 级</Text>
-          <Text className='v5-pill info'>
-            <Text className='v5-unskew'>{meta.name}</Text>
-          </Text>
-        </View>
-        <Text className='v5-sub' style={{ marginTop: '8rpx' }}>
-          17 服实时物价 · 制造/采集/五行石同尺对比 · 流通与压价实盘折算
-        </Text>
-
+      {/* 底部单主行动入口 */}
+      <View style={{ position: 'relative', zIndex: 10 }}>
         {GUIDE_AD_ENABLED && GUIDE_AD_UNIT_ID ? (
-          <View style={{ marginTop: '14rpx', borderRadius: '16rpx', overflow: 'hidden' }}>
+          <View style={{ marginBottom: '16rpx', borderRadius: '16rpx', overflow: 'hidden' }}>
             <Ad unitId={GUIDE_AD_UNIT_ID} adType='banner' adTheme='white' />
           </View>
         ) : null}
 
         <View
           className='v5-btn v5-btn-block v5-press'
-          style={{ marginTop: '18rpx', minHeight: '84rpx' }}
+          style={{ minHeight: '86rpx' }}
           onClick={function () { enter(true); }}
         >
           <Text className='v5-unskew-lg'>

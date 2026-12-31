@@ -4,6 +4,7 @@ import { Image, Text, View } from '@tarojs/components';
 import { vibrate } from '../shared/haptics';
 import {
   QIXIU_AUTO_CYCLE_MS,
+  QIXIU_BOOT_FALLBACK_SRC,
   cycleQixiuMascot,
   getActiveQixiuMascot,
   peekNextQixiuMascot,
@@ -17,10 +18,8 @@ const IS_XHS = process.env.TARO_ENV === 'xhs';
 let marketSubpkgMounted = process.env.TARO_ENV !== 'weapp';
 let marketMountPromise = null;
 
-function ensureMarketSubpackage() {
-  if (marketSubpkgMounted) return Promise.resolve(true);
-  if (marketMountPromise) return marketMountPromise;
-  marketMountPromise = new Promise(function (resolve) {
+function tryMountMarketOnce() {
+  return new Promise(function (resolve) {
     try {
       // eslint-disable-next-line no-undef
       if (typeof __non_webpack_require__ !== 'undefined' && typeof __non_webpack_require__.async === 'function') {
@@ -29,8 +28,7 @@ function ensureMarketSubpackage() {
           marketSubpkgMounted = true;
           resolve(true);
         }, function () {
-          marketSubpkgMounted = true;
-          resolve(true);
+          resolve(false);
         });
         return;
       }
@@ -41,16 +39,36 @@ function ensureMarketSubpackage() {
           marketSubpkgMounted = true;
           resolve(true);
         }, function () {
-          marketSubpkgMounted = true;
-          resolve(true);
+          resolve(false);
         });
         return;
       }
-    } catch (e) { /* 回退 preloadRule */ }
-    setTimeout(function () {
-      marketSubpkgMounted = true;
-      resolve(true);
-    }, 120);
+    } catch (e) { /* 回退重试 */ }
+    resolve(false);
+  });
+}
+
+function ensureMarketSubpackage() {
+  if (marketSubpkgMounted) return Promise.resolve(true);
+  if (marketMountPromise) return marketMountPromise;
+  marketMountPromise = new Promise(function (resolve) {
+    let attempts = 0;
+    function step() {
+      attempts += 1;
+      tryMountMarketOnce().then(function (ok) {
+        if (ok) {
+          resolve(true);
+          return;
+        }
+        if (attempts < 6) {
+          setTimeout(step, 600);
+        } else {
+          marketMountPromise = null;
+          resolve(false);
+        }
+      });
+    }
+    step();
   });
   return marketMountPromise;
 }
@@ -58,8 +76,8 @@ function ensureMarketSubpackage() {
 /**
  * 同款「七秀十大校服小人」动态看板娘：
  * - 待机：脚底锚点呼吸微摆 + 呼吸软影 + 错峰飘浮气泡 + 星芒闪烁
- * - 换装：预加载下一套 WebP（零闪白），点击或 15s 自动旋身换装 + 3 枚星瓣微粒
- * - 分包零主包增量：贴纸位于 market 分包，冷启动异步挂载 + 失败重试兜底
+ * - 换装：预加载下一套 PNG（零闪白），点击或 15s 自动旋身换装 + 3 枚星瓣微粒
+ * - 真机零空白保障：主包内置轻量 qx_boot.png 0ms 首屏秒显；market 分包就绪后无缝切换 10 套校服轮播
  */
 export default function QixiuStickerMascot(props) {
   const variant = props.variant || 'peach';
@@ -75,10 +93,12 @@ export default function QixiuStickerMascot(props) {
   const [cycleSeed, setCycleSeed] = useState(0);
   const [subpkgReady, setSubpkgReady] = useState(marketSubpkgMounted);
   const [imgRetry, setImgRetry] = useState(0);
+  const [fallbackToBoot, setFallbackToBoot] = useState(false);
 
   const switchingRef = useRef(false);
   const outTimerRef = useRef(null);
   const inTimerRef = useRef(null);
+  const retryTimerRef = useRef(null);
   const lastRefreshRef = useRef(refreshTrigger);
   const variantRef = useRef(variant);
   variantRef.current = variant;
@@ -96,16 +116,28 @@ export default function QixiuStickerMascot(props) {
       clearTimeout(inTimerRef.current);
       inTimerRef.current = null;
     }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
   }, []);
 
   useEffect(function () {
     if (subpkgReady) return;
     let alive = true;
-    ensureMarketSubpackage().then(function () {
-      if (alive) setSubpkgReady(true);
+    ensureMarketSubpackage().then(function (ok) {
+      if (alive && ok) {
+        setSubpkgReady(true);
+        setFallbackToBoot(false);
+      }
     });
     return function () { alive = false; };
   }, [subpkgReady]);
+
+  useEffect(function () {
+    setFallbackToBoot(false);
+    setImgRetry(0);
+  }, [activeMascot.id]);
 
   useEffect(function () {
     const unsub = subscribeQixiuMascotChange(function () {
@@ -158,18 +190,25 @@ export default function QixiuStickerMascot(props) {
   const bubbleText = bubbleTextOverride || (mood === 'rally' ? activeMascot.rallyBubble : activeMascot.cheerBubble);
   const spritePhaseCls = phase === 'spin-out' ? 'v21-qx-sprite-out' : phase === 'spin-in' ? 'v21-qx-sprite-in' : 'v21-qx-sprite-idle';
   const bubblePhaseCls = phase === 'spin-out' ? 'v21-qx-bubble-out' : phase === 'spin-in' ? 'v21-qx-bubble-in' : 'v21-qx-bubble-idle';
+  const useBoot = !subpkgReady || fallbackToBoot;
+  const displaySrc = useBoot ? QIXIU_BOOT_FALLBACK_SRC : activeMascot.src;
 
   function handleImageError() {
-    if (imgRetry >= 2) return;
-    setTimeout(function () {
+    if (useBoot) return;
+    setFallbackToBoot(true);
+    if (imgRetry >= 4) return;
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(function () {
+      retryTimerRef.current = null;
       setImgRetry(function (n) { return n + 1; });
-    }, 450);
+      setFallbackToBoot(false);
+    }, 650);
   }
 
   return (
     <View
       className={'v21-qx-stage' + (size === 'compact' ? ' v21-qx-stage-compact' : '')}
-      hoverClass='v5-press'
+      hoverClass='v5-press-hover'
       onClick={function () { performSpinSwitch(true); }}
     >
       <View className={'v21-qx-bubble ' + bubblePhaseCls}>
@@ -192,15 +231,15 @@ export default function QixiuStickerMascot(props) {
           <View className='v21-qx-fallback'>
             <Text className='v21-qx-fallback-t'>{activeMascot.tier}</Text>
           </View>
-        ) : subpkgReady ? (
+        ) : (
           <Image
-            key={activeMascot.id + '-' + imgRetry}
+            key={(useBoot ? 'boot' : activeMascot.id) + '-' + imgRetry}
             className={'v21-qx-sprite' + (size === 'compact' ? ' v21-qx-sprite-compact' : '')}
-            src={activeMascot.src}
+            src={displaySrc}
             mode='aspectFit'
             onError={handleImageError}
           />
-        ) : null}
+        )}
       </View>
 
       {!IS_XHS && subpkgReady ? (

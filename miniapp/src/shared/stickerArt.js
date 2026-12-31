@@ -1,6 +1,7 @@
 /**
  * 同款「七秀十大经典校服」动态贴纸看板娘 & 3 层模切双描边标题资产管理
- * - 10 套透明 WebP 存放于 market 分包（market/assets/stickers/qx_01..10.webp），主包 0 B 增量
+ * - 10 套透明 PNG 存放于 market 分包（market/assets/stickers/qx_01..10.png），真机免 webp 标志全端兼容
+ * - 主包内置 1 张轻量兜底 PNG（assets/stickers/qx_boot.png），确保冷启动与弱网分包挂载期间 0ms 必显
  * - 模切大字标纯内联矢量 SVG Data-URI，主包 0 B 图片增量
  */
 import Taro from '@tarojs/taro';
@@ -9,6 +10,11 @@ import { svgToDataUri } from './icons';
 const STORAGE_KEY = 'jx3_qixiu_mascot_v5';
 export const QIXIU_AUTO_CYCLE_MS = 15000;
 const mascotListeners = new Set();
+
+export const QIXIU_BOOT_FALLBACK_SRC =
+  process.env.TARO_ENV === 'h5'
+    ? './assets/stickers/qx_boot.png'
+    : '/assets/stickers/qx_boot.png';
 
 export function subscribeQixiuMascotChange(listener) {
   mascotListeners.add(listener);
@@ -20,9 +26,9 @@ export function subscribeQixiuMascotChange(listener) {
 export function getQixiuStickerUrl(id) {
   const safe = /^[0-9]{2}$/.test(id) ? id : '01';
   if (process.env.TARO_ENV === 'h5') {
-    return './market/assets/stickers/qx_' + safe + '.webp';
+    return './market/assets/stickers/qx_' + safe + '.png';
   }
-  return '/market/assets/stickers/qx_' + safe + '.webp';
+  return '/market/assets/stickers/qx_' + safe + '.png';
 }
 
 export const QIXIU_MASCOT_LIST = [

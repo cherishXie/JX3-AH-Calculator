@@ -22,7 +22,9 @@ export default function ShareButton(props) {
     <Button
       id={props.id}
       openType='share'
-      hoverClass='none'
+      hoverClass='v5-share-hover'
+      hoverStartTime={10}
+      hoverStayTime={70}
       data-share={props.scene || ''}
       className={cls}
       style={props.style}

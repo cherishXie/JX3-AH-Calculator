@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro';
 import { DATA } from '../shared/engine';
 
 export default function DataNote(props) {
+  if (!props.show) return null;
   return (
     <View className='data-note'>
       <Text>数据 {DATA.meta.catalogVersion} · {DATA.recipes.length} 配方 · </Text>

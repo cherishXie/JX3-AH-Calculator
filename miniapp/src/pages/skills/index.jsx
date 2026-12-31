@@ -7,6 +7,7 @@ import BasketBar from '../../components/BasketBar';
 import PriceKeypadSheet from '../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../components/WatchDetailSheet';
 import Sheet from '../../components/Sheet';
+import Seg from '../../components/Seg';
 import Toggle from '../../components/Toggle';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
@@ -299,37 +300,6 @@ function Skills() {
         })}
       </ScrollView>
 
-      {/* 制造暴击与计价口径快控条 */}
-      {sk.type === 'craft' ? (
-        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8rpx', marginBottom: '12rpx', flexWrap: 'wrap' }}>
-          <View style={{ display: 'flex', gap: '6rpx' }}>
-            {CRIT_TIERS.map(function (t) {
-              const on = Math.round(t.value * 100) === critPct;
-              return (
-                <View
-                  key={t.short}
-                  className={'v5-pill v5-press ' + (on ? 'stamp' : '')}
-                  style={on ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface)', color: 'var(--ink-2)' }}
-                  onClick={function () { vibrate('light', hapticsOn); actions.setCritRate(t.value); }}
-                >
-                  <Text className='v5-unskew'>{t.short}暴击</Text>
-                </View>
-              );
-            })}
-          </View>
-          <View
-            className={'v5-pill v5-press ' + (realizableMode ? 'pos' : 'warn')}
-            onClick={function () {
-              vibrate('light', hapticsOn);
-              const next = actions.setRealizableMode(!realizableMode);
-              Taro.showToast({ title: next ? '已切实战扣48h压价' : '已切账面挂牌', icon: 'none' });
-            }}
-          >
-            <Text className='v5-unskew'>{realizableMode ? '实战扣压价 ✓' : '账面挂牌'}</Text>
-          </View>
-        </View>
-      ) : null}
-
       {/* 本艺高流首选焦点卡 */}
       {best ? (
         <View className='v5-card-featured'>
@@ -345,7 +315,7 @@ function Skills() {
                 {best.recipe.name}
               </Text>
               <Text className={'v5-num ' + (best.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '25rpx', fontWeight: 800, marginTop: '6rpx' }}>
-                {best.calc.missing ? '待补价' : (realizableMode && sk.type === 'craft' ? '实战 ' : '') + fmtSigned(best.calc.perEnergy, 2) + ' 金/点' + (sk.type === 'craft' && best.calc.circ ? (' · 穿价' + best.calc.circ.fill48 + '% · 压价' + fmt(best.calc.slipRate * 100, 1) + '%') : '')}
+                {best.calc.missing ? '待补价' : fmtSigned(best.calc.perEnergy, 2) + ' 金/精' + (sk.type === 'craft' ? (' · ' + critPct + '%暴击 · ' + (realizableMode ? '实战' : '账面')) : '')}
               </Text>
             </View>
             <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flexShrink: 0 }}>
@@ -373,46 +343,53 @@ function Skills() {
         <Input
           className='v2-input'
           value={q}
-          placeholder={subTab === 'recipes' ? ('搜索' + sk.name + '配方 / 产物，点星关注') : ('搜索' + sk.name + '成品 / 材料，点星关注')}
+          placeholder={'搜索' + sk.name + (subTab === 'recipes' ? '配方或产物' : '成品或材料')}
           placeholderStyle={'color:' + meta.muted}
           onInput={function (e) { setQ(e.detail.value); }}
         />
         {subTab === 'recipes' ? (
-          <View className={'v2-filter-btn' + (tier || onlyProfit || onlyComplete ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
-            <Image className='v5-ico-sm' src={filterIcon} mode='aspectFit' />
-            <Text>筛选</Text>
+          <View className={'v2-filter-btn v5-press' + (tier || onlyProfit || onlyComplete ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
+            <View className='v5-unskew'>
+              <Image className='v5-ico-sm' src={filterIcon} mode='aspectFit' />
+              <Text>筛选{sk.type === 'craft' ? '·' + critPct + '%' : ''}</Text>
+            </View>
           </View>
         ) : null}
       </View>
 
-      <View className='v5-seg' style={{ marginTop: '16rpx' }}>
-        <View className={'v5-seg-it' + (subTab === 'recipes' ? ' on' : '')} onClick={function () { setSubTab('recipes'); }}>
-          配方与收益 ({filtered.length})
-        </View>
-        <View className={'v5-seg-it' + (subTab === 'materials' ? ' on' : '')} onClick={function () { setSubTab('materials'); }}>
-          本艺物品 ({filteredItems.length})
-        </View>
-      </View>
+      <Seg
+        style={{ marginTop: '16rpx' }}
+        value={subTab}
+        options={[
+          { value: 'recipes', label: '配方与收益 (' + filtered.length + ')' },
+          { value: 'materials', label: '本艺物品 (' + filteredItems.length + ')' }
+        ]}
+        onChange={setSubTab}
+      />
 
       {subTab === 'recipes' ? (
         <View style={{ marginTop: '16rpx' }}>
-          <View className='v5-chip-row' style={{ marginBottom: '14rpx' }}>
-            {sk.type === 'craft' && liquidCount > 0 ? (
-              <View className={'v5-chip v5-press' + (effectiveScope === 'liquid' ? ' on' : '')} onClick={function () { setScopeMode('liquid'); }}>
-                <Text className='v5-unskew'>高流主力 {liquidCount}</Text>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '12rpx', marginBottom: '14rpx' }}>
+            <ScrollView scrollX showScrollbar={false} style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap' }}>
+              <View style={{ display: 'inline-flex', alignItems: 'center', gap: '10rpx', padding: '4rpx 2rpx' }}>
+                {sk.type === 'craft' && liquidCount > 0 ? (
+                  <View className={'v5-chip v5-chip-xs v5-press' + (effectiveScope === 'liquid' ? ' on' : '')} onClick={function () { setScopeMode('liquid'); }}>
+                    <Text className='v5-unskew'>主力 {liquidCount}</Text>
+                  </View>
+                ) : null}
+                <View className={'v5-chip v5-chip-xs v5-press' + (effectiveScope === 'ab' ? ' on' : '')} onClick={function () { setScopeMode('ab'); }}>
+                  <Text className='v5-unskew'>可做 {grades.A + grades.B + grades.G}</Text>
+                </View>
+                <View className={'v5-chip v5-chip-xs v5-press' + (effectiveScope === 'all' ? ' on' : '')} onClick={function () { setScopeMode('all'); }}>
+                  <Text className='v5-unskew'>全部 {rows.length}</Text>
+                </View>
+                <View className={'v5-chip v5-chip-xs v5-press' + (effectiveScope === 'fav' ? ' on' : '')} onClick={function () { setScopeMode('fav'); }}>
+                  <Text className='v5-unskew'>★ 关注 {favRecipeCount}</Text>
+                </View>
               </View>
-            ) : null}
-            <View className={'v5-chip v5-press' + (effectiveScope === 'ab' ? ' on' : '')} onClick={function () { setScopeMode('ab'); }}>
-              <Text className='v5-unskew'>可做/谨慎 {grades.A + grades.B + grades.G}</Text>
-            </View>
-            <View className={'v5-chip v5-press' + (effectiveScope === 'all' ? ' on' : '')} onClick={function () { setScopeMode('all'); }}>
-              <Text className='v5-unskew'>含冷门 {rows.length}</Text>
-            </View>
-            <View className={'v5-chip v5-press' + (effectiveScope === 'fav' ? ' on' : '')} onClick={function () { setScopeMode('fav'); }}>
-              <Text className='v5-unskew'>★ 已关注 {favRecipeCount}</Text>
-            </View>
-            <View className='v5-chip v5-press' onClick={function () { Taro.navigateTo({ url: '/pages/recipe/index?new=1&skill=' + sk.id }); }}>
-              <Text className='v5-unskew'>＋ 新增</Text>
+            </ScrollView>
+            <View className='v5-act-pill v5-press' onClick={function () { Taro.navigateTo({ url: '/pages/recipe/index?new=1&skill=' + sk.id }); }}>
+              <Text className='v5-unskew'>＋ 新配方</Text>
             </View>
           </View>
 
@@ -453,8 +430,8 @@ function Skills() {
                     </View>
                     <Text className='v5-row-ds'>
                       {sk.type === 'craft' && circ
-                        ? ('穿价' + circ.fill48 + '% · 压价' + fmt(c.slipRate * 100, 1) + '% · 回本' + beText + ' · 成本' + fmt(c.totalCost, 0))
-                        : (r.tier.name + ' · 成本 ' + fmt(c.totalCost, 0) + ' · ' + fmtInt(c.energy) + ' 精力 · 利润 ' + fmtSigned(c.profit, 0))}
+                        ? ('成本 ' + fmt(c.totalCost, 0) + ' 金 · 回本 ' + beText)
+                        : (r.tier.name + ' · ' + fmtInt(c.energy) + ' 精力')}
                     </Text>
                   </View>
                   <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
@@ -477,7 +454,7 @@ function Skills() {
             ) : null}
           </View>
           {filtered.length > visible.length ? (
-            <View className='v5-btn v5-btn-soft v5-btn-block' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
               <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {filtered.length}</Text>
             </View>
           ) : null}
@@ -525,7 +502,7 @@ function Skills() {
                       <Text className={'v5-pill ' + lb.cls}><Text className='v5-unskew'>{lb.text}</Text></Text>
                     </View>
                     <Text className='v5-row-ds'>
-                      {entry.roleGroup === 'product' ? (sk.type === 'gather' ? '采集产出' : '成品') : '材料'} · 点行看7日区间与比价 ›
+                      {entry.roleGroup === 'product' ? (sk.type === 'gather' ? '采集产出' : '成品') : '所需材料'}
                     </Text>
                   </View>
                   <View
@@ -548,7 +525,7 @@ function Skills() {
             ) : null}
           </View>
           {filteredItems.length > visibleItems.length ? (
-            <View className='v5-btn v5-btn-soft v5-btn-block' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
               <Text className='v5-unskew-lg'>加载更多 · {visibleItems.length} / {filteredItems.length}</Text>
             </View>
           ) : null}
@@ -559,16 +536,51 @@ function Skills() {
 
       <Sheet
         open={showFilter}
-        title='筛选配方'
+        title='筛选与计价口径'
         onClose={function () { setShowFilter(false); }}
-        footer={<View className='v5-btn v5-btn-block' onClick={function () { setShowFilter(false); }}><Text className='v5-unskew-lg'>查看 {filtered.length} 条结果</Text></View>}
+        footer={[
+          <View key='reset' className='v5-btn v5-btn-soft v5-press' style={{ flex: 1 }} onClick={resetFilter}>
+            <Text className='v5-unskew-lg'>清空筛选</Text>
+          </View>,
+          <View key='ok' className='v5-btn v5-press' style={{ flex: 1.6 }} onClick={function () { setShowFilter(false); }}>
+            <Text className='v5-unskew-lg'>查看 {filtered.length} 条结果</Text>
+          </View>
+        ]}
       >
+        {sk.type === 'craft' ? (
+          <View style={{ marginBottom: '18rpx' }}>
+            <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>制造暴击档位</View>
+            <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10rpx' }}>
+              {CRIT_TIERS.map(function (t) {
+                const on = Math.round(t.value * 100) === critPct;
+                return (
+                  <View
+                    key={t.short}
+                    className={'v5-chip v5-chip-xs v5-press' + (on ? ' on' : '')}
+                    style={{ minHeight: '60rpx', padding: '0 6rpx' }}
+                    onClick={function () { vibrate('light', hapticsOn); actions.setCritRate(t.value); }}
+                  >
+                    <Text className='v5-unskew'>{t.short}</Text>
+                  </View>
+                );
+              })}
+            </View>
+            <View style={{ marginTop: '12rpx' }}>
+              <Toggle
+                label='实战到手（扣除 48h 压价）'
+                value={realizableMode}
+                onChange={function (v) { vibrate('light', hapticsOn); actions.setRealizableMode(v); }}
+              />
+            </View>
+            <View className='divider' />
+          </View>
+        ) : null}
         <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>品阶</View>
         <Picker mode='selector' range={tierNames} value={tierIdx}
           onChange={function (e) { const i = Number(e.detail.value); setTier(i === 0 ? '' : String(DATA.tiers[i - 1].id)); }}>
-          <View className='v5-search' style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: 700 }}>{tierIdx === 0 ? '全部品阶' : DATA.tiers[tierIdx - 1].name}</Text>
-            <Text className='v5-muted'>▾</Text>
+          <View className='picker'>
+            <Text>{tierIdx === 0 ? '全部品阶' : DATA.tiers[tierIdx - 1].name}</Text>
+            <Text className='arrow'>▾</Text>
           </View>
         </Picker>
         <View style={{ marginTop: '18rpx' }}>
@@ -577,7 +589,6 @@ function Skills() {
         <View style={{ marginTop: '10rpx' }}>
           <Toggle label='仅看数据完整（排除缺价）' value={onlyComplete} onChange={setOnlyComplete} />
         </View>
-        <View className='v5-btn v5-btn-soft v5-btn-sm' style={{ marginTop: '20rpx' }} onClick={resetFilter}><Text className='v5-unskew-lg'>清空筛选</Text></View>
       </Sheet>
 
       <WatchDetailSheet

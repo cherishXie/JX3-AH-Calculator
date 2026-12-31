@@ -7,6 +7,7 @@ const copyPatterns = [
 
 if (env !== 'xhs') {
   copyPatterns.push(
+    { from: 'src/assets/stickers', to: outputRoot + '/assets/stickers' },
     { from: 'src/market/assets/stickers', to: outputRoot + '/market/assets/stickers' },
     { from: 'src/market/stickers-ready.js', to: outputRoot + '/market/stickers-ready.js' },
     {

@@ -43,6 +43,10 @@ export function getMarketCatalog() {
   return active;
 }
 
+export function hydrateMarketCatalog(raw) {
+  return applyMarketCatalog(raw);
+}
+
 export function subscribeMarketCatalog(fn) {
   listeners.add(fn);
   return function () { listeners.delete(fn); };

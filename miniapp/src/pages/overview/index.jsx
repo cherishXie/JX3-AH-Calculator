@@ -6,6 +6,8 @@ import StageHeader from '../../components/StageHeader';
 import QixiuStickerMascot from '../../components/QixiuStickerMascot';
 import BasketBar from '../../components/BasketBar';
 import Sheet from '../../components/Sheet';
+import Seg from '../../components/Seg';
+import Toggle from '../../components/Toggle';
 import DataNote from '../../components/DataNote';
 import ShareButton from '../../components/ShareButton';
 import { syncRemotePrices } from '../../shared/remotePrices';
@@ -13,7 +15,6 @@ import { isCloudConfigured } from '../../shared/cloudConfig';
 import { useStore, getState } from '../../store';
 import { statsOf, isMarketFresh, findServer } from '../../shared/engine';
 import { CRIT_TIERS, buildEnergyComparison, buildSkillPortfolioBasket } from '../../shared/energyCompare';
-import { CIRCULATION_META } from '../../shared/circulation';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
 import { buildWatchlist, favKeyOf, isFavorited, fmtCompact } from '../../shared/watchlist';
 import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
@@ -57,6 +58,11 @@ function Overview() {
 
   const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
   const refreshIcon = useMemo(function () { return getIconUri('refresh', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const slidersIcon = useMemo(function () { return getIconUri('sliders', meta.primaryInk, meta.iconStroke); }, [meta.primaryInk, meta.iconStroke]);
+  const toolSlidersIcon = useMemo(function () { return getIconUri('sliders', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const toolTrendIcon = useMemo(function () { return getIconUri('trend', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const toolServerIcon = useMemo(function () { return getIconUri('tabPrice', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const toolFireIcon = useMemo(function () { return getIconUri('fire', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
   const starIcon = useMemo(function () { return getStarIconUri(true, meta.star, meta.lineStrong, 2); }, [meta.star, meta.lineStrong]);
   const stickerTitleUri = useMemo(function () {
     return isStickerTheme ? getStickerTitleSvgUri(theme, '精力做什么', '收益对比') : '';
@@ -218,14 +224,14 @@ function Overview() {
         }
       />
 
-      {/* 1. 焦点报头（左模切大字标 + 右同款七秀小人 + 暴击/预算/口径双维快控台） */}
+      {/* 1. 焦点报头（左模切大字标 + 右同款七秀小人 + 暴击快控台） */}
       <View className='v5-hero'>
         <View className='v5-hero-row'>
           {isStickerTheme ? (
             <View style={{ flex: 1, minWidth: 0 }}>
               <Image className='v5-sticker-title' src={stickerTitleUri} mode='aspectFit' />
-              <Text style={{ display: 'block', fontSize: '23rpx', fontWeight: 800, color: 'var(--ink-2)', marginTop: '4rpx' }}>
-                {server.name} · {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' + 48h压价' : '（账面）'}
+              <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)', marginTop: '4rpx' }}>
+                {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
               </Text>
             </View>
           ) : (
@@ -234,7 +240,7 @@ function Overview() {
                 <Text className='v5-unskew'>精力做什么 · 收益对比</Text>
               </View>
               <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, marginTop: '12rpx', opacity: 0.92 }}>
-                {server.name} · {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' + 48h压价' : '（账面）'}
+                {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
               </Text>
             </View>
           )}
@@ -249,17 +255,18 @@ function Overview() {
           />
         </View>
 
-        {/* 双维快控台：制造暴击档位 + 精力预算 + 实战/避坑双开关 */}
+        {/* 暴击快控台：1 行单选暴击 + 1 个预算与口径抽屉入口 */}
         <View className='v5-card' style={{ marginTop: '16rpx', marginBottom: 0, padding: '18rpx 18rpx 16rpx' }}>
-          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12rpx' }}>
-            <Text style={{ fontSize: '24rpx', fontWeight: 900 }}>
-              制造暴击档位 <Text style={{ fontWeight: 700, color: 'var(--ink-3)', fontSize: '22rpx' }}>（采集/合石不吃暴击）</Text>
-            </Text>
+          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx', marginBottom: '12rpx' }}>
+            <Text style={{ fontSize: '25rpx', fontWeight: 900 }}>制造暴击</Text>
             <View
-              className={'v5-pill v5-press ' + (!isPresetCrit ? 'pos' : 'warn')}
+              className='v5-act-pill v5-press'
               onClick={function () { vibrate('light', hapticsOn); setShowCritSheet(true); }}
             >
-              <Text className='v5-unskew'>{!isPresetCrit ? ('当前 ' + critPct + '% ✎') : '自定义 ✎'}</Text>
+              <View className='v5-unskew'>
+                <Image className='v5-ico-sm' src={slidersIcon} mode='aspectFit' />
+                <Text>{fmtInt(budget)}精 · {realizableMode ? '实战' : '账面'}{!isPresetCrit ? ' · ' + critPct + '%' : ''} ▾</Text>
+              </View>
             </View>
           </View>
 
@@ -277,32 +284,6 @@ function Overview() {
                 </View>
               );
             })}
-          </View>
-
-          <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10rpx', marginTop: '14rpx', paddingTop: '12rpx', borderTop: '2rpx dashed var(--line)' }}>
-            <View style={{ display: 'flex', gap: '8rpx' }}>
-              {BUDGET_PRESETS.map(function (bp) {
-                const on = budget === bp.v;
-                return (
-                  <View
-                    key={bp.v}
-                    className={'v5-pill v5-press ' + (on ? 'stamp' : '')}
-                    style={on ? { background: 'var(--primary)', color: 'var(--on-primary)' } : { background: 'var(--surface-muted)', color: 'var(--ink-2)' }}
-                    onClick={function () { selectBudget(bp.v); }}
-                  >
-                    <Text className='v5-unskew'>{bp.label}</Text>
-                  </View>
-                );
-              })}
-            </View>
-            <View style={{ display: 'flex', gap: '8rpx' }}>
-              <View className={'v5-pill v5-press ' + (realizableMode ? 'pos' : 'warn')} onClick={toggleRealizable}>
-                <Text className='v5-unskew'>{realizableMode ? '实战扣压价 ✓' : '账面挂牌'}</Text>
-              </View>
-              <View className={'v5-pill v5-press ' + (smartAvoidance ? 'info' : 'warn')} onClick={toggleSmartAvoid}>
-                <Text className='v5-unskew'>{smartAvoidance ? '智能避坑 ✓' : '固定全篮子'}</Text>
-              </View>
-            </View>
           </View>
         </View>
       </View>
@@ -333,7 +314,7 @@ function Overview() {
                   <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6rpx' }}>
                     <Text style={{ fontSize: '24rpx', fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{it.name}</Text>
                     {it.alert ? (
-                      <Text style={{ fontSize: '20rpx', fontWeight: 900, color: it.alert.type === 'low' ? 'var(--ok-ink)' : 'var(--warn-ink)', flexShrink: 0 }}>
+                      <Text style={{ fontSize: '24rpx', fontWeight: 900, color: it.alert.type === 'low' ? 'var(--ok-ink)' : 'var(--warn-ink)', flexShrink: 0 }}>
                         {it.alert.short}
                       </Text>
                     ) : null}
@@ -345,7 +326,7 @@ function Overview() {
                     className='v5-num'
                     style={{
                       display: 'block',
-                      fontSize: '20rpx',
+                      fontSize: '24rpx',
                       fontWeight: 800,
                       marginTop: '4rpx',
                       color: it.change24Pct == null ? 'var(--ink-3)' : it.change24Pct > 0.05 ? 'var(--danger-ink)' : it.change24Pct < -0.05 ? 'var(--ok-ink)' : 'var(--ink-3)'
@@ -365,22 +346,25 @@ function Overview() {
       {/* 2. 核心主卡：8 路精力真实收益对比榜（点行原地手风琴展开 70/30 分仓详卡） */}
       <View className='v5-card-featured' style={{ padding: '22rpx 22rpx 16rpx' }}>
         <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8rpx' }}>
-          <View>
-            <Text style={{ fontSize: '28rpx', fontWeight: 900 }}>
-              8 路精力收益对比 <Text style={{ color: 'var(--primary-ink)' }}>· {critPct}%暴击</Text>
-            </Text>
-            <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-              点任意技艺展开分仓单品与原料关注（{fmtInt(budget)} 精力）
-            </Text>
-          </View>
-          <Text style={{ fontSize: '22rpx', fontWeight: 800, color: 'var(--danger-ink)' }}>┆ 庖丁0本金线</Text>
+          <Text style={{ fontSize: '28rpx', fontWeight: 900 }}>
+            8 路精力收益 <Text style={{ color: 'var(--primary-ink)' }}>· {fmtInt(budget)}精</Text>
+          </Text>
+          <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--danger-ink)' }}>┆ 庖丁线</Text>
         </View>
 
         {cmp.paths.map(function (item, idx) {
           const isOpen = expandedId === item.id;
           const isNeg = item.profit < 0;
           const barW = Math.min(100, Math.max(6, Math.round((Math.abs(item.profit) / maxAbsProfit) * 100)));
-          const fillColor = isNeg ? 'var(--danger-ink)' : item.barColor;
+          const fillCls = isNeg
+            ? 'v5-ec-fill-neg'
+            : idx === 0
+              ? 'v5-ec-fill-top'
+              : item.kind === 'craft'
+                ? 'v5-ec-fill-craft'
+                : item.kind === 'gather'
+                  ? 'v5-ec-fill-gather'
+                  : 'v5-ec-fill-stone';
           const valColor = isNeg ? 'var(--danger-ink)' : (idx === 0 ? 'var(--ok-ink)' : 'var(--ink)');
 
           return (
@@ -403,7 +387,7 @@ function Overview() {
                     <Text className='v5-ec-sub'>{item.sub}</Text>
                   </View>
                   <View className={'v5-ec-track' + (isNeg ? ' v5-ec-track-neg' : '')}>
-                    <View className='v5-ec-fill' style={{ width: barW + '%', background: fillColor }} />
+                    <View className={'v5-ec-fill ' + fillCls} style={{ width: barW + '%' }} />
                     {paodingProfit > 0 ? <View className='v5-ec-anchor' style={{ left: anchorLeftPct + '%' }} /> : null}
                   </View>
                 </View>
@@ -423,19 +407,19 @@ function Overview() {
                 <View className='v5-ec-detail'>
                   <View className='v5-ec-kpi3'>
                     <View className='v5-ec-kpi-box'>
-                      <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>{fmtInt(budget)}精本金</Text>
+                      <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', fontWeight: 700 }}>需本金</Text>
                       <Text className='v5-num' style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, marginTop: '4rpx' }}>
                         {(item.capital / 10000).toFixed(2)}万金
                       </Text>
                     </View>
                     <View className='v5-ec-kpi-box' style={{ background: 'var(--star-bg)' }}>
-                      <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--warn-ink)', fontWeight: 700 }}>回本 / 赢庖丁</Text>
+                      <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--warn-ink)', fontWeight: 700 }}>回本/赢庖丁</Text>
                       <Text className='v5-num' style={{ display: 'block', fontSize: '25rpx', fontWeight: 900, color: 'var(--warn-ink)', marginTop: '4rpx' }}>
                         {item.breakEvenCrit != null ? item.breakEvenCrit + '%' : '—'} / {item.beatGatherCrit != null ? item.beatGatherCrit + '%' : '—'}
                       </Text>
                     </View>
                     <View className='v5-ec-kpi-box' style={{ background: 'var(--mint-bg)' }}>
-                      <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ok-ink)', fontWeight: 700 }}>暴击每+5%</Text>
+                      <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ok-ink)', fontWeight: 700 }}>暴击+5%</Text>
                       <Text className='v5-num' style={{ display: 'block', fontSize: '25rpx', fontWeight: 900, color: 'var(--ok-ink)', marginTop: '4rpx' }}>
                         +{fmtInt(item.deltaPer5Crit)}金
                       </Text>
@@ -448,12 +432,12 @@ function Overview() {
                     </View>
                   ) : item.usedSmartAvoid && item.avoidedItems.length > 0 ? (
                     <View className='v5-ec-alert' onClick={function () { setShowAvoided(!showAvoided); }}>
-                      ⚡ 智能避坑：已自动踢出 {item.avoidedItems.length} 款 {critPct}% 档倒贴品（较全篮子 {fmtSigned(item.fullProfit, 0)}金 多赚 +{fmtInt(item.smartGain)}金）{showAvoided ? ' ▴' : ' · 点此查看 ▾'}
+                      ⚡ 已避坑 {item.avoidedItems.length} 款亏损品（多赚 +{fmtInt(item.smartGain)}金）{showAvoided ? ' ▴' : ' ▾'}
                       {showAvoided ? (
-                        <View style={{ marginTop: '8rpx', fontWeight: 700, fontSize: '22rpx' }}>
+                        <View style={{ marginTop: '8rpx', fontWeight: 700, fontSize: '24rpx' }}>
                           {item.avoidedItems.map(function (av) {
                             const be = av.calc.breakEvenCrit != null ? Math.ceil(av.calc.breakEvenCrit * 100) + '%' : '—';
-                            return '· ' + av.recipe.name + '（' + fmt(av.calc.perEnergy, 2) + '金/精，需≥' + be + '暴击回本）';
+                            return '· ' + av.recipe.name + '（' + fmt(av.calc.perEnergy, 2) + '金/精，需≥' + be + '）';
                           }).join('\n')}
                         </View>
                       ) : null}
@@ -463,35 +447,30 @@ function Overview() {
                   {/* 快销底仓池 */}
                   {item.tierA && item.tierA.length > 0 ? (
                     <View style={{ marginTop: '14rpx' }}>
-                      <View style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text className='v5-pill pos'><Text className='v5-unskew'>快销底仓 · 占 {Math.round(item.wA * 100)}% 精力</Text></Text>
-                        <Text style={{ fontSize: '22rpx', color: 'var(--ink-3)', fontWeight: 700 }}>≤600金快周转</Text>
-                      </View>
-                      {item.tierA.slice(0, 4).map(function (r) {
+                      <Text className='v5-pill pos'><Text className='v5-unskew'>快销底仓 · 占 {Math.round(item.wA * 100)}% 精力</Text></Text>
+                      {item.tierA.slice(0, 3).map(function (r) {
                         const c = r.calc;
                         const circ = c.circ || {};
                         const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
+                        const beTxt = c.breakEvenCrit != null ? Math.round(c.breakEvenCrit * 100) + '%' : '—';
                         return (
                           <View key={r.recipe.id} className='v5-ec-item-card'>
                             <View style={{ flex: 1, minWidth: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
                               <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>{r.recipe.name}</Text>
-                              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                                14天买断{circ.up14}次 · 穿价{circ.fill48}% · 压价{fmt(c.slipRate * 100, 1)}%
+                              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                                买断 {circ.up14} 次 · 回本 {beTxt}
                               </Text>
                             </View>
                             <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
                               <Text className={'v5-num ' + (c.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>
                                 {fmtSigned(c.perEnergy, 2)}/精
                               </Text>
-                              <Text style={{ fontSize: '20rpx', color: 'var(--ink-3)' }}>
-                                回本{c.breakEvenCrit != null ? Math.round(c.breakEvenCrit * 100) + '%' : '—'}
-                              </Text>
                             </View>
                             <View
                               className={'v5-add-mini v5-press' + (inCnt ? ' on' : '')}
                               onClick={function () { addRecipeBasket(r.recipe); }}
                             >
-                              {inCnt ? '×' + inCnt : '＋'}
+                              <Text className='v5-unskew'>{inCnt ? '×' + inCnt : '＋'}</Text>
                             </View>
                           </View>
                         );
@@ -502,35 +481,30 @@ function Overview() {
                   {/* 主力附魔池 */}
                   {item.tierB && item.tierB.length > 0 ? (
                     <View style={{ marginTop: '14rpx' }}>
-                      <View style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text className='v5-pill info'><Text className='v5-unskew'>主力附魔 · 占 {Math.round(item.wB * 100)}% 精力</Text></Text>
-                        <Text style={{ fontSize: '22rpx', color: 'var(--ink-3)', fontWeight: 700 }}>各挂1–2张，卖哪补哪</Text>
-                      </View>
-                      {item.tierB.slice(0, 4).map(function (r) {
+                      <Text className='v5-pill info'><Text className='v5-unskew'>主力附魔 · 占 {Math.round(item.wB * 100)}% 精力</Text></Text>
+                      {item.tierB.slice(0, 3).map(function (r) {
                         const c = r.calc;
                         const circ = c.circ || {};
                         const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
+                        const beTxt = c.breakEvenCrit != null ? Math.round(c.breakEvenCrit * 100) + '%' : '—';
                         return (
                           <View key={r.recipe.id} className='v5-ec-item-card'>
                             <View style={{ flex: 1, minWidth: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
                               <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>{r.recipe.name}</Text>
-                              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                                14天买断{circ.up14}次 · 穿价{circ.fill48}% · 压价{fmt(c.slipRate * 100, 1)}%
+                              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                                买断 {circ.up14} 次 · 回本 {beTxt}
                               </Text>
                             </View>
                             <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
                               <Text className={'v5-num ' + (c.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>
                                 {fmtSigned(c.perEnergy, 2)}/精
                               </Text>
-                              <Text style={{ fontSize: '20rpx', color: 'var(--ink-3)' }}>
-                                回本{c.breakEvenCrit != null ? Math.round(c.breakEvenCrit * 100) + '%' : '—'}
-                              </Text>
                             </View>
                             <View
                               className={'v5-add-mini v5-press' + (inCnt ? ' on' : '')}
                               onClick={function () { addRecipeBasket(r.recipe); }}
                             >
-                              {inCnt ? '×' + inCnt : '＋'}
+                              <Text className='v5-unskew'>{inCnt ? '×' + inCnt : '＋'}</Text>
                             </View>
                           </View>
                         );
@@ -541,8 +515,8 @@ function Overview() {
                   {/* 本艺核心原料点星关注 */}
                   {item.hubMaterials && item.hubMaterials.length > 0 ? (
                     <View className='v5-ec-hub-wrap'>
-                      <Text style={{ fontSize: '22rpx', fontWeight: 900, color: 'var(--warn-ink)' }}>
-                        ★ {item.name}核心原料（点星加入收藏关注）
+                      <Text style={{ fontSize: '24rpx', fontWeight: 900, color: 'var(--warn-ink)' }}>
+                        核心原料
                       </Text>
                       <View className='v5-ec-hub-row'>
                         {item.hubMaterials.map(function (m) {
@@ -553,8 +527,10 @@ function Overview() {
                               className={'v5-ec-hub-pill v5-press' + (starred ? ' on' : '')}
                               onClick={function () { toggleStarItem(m.itemId, m.name); }}
                             >
-                              <Text>{starred ? '★' : '☆'} {m.name}</Text>
-                              <Text className='v5-num'>{fmt(m.price, 1)}金</Text>
+                              <View className='v5-unskew'>
+                                <Text>{starred ? '★' : '☆'} {m.name}</Text>
+                                <Text className='v5-num'>{fmt(m.price, 1)}金</Text>
+                              </View>
                             </View>
                           );
                         })}
@@ -576,8 +552,8 @@ function Overview() {
               {/* 展开详情：采集 30 级实测拆解 */}
               {isOpen && item.kind === 'gather' ? (
                 <View className='v5-ec-detail'>
-                  <Text style={{ display: 'block', fontSize: '23rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
-                    30 级实测模型：{item.formulaDesc}（0 本金 · 扣 {fmtPct(state.settings.taxRate, 0)} 税 · 不受暴击影响）
+                  <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
+                    30 级实测：{item.formulaDesc}
                   </Text>
                   {(item.breakdown || []).map(function (b) {
                     const starred = isFavorited(state, favKeyOf('item', b.itemId));
@@ -585,8 +561,8 @@ function Overview() {
                       <View key={b.itemId} className='v5-ec-item-card'>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>{b.name} ×{fmt(b.qty, 1)}</Text>
-                          <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                            本服单价 {b.missing ? '缺价' : fmt(b.unitPrice, 2) + ' 金'}
+                          <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                            单价 {b.missing ? '缺价' : fmt(b.unitPrice, 2) + ' 金'}
                           </Text>
                         </View>
                         <Text className='v5-num v5-pos' style={{ fontSize: '26rpx', fontWeight: 900 }}>+{fmtInt(b.netGold)}金</Text>
@@ -594,7 +570,7 @@ function Overview() {
                           className={'v5-ec-hub-pill v5-press' + (starred ? ' on' : '')}
                           onClick={function () { toggleStarItem(b.itemId, b.name); }}
                         >
-                          <Text>{starred ? '★ 已关注' : '☆ 关注'}</Text>
+                          <Text className='v5-unskew'>{starred ? '★ 已关注' : '☆ 关注'}</Text>
                         </View>
                       </View>
                     );
@@ -608,8 +584,8 @@ function Overview() {
               {/* 展开详情：合五行石多路线保底锚 */}
               {isOpen && item.kind === 'stone' ? (
                 <View className='v5-ec-detail'>
-                  <Text style={{ display: 'block', fontSize: '23rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
-                    0 技艺门槛保底参照 · 按当前 {server.name} 五行石实时价折算 {fmtInt(budget)} 精力
+                  <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
+                    0 技艺门槛 · 按 {server.name} 时价折算 {fmtInt(budget)} 精力
                   </Text>
                   {(item.routes || []).map(function (rt) {
                     const neg = rt.profit < 0;
@@ -617,15 +593,15 @@ function Overview() {
                       <View key={rt.key} className='v5-ec-item-card'>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>{rt.label}</Text>
-                          <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                            需本金 {fmtInt(rt.capital)} 金 · 单颗耗 {rt.unitEnergy} 精
+                          <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                            本金 {fmtInt(rt.capital)} 金 · {rt.unitEnergy} 精/颗
                           </Text>
                         </View>
                         <View style={{ textAlign: 'right' }}>
                           <Text className={'v5-num ' + (neg ? 'v5-neg' : 'v5-pos')} style={{ display: 'block', fontSize: '26rpx', fontWeight: 900 }}>
                             {fmtSigned(rt.profit, 0)}金
                           </Text>
-                          <Text className='v5-num' style={{ fontSize: '21rpx', color: 'var(--ink-3)' }}>{fmt(rt.perEnergy, 2)}/精</Text>
+                          <Text className='v5-num' style={{ fontSize: '24rpx', color: 'var(--ink-3)' }}>{fmt(rt.perEnergy, 2)}/精</Text>
                         </View>
                       </View>
                     );
@@ -645,7 +621,7 @@ function Overview() {
           );
         })}
 
-        {/* 底部折叠参考：梓匠 · 家园快销（不计入 8 路主榜） */}
+        {/* 底部折叠参考：梓匠 · 家园快销 */}
         <View style={{ marginTop: '10rpx', paddingTop: '14rpx', borderTop: '2rpx dashed var(--line)' }}>
           <View
             className='v5-press'
@@ -653,9 +629,9 @@ function Overview() {
             onClick={function () { vibrate('light', hapticsOn); setShowZijiang(!showZijiang); }}
           >
             <View>
-              <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>梓匠 · 家园快销参考</Text>
-              <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                低频家园家具不计入 8 路主榜 · 高覆盖快销件 {cmp.zijiangRef.count} 款
+              <Text style={{ fontSize: '25rpx', fontWeight: 800, color: 'var(--ink-2)' }}>梓匠 · 家园快销参考</Text>
+              <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                家园快销件 {cmp.zijiangRef.count} 款
               </Text>
             </View>
             <Text className='v5-sec-s'>{showZijiang ? '收起 ▴' : '展开 ›'}</Text>
@@ -669,9 +645,9 @@ function Overview() {
                 return (
                   <View key={r.recipe.id} className='v5-ec-item-card' onClick={function () { openRecipe(r.recipe.id); }}>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 900 }}>{r.recipe.name}</Text>
-                      <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
-                        买断{circ.up14}次 · 穿价{circ.fill48}% · 压价{fmt(c.slipRate * 100, 1)}%
+                      <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>{r.recipe.name}</Text>
+                      <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '2rpx' }}>
+                        买断 {circ.up14} 次 · 穿价 {circ.fill48}%
                       </Text>
                     </View>
                     <Text className={'v5-num ' + (c.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '25rpx', fontWeight: 900 }}>
@@ -680,7 +656,7 @@ function Overview() {
                   </View>
                 );
               }) : (
-                <Text style={{ fontSize: '23rpx', color: 'var(--ink-3)' }}>当前服务器暂无满足高覆盖标准的梓匠快销件。</Text>
+                <Text style={{ fontSize: '24rpx', color: 'var(--ink-3)' }}>暂无满足高覆盖标准的梓匠快销件。</Text>
               )}
               <View className='v5-btn v5-btn-sm v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '12rpx', minHeight: '68rpx' }} onClick={function () { openSkillWorkshop('zijiang'); }}>
                 <Text className='v5-unskew-lg'>进入梓匠工坊 ›</Text>
@@ -690,13 +666,12 @@ function Overview() {
         </View>
       </View>
 
-      {/* 3. 本服多暴击档位速查表（0% / 10%★ / 25% / 50% 点击直切） */}
+      {/* 3. 本服多暴击档位速查表（0% / 10%★ / 25% / 50%） */}
       <View className='v5-card' style={{ padding: '20rpx 20rpx 16rpx' }}>
         <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10rpx' }}>
           <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>
-            {server.name} · 多暴击档位速查（{fmtInt(budget)}精）
+            多暴击档位速查（{fmtInt(budget)}精）
           </Text>
-          <Text style={{ fontSize: '21rpx', color: 'var(--ink-3)', fontWeight: 700 }}>点行秒切档位</Text>
         </View>
 
         <View className='v5-matrix-row head'>
@@ -736,49 +711,85 @@ function Overview() {
           );
         })}
 
-        <Text style={{ display: 'block', fontSize: '21rpx', color: 'var(--ink-3)', marginTop: '10rpx', lineHeight: 1.4 }}>
-          绿色代表跑赢 30 级庖丁（+{fmtInt(paodingProfit)}金），红色代表扣税与压价后倒贴。流通快照：{CIRCULATION_META.latestDate || '最新'}（{CIRCULATION_META.snapshots || 935} 份小时快照）。
+        <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '10rpx', lineHeight: 1.4 }}>
+          绿字跑赢庖丁（+{fmtInt(paodingProfit)}金） · 红字亏损
         </Text>
       </View>
 
-      {/* 4. 高频工具入口条 */}
-      <View style={{ display: 'grid', gridTemplateColumns: IS_WEAPP ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)', gap: '12rpx', marginBottom: '12rpx' }}>
-        <View className='v5-card v5-press' style={{ padding: '18rpx 10rpx', marginBottom: 0, textAlign: 'center' }} onClick={openAnalysis}>
-          <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>收益分析</Text>
-          <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>象限PK</Text>
+      {/* 4. 高频工具入口条（主题化图标按钮） */}
+      <View className={'v5-tool-grid' + (IS_WEAPP ? '' : ' v5-tool-grid-2')}>
+        <View className='v5-tool-btn v5-press' onClick={openAnalysis}>
+          <View className='v5-unskew-lg v5-tool-inner'>
+            <View className='v5-tool-ic v5-tool-ic-1'>
+              <Image className='v5-ico' src={toolSlidersIcon} mode='aspectFit' />
+            </View>
+            <Text className='v5-tool-lbl'>收益分析</Text>
+          </View>
         </View>
         {IS_WEAPP ? (
-          <View className='v5-card v5-press' style={{ padding: '18rpx 10rpx', marginBottom: 0, textAlign: 'center' }} onClick={function () { openPage('/pages/trends/index'); }}>
-            <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>物价走势</Text>
-            <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>历史线</Text>
+          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/trends/index'); }}>
+            <View className='v5-unskew-lg v5-tool-inner'>
+              <View className='v5-tool-ic v5-tool-ic-2'>
+                <Image className='v5-ico' src={toolTrendIcon} mode='aspectFit' />
+              </View>
+              <Text className='v5-tool-lbl'>物价走势</Text>
+            </View>
           </View>
         ) : null}
         {IS_WEAPP ? (
-          <View className='v5-card v5-press' style={{ padding: '18rpx 10rpx', marginBottom: 0, textAlign: 'center' }} onClick={function () { openPage('/pages/server-trends/index'); }}>
-            <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>17服趋势</Text>
-            <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>跨服差</Text>
+          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/server-trends/index'); }}>
+            <View className='v5-unskew-lg v5-tool-inner'>
+              <View className='v5-tool-ic v5-tool-ic-3'>
+                <Image className='v5-ico' src={toolServerIcon} mode='aspectFit' />
+              </View>
+              <Text className='v5-tool-lbl'>17服趋势</Text>
+            </View>
           </View>
         ) : null}
-        <View className='v5-card v5-press' style={{ padding: '18rpx 10rpx', marginBottom: 0, textAlign: 'center' }} onClick={function () { openPage('/pages/breakthrough/index'); }}>
-          <Text style={{ display: 'block', fontSize: '25rpx', fontWeight: 900 }}>晋秩冲级</Text>
-          <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>1→50</Text>
+        <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/breakthrough/index'); }}>
+          <View className='v5-unskew-lg v5-tool-inner'>
+            <View className='v5-tool-ic v5-tool-ic-4'>
+              <Image className='v5-ico' src={toolFireIcon} mode='aspectFit' />
+            </View>
+            <Text className='v5-tool-lbl'>晋秩冲级</Text>
+          </View>
         </View>
       </View>
 
       <DataNote />
       <BasketBar />
 
-      {/* 自定义制造暴击率抽屉 */}
-      <Sheet open={showCritSheet} title='自定义制造暴击率' onClose={function () { setShowCritSheet(false); }}>
-        <View style={{ padding: '6rpx 0 18rpx' }}>
-          <View style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <Text style={{ fontSize: '26rpx', fontWeight: 800 }}>当前制造暴击率</Text>
-            <Text className='v5-num' style={{ fontSize: '42rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>{critPct}%</Text>
+      {/* 暴击与计算口径抽屉 */}
+      <Sheet
+        open={showCritSheet}
+        title='暴击与计算口径'
+        onClose={function () { setShowCritSheet(false); }}
+        footer={
+          <View
+            className='v5-btn v5-btn-block v5-press'
+            style={{ minHeight: '80rpx' }}
+            onClick={function () { setShowCritSheet(false); }}
+          >
+            <Text className='v5-unskew-lg'>完成</Text>
           </View>
-          <Text style={{ display: 'block', fontSize: '23rpx', color: 'var(--ink-3)', marginTop: '6rpx' }}>
-            仅作用于制药/锻造/缝纫/烹饪/梓匠的期望额外产出；采集与合五行石不受制造暴击影响。
+        }
+      >
+        <View style={{ padding: '4rpx 0 12rpx' }}>
+          <Text className='v2-tiny' style={{ marginBottom: '10rpx', fontWeight: 800 }}>精力预算</Text>
+          <Seg
+            value={String(budget)}
+            options={BUDGET_PRESETS.map(function (bp) { return { value: String(bp.v), label: bp.label }; })}
+            onChange={function (v) { selectBudget(Number(v)); }}
+          />
+
+          <View style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '22rpx' }}>
+            <Text style={{ fontSize: '26rpx', fontWeight: 800 }}>制造暴击率</Text>
+            <Text className='v5-num' style={{ fontSize: '40rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>{critPct}%</Text>
+          </View>
+          <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>
+            仅作用于制造技艺，采集与合五行石不受影响。
           </Text>
-          <View style={{ marginTop: '20rpx' }}>
+          <View style={{ marginTop: '14rpx' }}>
             <Slider
               min={0}
               max={60}
@@ -790,7 +801,7 @@ function Overview() {
               onChange={function (e) { selectCrit(Number(e.detail.value) / 100); }}
             />
           </View>
-          <View style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10rpx', marginTop: '14rpx' }}>
+          <View style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '10rpx', marginTop: '12rpx' }}>
             {CUSTOM_CRITS.map(function (pct) {
               const on = pct === critPct;
               return (
@@ -805,12 +816,19 @@ function Overview() {
               );
             })}
           </View>
-          <View
-            className='v5-btn v5-btn-block v5-press'
-            style={{ marginTop: '24rpx', minHeight: '80rpx' }}
-            onClick={function () { setShowCritSheet(false); }}
-          >
-            <Text className='v5-unskew-lg'>完成</Text>
+
+          <View className='divider' />
+          <Toggle
+            label='实战到手（扣除 48h 压价滑点）'
+            value={realizableMode}
+            onChange={toggleRealizable}
+          />
+          <View style={{ marginTop: '8rpx' }}>
+            <Toggle
+              label='智能避坑（剔除当档亏损配方）'
+              value={smartAvoidance}
+              onChange={toggleSmartAvoid}
+            />
           </View>
         </View>
       </Sheet>

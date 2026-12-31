@@ -290,7 +290,7 @@ export default function Stone3DCanvas(props) {
         }}
       >
         <Text style={{ fontSize: '46rpx', fontWeight: 900, color: info.color }}>{level}级</Text>
-        <Text style={{ fontSize: '20rpx', color: 'var(--ink-2)', marginTop: '6rpx' }}>点此精炼</Text>
+        <Text style={{ fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '6rpx' }}>点此精炼</Text>
       </View>
     );
   }
@@ -307,7 +307,6 @@ export default function Stone3DCanvas(props) {
         onTouchEnd={onTouchEnd}
         onClick={props.onTap}
       />
-      <Text style={{ fontSize: '22rpx', fontWeight: 700, color: 'var(--ink-3)', marginTop: '-8rpx' }}>按住五行石 360° 旋转</Text>
     </View>
   );
 }

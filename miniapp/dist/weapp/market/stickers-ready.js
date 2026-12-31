@@ -1,0 +1,1 @@
+module.exports={ready:!0};

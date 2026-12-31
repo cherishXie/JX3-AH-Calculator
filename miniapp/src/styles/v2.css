@@ -4,7 +4,7 @@ page {
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.v2-pressed { transform: scale(0.97); opacity: 0.86; }
+.v2-pressed { transform: var(--press-cur, scale(0.97)); opacity: 0.86; }
 .v2-btn-row { display: flex; gap: 14rpx; flex-wrap: wrap; }
 .v2-btn-row .v2-btn,
 .v2-btn-row .v5-btn { flex: 1; min-width: 190rpx; }
@@ -35,8 +35,8 @@ page {
 .v2-row-ds {
   display: block;
   margin-top: 4rpx;
-  font-size: 23rpx;
-  line-height: 30rpx;
+  font-size: 24rpx;
+  line-height: 32rpx;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -44,7 +44,7 @@ page {
 }
 .v2-row-val { position: relative; z-index: 1; flex-shrink: 0; text-align: right; }
 .v2-row-v { display: block; font-size: 28rpx; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 36rpx; }
-.v2-row-u { display: block; font-size: 21rpx; color: var(--ink-3); line-height: 28rpx; }
+.v2-row-u { display: block; font-size: 24rpx; color: var(--ink-3); line-height: 30rpx; }
 .v2-row-chev { position: relative; z-index: 1; font-size: 28rpx; color: var(--ink-3); flex-shrink: 0; font-weight: 800; }
 .v2-no { position: relative; z-index: 1; width: 40rpx; flex-shrink: 0; text-align: center; font-size: 24rpx; font-weight: 900; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .v2-no.top { color: var(--primary-ink); }

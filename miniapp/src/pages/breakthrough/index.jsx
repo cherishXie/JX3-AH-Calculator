@@ -14,6 +14,7 @@ import {
   isBreakthroughReady, ensureBreakthroughData, subscribeBreakthrough
 } from '../../shared/breakthrough';
 import { fmt, fmtInt, fmtSigned, fmtWan } from '../../shared/format';
+import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri } from '../../shared/icons';
 import { usePageShare, buildPath } from '../../shared/share';
@@ -60,6 +61,7 @@ function Breakthrough() {
   }, [btReady]);
 
   const meta = getThemeMeta(getTheme(state));
+  const hapticsOn = state.settings && state.settings.haptics !== false;
   const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
 
   const result = useMemo(function () {
@@ -90,7 +92,7 @@ function Breakthrough() {
   if (!btReady) {
     return (
       <View className='v5-page bt-page'>
-        <StageHeader back title='晋秩突破 · 1→50' sub='正在载入模型…' />
+        <StageHeader back title='晋秩突破 1→50' />
         <View className='v5-card-featured' style={{ padding: '36rpx 24rpx', textAlign: 'center' }}>
           <Text className='v5-title-md'>正在加载晋秩突破数据…</Text>
           <Text className='v2-tiny' style={{ marginTop: '8rpx' }}>首次加载分包模型后即时展示 1→50 最优路线</Text>
@@ -103,8 +105,7 @@ function Breakthrough() {
     <View className='v5-page bt-page'>
       <StageHeader
         back
-        title='晋秩突破 · 1→50'
-        sub={result.meta.name + ' · ' + strategyLabel(strategy)}
+        title='晋秩突破 1→50'
         right={
           <ShareButton className='v5-nav-icon v5-press'>
             <View className='v5-unskew'>
@@ -115,13 +116,13 @@ function Breakthrough() {
       />
 
       <View className='v5-card-featured'>
-        <Text style={{ display: 'block', fontSize: '23rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
-          {strategy === 'gold' ? '合计净收益（含晋秩材料）' : '冲级总精力'}
+        <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
+          {result.meta.name} · {strategy === 'gold' ? '合计净收益（含晋秩材料）' : '冲级总精力'}
         </Text>
         <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: 'var(--ok-ink)', marginTop: '6rpx' }}>
           {strategy === 'gold' ? (result.enough ? fmtWan(t.total, 2) + ' 金' : '部分缺价') : fmtInt(t.energy) + ' 精力'}
         </Text>
-        <Text className='v5-num' style={{ display: 'block', fontSize: '23rpx', color: 'var(--ink-2)', marginTop: '4rpx' }}>
+        <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '4rpx' }}>
           {fmtInt(t.exp)} 经验 · {fmtInt(t.crafts)} 次 · 突破成本 {fmtWan(t.gateCost, 2)} 金
         </Text>
 
@@ -130,28 +131,34 @@ function Breakthrough() {
             return (
               <View key={node[0]} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <View className={'v4-bt-node' + (idx === 4 ? ' end' : '')}>
-                  {idx === 4 ? '★' : idx + 1}
+                  <Text className='v5-unskew'>{idx === 4 ? '★' : idx + 1}</Text>
                 </View>
-                <Text style={{ fontSize: '22rpx', fontWeight: 800, color: 'var(--ink)', marginTop: '6rpx' }}>{node[0]}</Text>
-                <Text style={{ fontSize: '21rpx', color: 'var(--ink-3)' }}>{node[1]}</Text>
+                <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--ink)', marginTop: '6rpx' }}>{node[0]}</Text>
+                <Text style={{ fontSize: '24rpx', color: 'var(--ink-3)' }}>{node[1]}</Text>
               </View>
             );
           })}
         </View>
       </View>
 
-      <ScrollView scrollX className='st-server-scroll' showScrollbar={false}>
-        <View className='st-server-chips'>
-          {DATA.skills.map(function (s) {
-            return (
-              <View key={s.id} className={'v5-chip v5-press' + (s.id === skillId ? ' on' : '')}
-                style={{ minHeight: '60rpx', padding: '0 20rpx' }}
-                onClick={function () { setSkillId(s.id); setOpen(''); }}>
-                <Text className='v5-unskew'>{s.name}</Text>
+      <ScrollView scrollX className='v5-skills-scroll' scrollIntoView={'bt-' + skillId}>
+        {DATA.skills.map(function (s, idx) {
+          const on = s.id === skillId;
+          const candyCls = 'v5-candy v5-candy-' + ((idx % 5) + 1) + (on ? ' on' : '');
+          return (
+            <View
+              key={s.id}
+              id={'bt-' + s.id}
+              className={'v5-skill-chip v5-press' + (on ? ' on' : '')}
+              onClick={function () { vibrate('light', hapticsOn); setSkillId(s.id); setOpen(''); }}
+            >
+              <View className={candyCls}>
+                <Text className='v5-unskew'>{s.name.slice(0, 1)}</Text>
               </View>
-            );
-          })}
-        </View>
+              <Text className='v5-skill-nm'>{s.name}</Text>
+            </View>
+          );
+        })}
       </ScrollView>
 
       <View style={{ marginTop: '14rpx' }}>
@@ -223,8 +230,8 @@ function Breakthrough() {
             return (
               <View className='bt-row bt-max' key='max'>
                 <View className='bt-row-head'>
-                  <View className='bt-band'><Text>50 级</Text></View>
-                  <View className='bt-main'><Text className='nm'>满级</Text><Text className='ds'>45 级晋秩后继续升级</Text></View>
+                  <View className='bt-band'><View className='bt-band-pill'><Text className='v5-unskew'>50 级</Text></View></View>
+                  <View className='bt-main'><Text className='nm'>满级达成</Text></View>
                 </View>
               </View>
             );
@@ -233,15 +240,15 @@ function Breakthrough() {
           const expanded = open === key;
           return (
             <View className='bt-row' key={key}>
-              <View onClick={function () { toggle(key); }}>
+              <View className='v5-press' onClick={function () { toggle(key); }}>
                 <View className='bt-row-head'>
-                  <View className='bt-band'><Text>{formatRange(row.from, row.to)}</Text></View>
+                  <View className='bt-band'><View className='bt-band-pill'><Text className='v5-unskew'>{formatRange(row.from, row.to)}</Text></View></View>
                   <View className='bt-main'>
                     <Text className='nm'>{row.name}</Text>
                     <Text className='ds'>{row.level ? 'Lv.' + row.level + (isGather ? ' 采集' : ' 配方') + ' · ' : ''}{fmtInt(row.energy)} 精力 ×{fmtInt(row.count)}</Text>
                   </View>
                   <View className='bt-val'>
-                    <Text className={'v v5-num ' + (row.profit > 0 ? 'pos' : row.profit < 0 ? 'neg' : '')}>{fmtSigned(row.profit, 0)}</Text>
+                    <Text className={'v v5-num ' + (row.profit > 0 ? 'v5-pos' : row.profit < 0 ? 'v5-neg' : '')}>{fmtSigned(row.profit, 0)}</Text>
                     <Text className='u'>{fmtInt(row.totalEnergy)} 精力</Text>
                   </View>
                 </View>
@@ -252,17 +259,21 @@ function Breakthrough() {
         }) : <Empty title='暂无可用路线' desc='补齐材料价格后再试。' />}
       </View>
 
-      <View className='v5-sec-h'>
-        <Text className='v5-sec-t'>晋秩突破材料</Text>
-        <Text className='v5-sec-s'>30 / 35 / 40 / 45 级</Text>
-      </View>
-      <View className='v5-card'>
-        {(BT.gates[skillId] || []).map(function (g) {
-          return <GateBlock key={'gate' + g.l} k={'gate' + g.l} gate={result.gates.find(function (x) { return x.level === g.l; }) || { level: g.l, name: g.n, items: [], missingItems: [], cost: null }} open={open} toggle={toggle} full />;
-        })}
-      </View>
+      {!result.routes.length ? (
+        <View>
+          <View className='v5-sec-h'>
+            <Text className='v5-sec-t'>晋秩突破材料</Text>
+            <Text className='v5-sec-s'>30 / 35 / 40 / 45 级</Text>
+          </View>
+          <View className='v5-card'>
+            {(BT.gates[skillId] || []).map(function (g) {
+              return <GateBlock key={'gate' + g.l} k={'gate' + g.l} gate={result.gates.find(function (x) { return x.level === g.l; }) || { level: g.l, name: g.n, items: [], missingItems: [], cost: null }} open={open} toggle={toggle} full />;
+            })}
+          </View>
+        </View>
+      ) : null}
 
-      <DataNote extra={'经验 1→30 共用实测 · 30→50 采集/制造分表 · 30 后 1 精力=2 经验'} />
+      <DataNote />
     </View>
   );
 }
@@ -325,13 +336,13 @@ function GateBlock(props) {
   const expanded = props.open === key;
   return (
     <View className={'bt-gate' + (props.full ? ' full' : '')}>
-      <View className='bt-gate-head' onClick={function () { props.toggle(key); }}>
-        <View className='bt-gate-ic'><Text>{gate.level}</Text></View>
+      <View className='bt-gate-head v5-press' onClick={function () { props.toggle(key); }}>
+        <View className='bt-gate-ic'><Text className='v5-unskew'>{gate.level}</Text></View>
         <View className='bt-main'>
           <Text className='nm'>{gate.name} · {gate.level} 级</Text>
           <Text className='ds'>{gate.items.length} 种材料 · {fmt(gate.cost, 0)} 金{gate.missing ? ' · 缺价' : ''}</Text>
         </View>
-        <Text className='chev'>{expanded ? '▴' : '▾'}</Text>
+        <Text style={{ color: 'var(--primary-ink)', fontSize: '28rpx', fontWeight: 900, marginLeft: '8rpx' }}>{expanded ? '▴' : '▾'}</Text>
       </View>
       {expanded ? (
         <View className='bt-detail'>

@@ -1,15 +1,16 @@
 import withTheme from '../../components/withTheme';
 import { useMemo, useState } from 'react';
-import { View, Text, Image, Picker } from '@tarojs/components';
+import { View, Text, Image, Picker, ScrollView } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
+import Seg from '../../components/Seg';
 import DataNote from '../../components/DataNote';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, rowsOf, median, simulate, sortRows, findServer } from '../../shared/engine';
 import { fmt, fmtInt, fmtSigned, fmtWan } from '../../shared/format';
-import { gradeOf as auditGrade, LANDABILITY_META } from '../../shared/landability';
+import { gradeOf as auditGrade } from '../../shared/landability';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri } from '../../shared/icons';
@@ -87,7 +88,6 @@ function Analysis() {
 
   const visible = sorted.slice(0, limit);
   const doableCount = abRows.length;
-  const positiveCount = abRows.filter(function (r) { return r.calc.profit > 0; }).length;
 
   usePageShare(function () {
     const server = findServer(state, state.serverId) || { name: '本服' };
@@ -116,19 +116,18 @@ function Analysis() {
     <View className='v5-page'>
       <StageHeader
         back
-        title='收益分析 & 配方对比'
-        sub={'暴击 ' + critPct + '% · ' + (realizableMode ? '实战扣压价' : '账面挂牌') + ' · 可做 ' + doableCount}
+        title='精力收益分析'
         right={
           <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx' }}>
             <View
-              className='v5-nav-pill v5-press'
+              className='v5-act-pill v5-press'
               onClick={function () {
                 vibrate('light', hapticsOn);
                 const next = actions.setRealizableMode(!realizableMode);
                 Taro.showToast({ title: next ? '已切实战扣压价' : '已切账面挂牌', icon: 'none' });
               }}
             >
-              <Text className='v5-unskew'>{realizableMode ? '实战' : '账面'}</Text>
+              <Text className='v5-unskew'>{critPct}% · {realizableMode ? '实战 ⇄' : '账面 ⇄'}</Text>
             </View>
             <ShareButton className='v5-nav-icon v5-press'>
               <View className='v5-unskew'>
@@ -162,7 +161,6 @@ function Analysis() {
 
       <View className='v5-sec-h' style={{ marginTop: 0 }}>
         <Text className='v5-sec-t'>成本 × 精力收益象限</Text>
-        <Text className='v5-sec-s'>点击光球看详卡</Text>
       </View>
       <View className='v5-card-featured'>
         <View className='v2-chart'>
@@ -221,7 +219,6 @@ function Analysis() {
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>双配方同口径对比</Text>
-        <Text className='v5-sec-s'>成本与精力对比</Text>
       </View>
       <View className='v5-card'>
         {rA && rB ? (
@@ -260,17 +257,17 @@ function Analysis() {
               const aWin = row[4] ? row[1] >= row[2] : row[1] <= row[2];
               return (
                 <View key={row[0]} style={{ marginTop: '18rpx' }}>
-                  <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '23rpx' }}>
+                  <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx' }}>
                     <Text className='v5-num' style={{ fontWeight: 800, color: aWin ? 'var(--ok-ink)' : 'var(--ink-2)' }}>{row[3](row[1])}</Text>
                     <Text style={{ color: 'var(--ink-3)', fontWeight: 700 }}>{row[0]}</Text>
                     <Text className='v5-num' style={{ fontWeight: 800, color: !aWin ? 'var(--ok-ink)' : 'var(--ink-2)' }}>{row[3](row[2])}</Text>
                   </View>
                   <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10rpx', marginTop: '8rpx' }}>
-                    <View style={{ height: '14rpx', borderRadius: '999rpx', background: 'var(--surface-2)', border: '2rpx solid var(--line)', display: 'flex', justifyContent: 'flex-end', overflow: 'hidden' }}>
-                      <View style={{ width: wA + '%', height: '100%', background: aWin ? 'var(--ok-ink)' : 'var(--line-mid)' }} />
+                    <View className='v5-vs-track v5-vs-track-l'>
+                      <View className={aWin ? 'v5-vs-fill-win' : 'v5-vs-fill-lose'} style={{ width: wA + '%' }} />
                     </View>
-                    <View style={{ height: '14rpx', borderRadius: '999rpx', background: 'var(--surface-2)', border: '2rpx solid var(--line)', overflow: 'hidden' }}>
-                      <View style={{ width: wB + '%', height: '100%', background: !aWin ? 'var(--primary)' : 'var(--line-mid)' }} />
+                    <View className='v5-vs-track'>
+                      <View className={!aWin ? 'v5-vs-fill-win' : 'v5-vs-fill-lose'} style={{ width: wB + '%' }} />
                     </View>
                   </View>
                 </View>
@@ -286,21 +283,41 @@ function Analysis() {
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>完整收益表 ({sorted.length})</Text>
-        <Text className='v5-sec-s' onClick={copyCsv}>复制 CSV</Text>
+        <View style={{ display: 'flex', gap: '10rpx' }}>
+          <View
+            className='v5-act-pill v5-press'
+            onClick={function () {
+              vibrate('light', hapticsOn);
+              setView(view === 'ab' ? 'all' : 'ab');
+              setLimit(PAGE_SIZE);
+            }}
+          >
+            <Text className='v5-unskew'>{view === 'ab' ? '仅可做 ✓' : '含不可做'}</Text>
+          </View>
+          <View className='v5-act-pill v5-press' onClick={copyCsv}>
+            <Text className='v5-unskew'>导出 CSV</Text>
+          </View>
+        </View>
       </View>
-      <View className='v5-chip-row'>
-        <View className={'v5-chip v5-press' + (view === 'ab' ? ' on' : '')} onClick={function () { setView('ab'); }}><Text className='v5-unskew'>可做 / 谨慎</Text></View>
-        <View className={'v5-chip v5-press' + (view === 'all' ? ' on' : '')} onClick={function () { setView('all'); }}><Text className='v5-unskew'>全部（含不可做）</Text></View>
-        {[{ v: 'all', t: '全部' }, { v: 'craft', t: '制造' }, { v: 'gather', t: '采集' }].map(function (t) {
-          return <View key={t.v} className={'v5-chip v5-press' + (type === t.v ? ' on' : '')} onClick={function () { setType(t.v); setLimit(PAGE_SIZE); }}><Text className='v5-unskew'>{t.t}</Text></View>;
-        })}
-      </View>
-      <View className='v5-chip-row' style={{ marginTop: '10rpx' }}>
-        <View className={'v5-chip v5-press' + (!skillId ? ' on' : '')} onClick={function () { setSkillId(''); }}><Text className='v5-unskew'>全部技艺</Text></View>
-        {DATA.skills.map(function (s) {
-          return <View key={s.id} className={'v5-chip v5-press' + (skillId === s.id ? ' on' : '')} onClick={function () { setSkillId(s.id); }}><Text className='v5-unskew'>{s.name}</Text></View>;
-        })}
-      </View>
+      <Seg
+        value={type}
+        options={[{ value: 'all', label: '全部' }, { value: 'craft', label: '制造' }, { value: 'gather', label: '采集' }]}
+        onChange={function (v) { setType(v); setLimit(PAGE_SIZE); }}
+      />
+      <ScrollView scrollX className='st-server-scroll' showScrollbar={false}>
+        <View className='st-server-chips'>
+          <View className={'v5-chip v5-press' + (!skillId ? ' on' : '')} style={{ minHeight: '56rpx', padding: '0 20rpx' }} onClick={function () { setSkillId(''); setLimit(PAGE_SIZE); }}>
+            <Text className='v5-unskew'>全部技艺</Text>
+          </View>
+          {DATA.skills.map(function (s) {
+            return (
+              <View key={s.id} className={'v5-chip v5-press' + (skillId === s.id ? ' on' : '')} style={{ minHeight: '56rpx', padding: '0 20rpx' }} onClick={function () { setSkillId(s.id); setLimit(PAGE_SIZE); }}>
+                <Text className='v5-unskew'>{s.name}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
 
       <View className='v5-card' style={{ marginTop: '14rpx', padding: '6rpx 22rpx' }}>
         {visible.map(function (r) {
@@ -320,7 +337,6 @@ function Analysis() {
                 </View>
                 <Text className='v5-row-ds'>
                   {r.skill.name} · 成本 {fmt(r.calc.totalCost, 0)} · {fmtInt(r.calc.energy)} 精
-                  {circ && r.type === 'craft' ? (' · 穿价' + circ.fill48 + '% · 压价' + fmt(r.calc.slipRate * 100, 1) + '%') : ''}
                 </Text>
               </View>
               <Text className={'v5-num ' + (r.calc.missing ? 'v5-muted' : r.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '27rpx', fontWeight: 900 }}>
@@ -346,7 +362,7 @@ function Analysis() {
         </View>
       ) : null}
 
-      <DataNote extra={'审计快照 ' + (LANDABILITY_META.snapshots || '—') + ' · 可做 ' + doableCount + ' · 盈利 ' + positiveCount} />
+      <DataNote />
 
       <BasketBar />
     </View>

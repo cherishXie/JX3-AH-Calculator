@@ -33,7 +33,7 @@ const TYPE_OPTIONS = [
   { value: 'stone', label: '五行石' }
 ];
 const CHART_THEMES = {
-  peach: { grid: 'rgba(138, 108, 92, 0.16)', label: '#866D5E', line: '#D97B38', fillTop: 'rgba(248, 185, 134, 0.34)', fillBot: 'rgba(248, 185, 134, 0.02)', stroke: '#FFFFFF' },
+  peach: { grid: 'rgba(92, 79, 106, 0.16)', label: '#6e5f7d', line: '#e86f8c', fillTop: 'rgba(255, 143, 171, 0.34)', fillBot: 'rgba(255, 143, 171, 0.02)', stroke: '#FFFFFF' },
   sticker: { grid: 'rgba(116, 128, 178, 0.18)', label: '#6B7490', line: '#2E7CC8', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
   parchment: { grid: 'rgba(17, 19, 26, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
   kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF' }
@@ -490,7 +490,7 @@ function Trends() {
   if (!meta.points) {
     return (
       <View className='v5-page'>
-        <StageHeader back title='物价走势' sub={serverName} />
+        <StageHeader back title='物价走势' />
         <Empty title='暂无物价历史' desc='等待下次快照同步。' />
         <DataNote />
       </View>
@@ -502,7 +502,6 @@ function Trends() {
       <StageHeader
         back
         title='物价走势'
-        sub={serverName + ' · ' + meta.days + ' 天 · ' + meta.points + ' 节点'}
         right={
           <View className='v5-nav-icon v5-press' onClick={refreshTrends}>
             <View className='v5-unskew'>
@@ -515,8 +514,8 @@ function Trends() {
       <View className='v5-card-featured'>
         <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ display: 'block', fontSize: '23rpx', fontWeight: 800, color: 'var(--primary-ink)' }}>
-              {meta.sourceLabel}{focusItem ? ' · ' + focusItem.skillName : ''}
+            <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--primary-ink)' }}>
+              {serverName}{focusItem ? ' · ' + focusItem.skillName : ' · ' + meta.sourceLabel}
             </Text>
             <Text className='v5-title-lg' style={{ marginTop: '4rpx', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {focusItem ? focusItem.name : '本服物价'}
@@ -539,13 +538,13 @@ function Trends() {
           ) : null}
         </View>
         <Text className='v2-tiny' style={{ marginTop: '6rpx' }}>
-          {serverName} · {allItems.length} 个物品 · 快照 {meta.updatedAt ? meta.updatedAt.slice(0, 16).replace('T', ' ') : '—'}
+          快照 {meta.updatedAt ? meta.updatedAt.slice(5, 16).replace('T', ' ') : '—'} · {meta.sourceLabel}
         </Text>
       </View>
 
       {favQuickItems.length > 0 ? (
         <View className='v5-card' style={{ padding: '16rpx 20rpx' }}>
-          <Text className='v2-tiny' style={{ marginBottom: '10rpx', fontWeight: 800, color: 'var(--ink-2)' }}>★ 我的关注快切（点选秒换曲线）</Text>
+          <Text className='v2-tiny' style={{ marginBottom: '10rpx', fontWeight: 800, color: 'var(--ink-2)' }}>★ 关注快切</Text>
           <ScrollView scrollX showScrollbar={false} style={{ width: '100%', whiteSpace: 'nowrap' }}>
             <View style={{ display: 'inline-flex', gap: '10rpx' }}>
               {favQuickItems.map(function (it) {
@@ -567,10 +566,10 @@ function Trends() {
       ) : null}
 
       <View className='v5-card'>
-        <Text className='v2-tiny' style={{ marginBottom: '8rpx', fontWeight: 800 }}>时间范围</Text>
         <Seg value={range} options={RANGE_OPTIONS} onChange={setRange} />
-        <Text className='v2-tiny' style={{ margin: '16rpx 0 8rpx', fontWeight: 800 }}>类型</Text>
-        <Seg value={type} options={TYPE_OPTIONS} onChange={setType} />
+        <View style={{ marginTop: '12rpx' }}>
+          <Seg value={type} options={TYPE_OPTIONS} onChange={setType} />
+        </View>
         <View className='v2-flex' style={{ gap: '12rpx', marginTop: '16rpx' }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Picker mode='selector' range={skillOptions} value={skillIdx}
@@ -601,23 +600,22 @@ function Trends() {
 
       <StatGrid
         items={[
-          { k: '最新价', v: summary.last == null ? '—' : fmt(summary.last, 2), u: '金', m: summary.source },
-          { k: '区间涨跌', v: summary.changePct == null ? '—' : fmtPct(summary.changePct / 100, 1), m: summary.count + ' 个节点', tone: summary.changePct > 0 ? 'v2-pos' : summary.changePct < 0 ? 'v2-neg' : '' },
-          { k: '区间最高', v: summary.max == null ? '—' : fmt(summary.max, 2), u: '金', m: '区间内采用价' },
-          { k: '区间最低', v: summary.min == null ? '—' : fmt(summary.min, 2), u: '金', m: '来源 ' + summary.source }
+          { k: '最新价', v: summary.last == null ? '—' : fmt(summary.last, 2), u: '金' },
+          { k: '区间涨跌', v: summary.changePct == null ? '—' : fmtPct(summary.changePct / 100, 1), tone: summary.changePct > 0 ? 'v2-pos' : summary.changePct < 0 ? 'v2-neg' : '' },
+          { k: '区间最高', v: summary.max == null ? '—' : fmt(summary.max, 2), u: '金' },
+          { k: '区间最低', v: summary.min == null ? '—' : fmt(summary.min, 2), u: '金' }
         ]}
       />
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>价格曲线</Text>
-        <Text className='v5-sec-s'>{summary.count} 个节点</Text>
+        <Text className='v5-sec-s'>{summary.count} 节点</Text>
       </View>
       <View className='v5-card'>
         <View className='trend-canvas-wrap'>
           <Canvas type='2d' id='trend-canvas' canvasId='trend-canvas' className='trend-canvas' style={{ width: '100%', height: '320rpx' }} />
           {!focusSeries.length ? <View className='trend-canvas-empty'><Text className='v2-tiny'>当前筛选没有价格节点</Text></View> : null}
         </View>
-        <Text className='v2-tiny' style={{ marginTop: '10rpx' }}>不覆盖价格库里的手动改价；曲线仅反映历史快照走势。</Text>
       </View>
 
       <View className='v5-sec-h'>
@@ -639,7 +637,7 @@ function Trends() {
           const active = focusItem && row.item.key === focusItem.key;
           return (
             <View
-              className='v5-row'
+              className='v5-row v5-press'
               key={row.item.key}
               style={active ? { background: 'var(--star-bg)', margin: '0 -14rpx', padding: '18rpx 14rpx', borderRadius: '18rpx' } : undefined}
               onClick={function () { setFocusKey(row.item.key); }}
@@ -647,12 +645,9 @@ function Trends() {
               <Text className='v5-num' style={{ width: '40rpx', fontSize: '24rpx', fontWeight: 900, color: i === 0 ? 'var(--primary-ink)' : 'var(--ink-3)', flexShrink: 0 }}>{i + 1}</Text>
               <View className='v5-row-main'>
                 <Text className='v5-row-nm'>{row.item.name}</Text>
-                <Text className='v5-row-ds'>{row.item.skillName} · 最新 {fmt(row.summary.last, 2)} 金 · {row.summary.count} 节点</Text>
+                <Text className='v5-row-ds'>{row.item.skillName} · 最新 {fmt(row.summary.last, 2)} 金</Text>
               </View>
-              <View style={{ textAlign: 'right', flexShrink: 0 }}>
-                <Text className={'v5-num ' + (change > 0 ? 'v5-pos' : change < 0 ? 'v5-neg' : 'v5-muted')} style={{ display: 'block', fontSize: '27rpx', fontWeight: 900 }}>{fmtPct(change / 100, 1)}</Text>
-                <Text className='v2-tiny'>区间涨跌</Text>
-              </View>
+              <Text className={'v5-num ' + (change > 0 ? 'v5-pos' : change < 0 ? 'v5-neg' : 'v5-muted')} style={{ fontSize: '27rpx', fontWeight: 900, flexShrink: 0 }}>{fmtPct(change / 100, 1)}</Text>
             </View>
           );
         })}
@@ -668,7 +663,9 @@ function Trends() {
 
       <View className='v5-sec-h'>
         <Text className='v5-sec-t'>历史节点 ({viewPoints.length})</Text>
-        <Text className='v5-sec-s' onClick={copyNodes}>复制 CSV</Text>
+        <View className='v5-act-pill v5-press' onClick={copyNodes}>
+          <Text className='v5-unskew'>导出 CSV</Text>
+        </View>
       </View>
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
         {visibleNodes.map(function (point, i) {

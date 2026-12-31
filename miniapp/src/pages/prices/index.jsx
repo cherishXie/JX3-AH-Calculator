@@ -7,6 +7,7 @@ import BasketBar from '../../components/BasketBar';
 import PriceKeypadSheet from '../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../components/WatchDetailSheet';
 import Sheet from '../../components/Sheet';
+import Seg from '../../components/Seg';
 import Toggle from '../../components/Toggle';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
@@ -408,19 +409,16 @@ function Prices() {
       />
 
       {/* 方案 A 核心双栏切换：全部物价 | ★ 自选收藏 */}
-      <View className='v5-seg' style={{ marginBottom: '18rpx' }}>
-        <View className={'v5-seg-it' + (subTab === 'all' ? ' on' : '')} onClick={function () { switchSubTab('all'); }}>
-          全部物价 ({sortedItems.length})
-        </View>
-        <View
-          className={'v5-seg-it' + (subTab === 'fav' ? ' on' : '')}
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8rpx' }}
-          onClick={function () { switchSubTab('fav'); }}
-        >
-          <Image className='v5-ico-sm' src={subTab === 'fav' ? starTabOnUri : starTabOffUri} mode='aspectFit' />
-          <Text>收藏关注 ({watchlist.summary.total})</Text>
-        </View>
-      </View>
+      <Seg
+        silent
+        style={{ marginBottom: '18rpx' }}
+        value={subTab}
+        options={[
+          { value: 'all', label: '全部物价 (' + sortedItems.length + ')' },
+          { value: 'fav', label: '收藏关注 (' + watchlist.summary.total + ')', icon: subTab === 'fav' ? starTabOnUri : starTabOffUri }
+        ]}
+        onChange={switchSubTab}
+      />
 
       {subTab === 'fav' ? (
         <View>
@@ -440,9 +438,11 @@ function Prices() {
                     : '覆盖 561 核心物品 + 1–8 级五行石 + 556 目录物品'}
                 </Text>
               </View>
-              <View className='v5-chip v5-press' onClick={function () { switchSubTab('all'); }}>
-                <Text className='v5-unskew'>＋ 加物品</Text>
-              </View>
+              {watchlist.items.length > 0 ? (
+                <ShareButton className='v5-act-pill v5-press' id='share-watchlist-btn' data-share='watchlist'>
+                  <Text className='v5-unskew'>分享清单</Text>
+                </ShareButton>
+              ) : null}
             </View>
           </View>
 
@@ -475,16 +475,14 @@ function Prices() {
                     </View>
                   ) : null}
                 </View>
-                <View className='v5-chip v5-press' style={{ minHeight: '56rpx', padding: '0 16rpx' }} onClick={cycleWatchSort}>
-                  <Text className='v5-unskew'>{curSortObj.label}</Text>
+                <View className='v5-act-pill v5-press' onClick={cycleWatchSort}>
+                  <Text className='v5-unskew'>排序：{curSortObj.label} ▾</Text>
                 </View>
               </View>
 
               {/* 自选物价盯盘卡列表 */}
               {filteredWatch.map(function (it) {
                 const p = it.price;
-                const hitLow = !!(it.alert && it.alert.type === 'low');
-                const hitHigh = !!(it.alert && it.alert.type === 'high');
                 const hasTrend = it.low7d != null && it.high7d != null && it.pos7dPct != null;
                 return (
                   <View
@@ -494,7 +492,7 @@ function Prices() {
                   >
                     <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx' }}>
                       <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flex: 1, minWidth: 0 }}>
-                        <View className={'v5-candy v5-candy-sm v5-candy-' + it.candyIdx} style={{ width: '48rpx', height: '48rpx', fontSize: '22rpx' }}>
+                        <View className={'v5-candy v5-candy-sm v5-candy-' + it.candyIdx} style={{ width: '48rpx', height: '48rpx', fontSize: '24rpx' }}>
                           <Text className='v5-unskew'>{it.badgeChar}</Text>
                         </View>
                         <Text className='v5-row-nm' style={{ fontSize: '29rpx', flexShrink: 1 }}>{it.name}</Text>
@@ -506,23 +504,17 @@ function Prices() {
                       </View>
 
                       <View
-                        style={{ textAlign: 'right', flexShrink: 0 }}
+                        className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+                        style={{ minHeight: '54rpx', padding: '0 16rpx' }}
                         onClick={function (e) {
                           e.stopPropagation();
                           setKpTarget(it.kpTarget);
                         }}
                       >
-                        <Text
-                          className='v5-num'
-                          style={{
-                            fontSize: '32rpx',
-                            fontWeight: 900,
-                            color: p.missing ? 'var(--danger-ink)' : hitLow ? 'var(--ok-ink)' : hitHigh ? 'var(--danger-ink)' : 'var(--ink)'
-                          }}
-                        >
-                          {p.missing ? '缺价' : fmtCompact(p.v)}
-                        </Text>
-                        {!p.missing ? <Text style={{ fontSize: '22rpx', fontWeight: 700, color: 'var(--ink-3)', marginLeft: '4rpx' }}>金</Text> : null}
+                        <View className='v5-unskew'>
+                          <Text>{p.missing ? '补价' : fmtCompact(p.v)}</Text>
+                          <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+                        </View>
                       </View>
                     </View>
 
@@ -546,7 +538,7 @@ function Prices() {
 
                         {hasTrend ? (
                           <View style={{ flex: 1, minWidth: 0 }}>
-                            <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
+                            <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
                               <Text className='v5-num'>7日低 {fmtCompact(it.low7d)}</Text>
                               <Text className='v5-num'>高 {fmtCompact(it.high7d)}</Text>
                             </View>
@@ -567,12 +559,12 @@ function Prices() {
                           </View>
                         ) : <View style={{ flex: 1 }} />}
 
-                        <Text className='v5-pill info' style={{ flexShrink: 0 }}><Text className='v5-unskew'>详卡 ›</Text></Text>
+                        <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
                       </View>
                     ) : (
                       <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10rpx' }}>
-                        <Text className='v2-tiny'>{it.sub} · 点卡片可设心理好价提醒</Text>
-                        <Text className='v5-pill info'><Text className='v5-unskew'>详卡 ›</Text></Text>
+                        <Text className='v2-tiny'>{it.sub}</Text>
+                        <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
                       </View>
                     )}
                   </View>
@@ -582,26 +574,12 @@ function Prices() {
               {!filteredWatch.length ? (
                 <Empty title='当前筛选下暂无自选物品' desc='切换「全部」分类或为收藏物品设置心理价位提醒。' />
               ) : null}
-
-              <View style={{ display: 'flex', gap: '14rpx', marginTop: '16rpx' }}>
-                <ShareButton
-                  className='v5-btn v5-btn-soft v5-press'
-                  id='share-watchlist-btn'
-                  data-share='watchlist'
-                  style={{ flex: 1 }}
-                >
-                  <Text className='v5-unskew-lg'>分享关注物价单</Text>
-                </ShareButton>
-                <View className='v5-btn v5-press' style={{ flex: 1 }} onClick={function () { switchSubTab('all'); }}>
-                  <Text className='v5-unskew-lg'>＋ 继续挑物品</Text>
-                </View>
-              </View>
             </View>
           ) : (
             <View className='v5-card' style={{ textAlign: 'center', padding: '36rpx 24rpx' }}>
               <Text className='v5-title-md'>还没有收藏任何物品</Text>
               <Text className='v2-tiny' style={{ marginTop: '10rpx' }}>
-                在「全部物价」、工坊、配方详情或交易行目录点星标，或在改价面板顶栏点击「收藏」，即可在此集中查看价格波动。
+                点击任意物品左侧星标即可加入关注，支持设置心理好价提醒。
               </Text>
               <View className='v5-chip-row' style={{ justifyContent: 'center', marginTop: '20rpx' }}>
                 {starterItems.map(function (st) {
@@ -625,16 +603,6 @@ function Prices() {
               </View>
             </View>
           )}
-
-          {IS_WEAPP ? (
-            <View className='v5-card v5-press' style={{ marginTop: '18rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} onClick={function () { Taro.navigateTo({ url: '/market/pages/directory/index' }); }}>
-              <View>
-                <Text className='v5-title-md'>家园 / 强化 / 消耗品行情目录</Text>
-                <Text className='v2-tiny'>分包 556 项同样支持点星收入自选</Text>
-              </View>
-              <Text style={{ fontSize: '34rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
-            </View>
-          ) : null}
 
           <DataNote extra={'自选数据存于本机 · 行情 ' + fmtTime(priceStamp)} />
         </View>
@@ -692,19 +660,28 @@ function Prices() {
             <Input
               className='v2-input'
               value={q}
-              placeholder='搜物品 / 技艺，点左星标加入收藏关注'
+              placeholder='搜索物品名称或技艺'
               placeholderStyle={'color:' + meta.muted}
               onInput={function (e) { setQ(e.detail.value); }}
             />
-            <View className={'v2-filter-btn' + (filterCount ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
-              <Image className='v5-ico-sm' src={filterIcon} mode='aspectFit' />
-              <Text>筛选{filterCount ? '·' + filterCount : ''}</Text>
+            <View className={'v2-filter-btn v5-press' + (filterCount ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
+              <View className='v5-unskew'>
+                <Image className='v5-ico-sm' src={filterIcon} mode='aspectFit' />
+                <Text>筛选{filterCount ? '·' + filterCount : ''}</Text>
+              </View>
             </View>
           </View>
 
           <View className='v5-sec-h'>
             <Text className='v5-sec-t'>物品价格 ({items.length})</Text>
-            <Text className='v5-sec-s'>点星收藏 · 点价格校价</Text>
+            <View style={{ display: 'flex', gap: '10rpx' }}>
+              <View className='v5-act-pill v5-press' onClick={function () { setShowBulk(true); }}>
+                <Text className='v5-unskew'>批量录入</Text>
+              </View>
+              <View className='v5-act-pill v5-press' onClick={copyCsv}>
+                <Text className='v5-unskew'>导出 CSV</Text>
+              </View>
+            </View>
           </View>
 
           <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
@@ -749,18 +726,8 @@ function Prices() {
 
           {!visible.length ? <Empty title='没有匹配的物品' desc='换个关键词或清空筛选。' /> : null}
           {items.length > visible.length ? (
-            <View className='v5-btn v5-btn-soft v5-btn-block' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
               <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {items.length}</Text>
-            </View>
-          ) : null}
-
-          {IS_WEAPP ? (
-            <View className='v5-card v5-press' style={{ marginTop: '20rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }} onClick={function () { Taro.navigateTo({ url: '/market/pages/directory/index' }); }}>
-              <View>
-                <Text className='v5-title-md'>家园 / 强化 / 消耗品行情目录</Text>
-                <Text className='v2-tiny'>分包 556 项查价（支持点星收藏）</Text>
-              </View>
-              <Text style={{ fontSize: '34rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
             </View>
           ) : null}
 
@@ -786,11 +753,6 @@ function Prices() {
             </View>
           ) : null}
 
-          <View style={{ display: 'flex', gap: '14rpx', marginTop: '18rpx' }}>
-            <View className='v5-btn v5-btn-soft' style={{ flex: 1 }} onClick={function () { setShowBulk(true); }}><Text className='v5-unskew-lg'>批量录入</Text></View>
-            <View className='v5-btn v5-btn-soft' style={{ flex: 1 }} onClick={copyCsv}><Text className='v5-unskew-lg'>复制 CSV</Text></View>
-          </View>
-
           <DataNote extra={'行情 ' + fmtTime(priceStamp) + ' · ' + priceSource} />
         </View>
       )}
@@ -799,7 +761,14 @@ function Prices() {
         open={showFilter}
         title='筛选物品'
         onClose={function () { setShowFilter(false); }}
-        footer={<View className='v5-btn v5-btn-block' onClick={function () { setShowFilter(false); }}><Text className='v5-unskew-lg'>查看 {items.length} 项</Text></View>}
+        footer={[
+          <View key='reset' className='v5-btn v5-btn-soft v5-press' style={{ flex: 1 }} onClick={resetFilter}>
+            <Text className='v5-unskew-lg'>清空筛选</Text>
+          </View>,
+          <View key='ok' className='v5-btn v5-press' style={{ flex: 1.6 }} onClick={function () { setShowFilter(false); }}>
+            <Text className='v5-unskew-lg'>查看 {items.length} 项</Text>
+          </View>
+        ]}
       >
         {dirCount > 0 ? (
           <View>
@@ -842,23 +811,22 @@ function Prices() {
         <View style={{ marginTop: '14rpx' }}>
           <Picker mode='selector' range={skillNames} value={skillIdx}
             onChange={function (e) { const i = Number(e.detail.value); setSkillId(i ? DATA.skills[i - 1].id : ''); }}>
-            <View className='v5-search' style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: 700 }}>{skillIdx ? DATA.skills[skillIdx - 1].name : '全部技艺'}</Text>
-              <Text className='v5-muted'>▾</Text>
+            <View className='picker'>
+              <Text>{skillIdx ? DATA.skills[skillIdx - 1].name : '全部技艺'}</Text>
+              <Text className='arrow'>▾</Text>
             </View>
           </Picker>
         </View>
         <View style={{ marginTop: '18rpx' }}>
           <Toggle label='仅看缺价物品' value={onlyMissing} onChange={setOnlyMissing} />
         </View>
-        <View className='v5-btn v5-btn-soft v5-btn-sm' style={{ marginTop: '20rpx' }} onClick={resetFilter}><Text className='v5-unskew-lg'>清空筛选</Text></View>
       </Sheet>
 
       <Sheet
         open={showBulk}
         title='批量录入价格'
         onClose={function () { setShowBulk(false); }}
-        footer={<View className='v5-btn v5-btn-block' onClick={applyBulk}><Text className='v5-unskew-lg'>解析并应用</Text></View>}
+        footer={<View className='v5-btn v5-btn-block v5-press' onClick={applyBulk}><Text className='v5-unskew-lg'>解析并应用</Text></View>}
       >
         <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>每行一个「物品名 价格」，支持空格、逗号或制表符分隔。</View>
         <Textarea

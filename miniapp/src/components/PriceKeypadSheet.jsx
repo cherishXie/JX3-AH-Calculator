@@ -36,19 +36,22 @@ export default function PriceKeypadSheet(props) {
         title: lvl + ' 级五行石',
         current: sp.missing ? '' : String(sp.v),
         base: sp.v || 1,
-        refText: sp.user ? '本服已校准 · 改价后重算五行石路线' : '参考报价 · 改价后重算 7/8 级保本线'
+        hasUser: !!sp.user,
+        refText: sp.user ? '本服已手动校价' : ('参考价 ' + fmt(sp.v || 0, 2) + ' 金')
       };
     }
     if (target.kind === 'dir') {
       const userBucket = (state.prices && state.prices[state.serverId]) || {};
       const stored = userBucket[target.id];
-      const curVal = stored && Number.isFinite(Number(stored.v)) ? Number(stored.v) : (Number(target.base) || 0);
+      const hasUser = !!(stored && Number.isFinite(Number(stored.v)));
+      const curVal = hasUser ? Number(stored.v) : (Number(target.base) || 0);
       const base = Number(target.base) || curVal || 10;
       return {
         title: target.name || target.id,
         current: curVal > 0 ? String(curVal) : '',
         base: base,
-        refText: stored ? '已手动改价 · 点「恢复」退回目录价' : '行情目录参考价 ' + fmt(base, 2) + ' 金'
+        hasUser: hasUser,
+        refText: hasUser ? ('已手动校价 · 默认 ' + fmt(base, 2) + ' 金') : ('参考价 ' + fmt(base, 2) + ' 金')
       };
     }
     const item = findItem(state, target.id);
@@ -58,7 +61,8 @@ export default function PriceKeypadSheet(props) {
       title: (item && item.name) || target.name || target.id,
       current: p.missing ? '' : String(p.v),
       base: base,
-      refText: p.user ? '已手动改价 · 点「恢复」退回报价' : '参考报价 ' + fmt(base, 2) + ' 金'
+      hasUser: !!p.user,
+      refText: p.user ? ('已手动校价 · 默认 ' + fmt(base, 2) + ' 金') : ('参考价 ' + fmt(base, 2) + ' 金')
     };
   }, [target, state]);
 
@@ -76,20 +80,15 @@ export default function PriceKeypadSheet(props) {
   }, [open, target && target.kind, target && target.id]);
 
   const impactText = useMemo(function () {
-    if (!open || !target) return '';
+    if (!open || !target || target.kind !== 'item') return '';
+    if (buffer === '') return '';
     const val = Number(buffer);
-    if (!Number.isFinite(val) || val < 0) return '输入或拖动滑块可即时预览收益变化';
-    if (target.kind === 'stone') {
-      return '保存后将重算 ' + target.id + ' 级合成收益与 7/8 级保本线';
-    }
-    if (target.kind === 'dir') {
-      return '行情目录物品仅记录本服交易行价，可同步显示在收藏关注列表';
-    }
+    if (!Number.isFinite(val) || val < 0) return '';
     const hit = (state.recipes || []).find(function (r) {
       return (r.outputs || []).some(function (o) { return o.item === target.id; }) ||
         (r.materials || []).some(function (m) { return m.item === target.id; });
     });
-    if (!hit) return '该物品暂未关联计算配方，仅记录本服时价';
+    if (!hit) return '';
     const opts = { serverId: state.serverId, basis: state.settings && state.settings.basis };
     const before = calcRecipe(state, hit, opts);
     const nextPrices = Object.assign({}, state.prices);
@@ -97,9 +96,10 @@ export default function PriceKeypadSheet(props) {
       [target.id]: { v: val, t: Date.now() }
     });
     const after = calcRecipe(Object.assign({}, state, { prices: nextPrices }), hit, opts);
-    if (before.perEnergy == null || after.perEnergy == null) return '关联配方：' + hit.name + '（保存后重算）';
+    if (before.perEnergy == null || after.perEnergy == null) return '';
     const diff = after.perEnergy - before.perEnergy;
-    return '实时影响 · ' + hit.name + '：' + fmt(before.perEnergy, 2) + ' → ' + fmt(after.perEnergy, 2) + ' 金/点（' + (diff >= 0 ? '+' : '') + fmt(diff, 2) + '）';
+    if (Math.abs(diff) < 0.005) return '';
+    return '影响 · ' + hit.name + '：' + fmt(before.perEnergy, 2) + ' → ' + fmt(after.perEnergy, 2) + ' 金/点（' + (diff >= 0 ? '+' : '') + fmt(diff, 2) + '）';
   }, [open, target, buffer, state]);
 
   if (!open || !info) return null;
@@ -159,7 +159,13 @@ export default function PriceKeypadSheet(props) {
     Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
   }
 
-  const keys = ['1', '2', '3', '⌫', '4', '5', '6', '恢复', '7', '8', '9', '.'];
+  function clearBuffer() {
+    vibrate('light', hapticsOn);
+    setBuffer('');
+    setDialPct(0);
+  }
+
+  const keys = ['1', '2', '3', '⌫', '4', '5', '6', '清零', '7', '8', '9', '.'];
 
   return (
     <View className='v2-mask' onClick={props.onClose}>
@@ -176,13 +182,19 @@ export default function PriceKeypadSheet(props) {
               <Text>{starred ? '已收藏' : '收藏'}</Text>
             </View>
           </View>
-          <View className='v2-sheet-x' onClick={props.onClose}>✕</View>
+          <View className='v2-sheet-x v5-press' onClick={props.onClose}><Text className='v5-unskew'>✕</Text></View>
         </View>
 
-        <View className='v4-kp-impact'>{impactText}</View>
+        {impactText ? <View className='v4-kp-impact'>{impactText}</View> : null}
 
-        <View className='v4-kp-valbox'>
-          <Text className='v2-tiny'>拟定单价</Text>
+        <View className='v4-kp-valbox' style={{ alignItems: 'center' }}>
+          {info.hasUser ? (
+            <View className='v5-act-pill danger v5-press' onClick={restoreDefault}>
+              <Text className='v5-unskew'>恢复默认价</Text>
+            </View>
+          ) : (
+            <Text className='v2-tiny'>当前输入</Text>
+          )}
           <View className='v4-kp-val'>
             <Text>{buffer || '0'}</Text>
             <Text style={{ fontSize: '24rpx', color: 'var(--ink-2)', marginLeft: '8rpx' }}>金</Text>
@@ -192,7 +204,7 @@ export default function PriceKeypadSheet(props) {
         <View className='v5-card' style={{ marginTop: '14rpx', marginBottom: 0, padding: '14rpx 18rpx' }}>
           <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', color: 'var(--ink-2)', fontWeight: 700 }}>
             <Text>-30%</Text>
-            <Text style={{ color: 'var(--primary-ink)', fontWeight: 800 }}>比例微调 ({dialPct >= 0 ? '+' : ''}{dialPct}%)</Text>
+            <Text style={{ color: 'var(--primary-ink)', fontWeight: 800 }}>微调 ({dialPct >= 0 ? '+' : ''}{dialPct}%)</Text>
             <Text>+30%</Text>
           </View>
           <Slider
@@ -210,18 +222,23 @@ export default function PriceKeypadSheet(props) {
 
         <View className='v4-kp-grid'>
           {keys.map(function (k) {
+            const isFn = k === '⌫' || k === '清零';
             return (
               <View
                 key={k}
-                className='v4-kp-key'
-                onClick={function () { k === '恢复' ? restoreDefault() : pressKey(k); }}
+                className={'v4-kp-key v5-press' + (isFn ? ' fn' : '')}
+                onClick={function () { k === '清零' ? clearBuffer() : pressKey(k); }}
               >
-                {k}
+                <Text className='v5-unskew-lg'>{k}</Text>
               </View>
             );
           })}
-          <View className='v4-kp-key span2' onClick={function () { pressKey('0'); }}>0</View>
-          <View className='v4-kp-key commit' onClick={commitSave}>保存本服价 ✓</View>
+          <View className='v4-kp-key span2 v5-press' onClick={function () { pressKey('0'); }}>
+            <Text className='v5-unskew-lg'>0</Text>
+          </View>
+          <View className='v4-kp-key commit v5-press' onClick={commitSave}>
+            <Text className='v5-unskew-lg'>保存价格 ✓</Text>
+          </View>
         </View>
       </View>
     </View>

@@ -3,6 +3,7 @@
    覆盖：561 核心物品 (item:*) + 1–8 级五行石 (stone:*) + 556 分包行情目录 (dir:*)
    ========================================================================= */
 import { findItem, priceOf, rowsOf, skillOf, isMarketFresh } from './engine';
+import { getMarketCatalog, dirPriceOf } from './marketCatalog';
 import { stoneLevelInfo, stonePrice } from './stones';
 import { buildPoints, filterPoints, seriesOf, summarizeItemPoints, trendItem } from './trends';
 import { getSparklineUri } from './icons';
@@ -359,6 +360,30 @@ export function buildWatchDetail(state, watchItem) {
         rankAsc: curIdx >= 0 ? curIdx + 1 : null,
         total: rows.length
       };
+    }
+  } else if (watchItem.kind === 'dir') {
+    const cat = getMarketCatalog();
+    const dirItem = cat && Array.isArray(cat.items)
+      ? cat.items.find(function (x) { return String(x.id) === String(watchItem.rawId); })
+      : null;
+    if (dirItem) {
+      const rows = [];
+      (state.servers || []).forEach(function (sv) {
+        const p = dirPriceOf(state, dirItem, sv.id, cat);
+        if (p && !p.missing && p.v > 0) {
+          rows.push({ server: sv, price: p.v });
+        }
+      });
+      if (rows.length >= 2) {
+        rows.sort(function (a, b) { return a.price - b.price; });
+        const curIdx = rows.findIndex(function (r) { return r.server.id === state.serverId; });
+        serverStats = {
+          min: rows[0],
+          max: rows[rows.length - 1],
+          rankAsc: curIdx >= 0 ? curIdx + 1 : null,
+          total: rows.length
+        };
+      }
     }
   }
 

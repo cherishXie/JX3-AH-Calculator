@@ -1,11 +1,10 @@
 import withTheme from '../../components/withTheme';
 import { useMemo, useState } from 'react';
-import { View, Text, Image, Input } from '@tarojs/components';
+import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Taro, { useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
 import Seg from '../../components/Seg';
-import Toggle from '../../components/Toggle';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import { useStore } from '../../store';
@@ -58,7 +57,6 @@ function Rank() {
 
   const visible = filtered.slice(0, limit);
   const profitable = filtered.filter(function (r) { return !r.calc.missing && r.calc.profit > 0; }).length;
-  const missing = filtered.filter(function (r) { return r.calc.missing; }).length;
   const server = findServer(state, state.serverId) || { name: '本服' };
 
   function openRecipe(id) {
@@ -77,13 +75,12 @@ function Rank() {
       <StageHeader
         back
         title='配方收益排行'
-        sub={server.name + ' · ' + filtered.length + ' 项配方 · ' + profitable + ' 项盈利'}
       />
 
       <View className='v5-card-featured'>
         <Text className='v5-title-md'>全部配方 · 金/点精力</Text>
         <Text className='v2-tiny' style={{ marginTop: '6rpx' }}>
-          {filtered.length} 个配方 · {profitable} 个盈利 · {missing} 个待补价
+          {server.name} · {filtered.length} 项配方 · {profitable} 项盈利
         </Text>
         <View className='v5-search' style={{ marginTop: '14rpx' }}>
           <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
@@ -97,27 +94,38 @@ function Rank() {
         </View>
       </View>
 
-      <View className='v5-chip-row'>
-        <View className={'v5-chip v5-press' + (!skillId ? ' on' : '')} onClick={function () { setSkillId(''); setLimit(PAGE_SIZE); }}><Text className='v5-unskew'>全部技艺</Text></View>
-        {DATA.skills.map(function (s) {
-          return (
-            <View key={s.id} className={'v5-chip v5-press' + (skillId === s.id ? ' on' : '')} onClick={function () { setSkillId(s.id); setLimit(PAGE_SIZE); }}>
-              <Text className='v5-unskew'>{s.name}</Text>
-            </View>
-          );
-        })}
-      </View>
+      <ScrollView scrollX className='st-server-scroll' showScrollbar={false}>
+        <View className='st-server-chips'>
+          <View className={'v5-chip v5-press' + (!skillId ? ' on' : '')} style={{ minHeight: '56rpx', padding: '0 20rpx' }} onClick={function () { setSkillId(''); setLimit(PAGE_SIZE); }}>
+            <Text className='v5-unskew'>全部技艺</Text>
+          </View>
+          {DATA.skills.map(function (s) {
+            return (
+              <View key={s.id} className={'v5-chip v5-press' + (skillId === s.id ? ' on' : '')} style={{ minHeight: '56rpx', padding: '0 20rpx' }} onClick={function () { setSkillId(s.id); setLimit(PAGE_SIZE); }}>
+                <Text className='v5-unskew'>{s.name}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
 
       <View style={{ marginTop: '14rpx' }}>
         <Seg value={type} options={[{ value: 'all', label: '全部' }, { value: 'craft', label: '制造' }, { value: 'gather', label: '采集' }]} onChange={function (v) { setType(v); setLimit(PAGE_SIZE); }} />
       </View>
-      <View className='v5-card' style={{ marginTop: '14rpx', padding: '10rpx 22rpx' }}>
-        <Toggle label='只看有报价（排除缺价）' value={onlyComplete} onChange={function (v) { setOnlyComplete(v); setLimit(PAGE_SIZE); }} />
-      </View>
 
       <View className='v5-sec-h'>
-        <Text className='v5-sec-t'>配方列表 ({visible.length} / {filtered.length})</Text>
-        <Text className='v5-sec-s' onClick={function () { setQ(''); setType('all'); setSkillId(''); setOnlyComplete(false); setShowAll(false); setLimit(PAGE_SIZE); }}>重置</Text>
+        <Text className='v5-sec-t'>配方列表 ({visible.length}/{filtered.length})</Text>
+        <View style={{ display: 'flex', gap: '10rpx' }}>
+          <View
+            className='v5-act-pill v5-press'
+            onClick={function () { vibrate('light', hapticsOn); setOnlyComplete(!onlyComplete); setLimit(PAGE_SIZE); }}
+          >
+            <Text className='v5-unskew'>{onlyComplete ? '仅完整报价 ✓' : '排除缺价'}</Text>
+          </View>
+          <View className='v5-act-pill v5-press' onClick={function () { setQ(''); setType('all'); setSkillId(''); setOnlyComplete(false); setShowAll(false); setLimit(PAGE_SIZE); }}>
+            <Text className='v5-unskew'>重置</Text>
+          </View>
+        </View>
       </View>
 
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
@@ -145,7 +153,7 @@ function Rank() {
               ) : null}
               <View className='v5-row-main' onClick={function () { openRecipe(r.recipe.id); }}>
                 <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
-                  <Text className='v5-num' style={{ fontSize: '23rpx', fontWeight: 900, color: i === 0 ? 'var(--primary-ink)' : 'var(--ink-3)' }}>{i + 1}</Text>
+                  <Text className='v5-num' style={{ fontSize: '24rpx', fontWeight: 900, color: i === 0 ? 'var(--primary-ink)' : 'var(--ink-3)' }}>{i + 1}</Text>
                   <Text className='v5-row-nm'>{r.recipe.name}</Text>
                   <Text className={'v5-pill ' + (g.cls || 'info')}><Text className='v5-unskew'>{g.label}</Text></Text>
                 </View>

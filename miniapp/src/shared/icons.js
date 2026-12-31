@@ -71,6 +71,7 @@ const ICON_BODY = {
   copy: '<rect x="9" y="9" width="10" height="10" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
   trash: '<path d="M4 7h16M9 7V5h6v2M7 7l1 12h8l1-12"/>',
   edit: '<path d="M14.5 5.5l4 4L9 19H5v-4l9.5-9.5z"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 0-9h-4z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
   star: '<polygon points="12 2.5 14.9 8.4 21.4 9.3 16.7 13.9 17.8 20.4 12 17.3 6.2 20.4 7.3 13.9 2.6 9.3 9.1 8.4"/>',
   pin: '<path d="M12 19V7M7 12l5-5 5 5M6 4h12"/>'
 };

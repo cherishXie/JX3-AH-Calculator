@@ -9,6 +9,7 @@ import { vibrate } from '../shared/haptics';
 import { getTheme, getThemeMeta } from '../shared/theme';
 import { getIconUri } from '../shared/icons';
 import PriceKeypadSheet from './PriceKeypadSheet';
+import Seg from './Seg';
 import ShareButton from './ShareButton';
 
 /**
@@ -39,7 +40,23 @@ export default function BasketBar() {
 
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const server = findServer(state, state.serverId);
-  const budget = (state.settings && state.settings.energyBudget) || 3000;
+
+  function confirmClear() {
+    vibrate('light', hapticsOn);
+    Taro.showModal({
+      title: '清空备料单',
+      content: '将清空当前 ' + count + ' 项待做配方与采购勾选状态。',
+      confirmText: '清空',
+      confirmColor: meta.dangerInk,
+      success: function (res) {
+        if (res && res.confirm) {
+          actions.clearBasket();
+          setOpen(false);
+          Taro.showToast({ title: '已清空备料单', icon: 'none' });
+        }
+      }
+    });
+  }
 
   function copyList() {
     if (!summary.shoppingList.length) {
@@ -68,18 +85,18 @@ export default function BasketBar() {
         >
           <View className='v5-basket-badge v5-num'>{count}</View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ display: 'block', fontSize: '26rpx', fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              今日备料单 · 采购 {summary.checkedCount}/{summary.shoppingList.length}
+            <Text style={{ display: 'block', fontSize: '27rpx', fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              备料单 · 已购 {summary.checkedCount}/{summary.shoppingList.length}
             </Text>
-            <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', opacity: 0.85, marginTop: '2rpx' }}>
-              {fmtInt(summary.totalEnergy)} / {fmtInt(budget)} 精力
+            <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', opacity: 0.88, marginTop: '2rpx' }}>
+              耗 {fmtInt(summary.totalEnergy)} 精力
             </Text>
           </View>
-          <View style={{ textAlign: 'right', flexShrink: 0 }}>
-            <Text className='v5-num' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900 }}>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexShrink: 0 }}>
+            <Text className='v5-num' style={{ fontSize: '28rpx', fontWeight: 900 }}>
               {summary.totalProfit >= 0 ? '+' : ''}{fmtWan(summary.totalProfit, 2)}金
             </Text>
-            <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, opacity: 0.85 }}>采购单 ›</Text>
+            <Text style={{ fontSize: '28rpx', fontWeight: 900, opacity: 0.85 }}>›</Text>
           </View>
         </View>
       ) : null}
@@ -90,28 +107,28 @@ export default function BasketBar() {
             <View className='v2-sheet-grip' />
             <View className='v2-sheet-head'>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text className='v2-sheet-t'>今日备料 &amp; 交易行采购单</Text>
+                <Text className='v2-sheet-t'>今日备料 &amp; 采购单</Text>
                 <Text className='v2-tiny' style={{ marginTop: '4rpx' }}>
                   耗 {fmtInt(summary.totalEnergy)} 精力 · 成本 {fmt(summary.totalMatCost, 0)} 金 · 净赚 +{fmt(summary.totalProfit, 0)} 金
                 </Text>
               </View>
-              <View className='v2-sheet-x' onClick={function () { setOpen(false); }}>✕</View>
+              {count > 0 ? (
+                <View className='v5-act-pill danger v5-press' onClick={confirmClear}>
+                  <Text className='v5-unskew'>清空</Text>
+                </View>
+              ) : null}
+              <View className='v2-sheet-x v5-press' onClick={function () { setOpen(false); }}><Text className='v5-unskew'>✕</Text></View>
             </View>
 
-            <View className='v5-seg' style={{ marginBottom: '18rpx' }}>
-              <View
-                className={'v5-seg-it' + (tab === 'shopping' ? ' on' : '')}
-                onClick={function () { setTab('shopping'); }}
-              >
-                交易行采购 ({summary.checkedCount}/{summary.shoppingList.length})
-              </View>
-              <View
-                className={'v5-seg-it' + (tab === 'plan' ? ' on' : '')}
-                onClick={function () { setTab('plan'); }}
-              >
-                待做配方 ({summary.entries.length})
-              </View>
-            </View>
+            <Seg
+              style={{ marginBottom: '18rpx' }}
+              value={tab}
+              options={[
+                { value: 'shopping', label: '交易行采购 (' + summary.checkedCount + '/' + summary.shoppingList.length + ')' },
+                { value: 'plan', label: '待做配方 (' + summary.entries.length + ')' }
+              ]}
+              onChange={setTab}
+            />
 
             <View className='v2-sheet-body'>
               {tab === 'shopping' ? (
@@ -151,7 +168,7 @@ export default function BasketBar() {
                           >
                             {m.name} ×{fmtInt(m.qty)}
                           </Text>
-                          <Text className='v2-tiny'>预估花费 {fmt(m.cost, 1)} 金</Text>
+                          <Text className='v2-tiny'>{fmt(m.cost, 1)} 金</Text>
                         </View>
                       </View>
                       <View
@@ -192,7 +209,7 @@ export default function BasketBar() {
                             vibrate('light', hapticsOn);
                             actions.addBasket(e.recipe.id, -1);
                           }}
-                        >−</View>
+                        ><Text className='v5-unskew'>−</Text></View>
                         <Text className='v5-num' style={{ minWidth: '52rpx', textAlign: 'center', fontSize: '26rpx', fontWeight: 900 }}>{e.count}</Text>
                         <View
                           className='v5-add-mini on v5-press'
@@ -200,7 +217,7 @@ export default function BasketBar() {
                             vibrate('light', hapticsOn);
                             actions.addBasket(e.recipe.id, 1);
                           }}
-                        >＋</View>
+                        ><Text className='v5-unskew'>＋</Text></View>
                       </View>
                     </View>
                   );
@@ -209,21 +226,11 @@ export default function BasketBar() {
             </View>
 
             <View className='v2-sheet-foot'>
-              <View
-                className='v5-btn v5-btn-soft'
-                onClick={function () {
-                  actions.clearBasket();
-                  setOpen(false);
-                  Taro.showToast({ title: '已清空备料单', icon: 'none' });
-                }}
-              >
-                <Text className='v5-unskew-lg'>清空</Text>
-              </View>
-              <ShareButton id='share-basket' scene='basket' className='v5-btn v5-btn-star'>
+              <ShareButton id='share-basket' scene='basket' className='v5-btn v5-btn-soft v5-press'>
                 <Text className='v5-unskew-lg'>分享清单</Text>
               </ShareButton>
-              <View className='v5-btn' onClick={copyList}>
-                <Text className='v5-unskew-lg'>复制清单</Text>
+              <View className='v5-btn v5-press' onClick={copyList}>
+                <Text className='v5-unskew-lg'>复制采购清单</Text>
               </View>
             </View>
           </View>

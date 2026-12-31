@@ -23,7 +23,7 @@ export default function Sheet(props) {
         <View className='v2-sheet-grip' />
         <View className='v2-sheet-head'>
           <Text className='v2-sheet-t'>{props.title || ''}</Text>
-          <Text className='v2-sheet-x' onClick={props.onClose}>✕</Text>
+          <View className='v2-sheet-x v5-press' onClick={props.onClose}><Text className='v5-unskew'>✕</Text></View>
         </View>
         <View className='v2-sheet-body'>{props.children}</View>
         {props.footer ? <View className='v2-sheet-foot'>{props.footer}</View> : null}

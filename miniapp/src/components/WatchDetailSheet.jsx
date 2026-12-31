@@ -150,7 +150,7 @@ export default function WatchDetailSheet(props) {
       <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
         <View className='v2-sheet-grip' />
 
-        {/* 顶栏：星标 + 名称 + 置顶 + 校价 + 关闭 */}
+        {/* 顶栏：星标 + 名称 + 关闭（动作收敛到价格卡内，避免挤压标题） */}
         <View className='v2-sheet-head' style={{ alignItems: 'center', gap: '12rpx' }}>
           <View className={'v5-star-btn v5-press' + (starred ? ' on' : '')} onClick={onToggleStar}>
             <View className='v5-unskew'>
@@ -165,37 +165,17 @@ export default function WatchDetailSheet(props) {
               ) : null}
             </View>
             <Text className='v2-tiny' style={{ marginTop: '2rpx' }}>
-              {item.sub}{starred && item.pinned ? ' · 已置顶' : starred ? ' · 已收藏' : ' · 点左星标可收藏'} · {item.source.text}
+              {item.sub}{starred && item.pinned ? ' · 已置顶' : ''} · {item.source.text}
             </Text>
           </View>
-          {starred ? (
-            <View
-              className={'v5-chip v5-press' + (item.pinned ? ' on' : '')}
-              style={{ minHeight: '54rpx', padding: '0 16rpx' }}
-              onClick={onTogglePin}
-            >
-              <Text className='v5-unskew'>{item.pinned ? '已置顶' : '置顶'}</Text>
-            </View>
-          ) : null}
-          <View
-            className='v5-price-pill v5-press'
-            style={{ minHeight: '54rpx', padding: '0 16rpx' }}
-            onClick={function () {
-              if (props.onEditPrice) props.onEditPrice(item.kpTarget);
-            }}
-          >
-            <View className='v5-unskew'>
-              <Text>校价</Text>
-              <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
-            </View>
-          </View>
+          <View className='v2-sheet-x v5-press' onClick={props.onClose}><Text className='v5-unskew'>✕</Text></View>
         </View>
 
         <ScrollView scrollY className='v2-sheet-body'>
-          {/* 1. 本服现价 + 7日高低位外凸游标卡尺 */}
+          {/* 1. 本服现价 + 校价/置顶动作 + 7日高低位外凸游标卡尺 */}
           <View className='v5-card-featured' style={{ padding: '20rpx 22rpx', marginBottom: '16rpx' }}>
-            <View style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12rpx' }}>
-              <View>
+            <View style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12rpx' }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)' }}>{server.name}现价</Text>
                 <View style={{ display: 'flex', alignItems: 'baseline', marginTop: '4rpx' }}>
                   <Text
@@ -210,20 +190,41 @@ export default function WatchDetailSheet(props) {
                   </Text>
                   {!p.missing ? <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', marginLeft: '6rpx' }}>金</Text> : null}
                 </View>
+                <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', marginTop: '6rpx' }}>
+                  {posText}
+                </Text>
               </View>
-              <View style={{ textAlign: 'right' }}>
+              <View style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10rpx', flexShrink: 0 }}>
+                <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx' }}>
+                  {starred ? (
+                    <View
+                      className={'v5-act-pill v5-press'}
+                      style={item.pinned ? { background: 'var(--star)', color: 'var(--on-star)' } : undefined}
+                      onClick={onTogglePin}
+                    >
+                      <Text className='v5-unskew'>{item.pinned ? '已置顶' : '置顶'}</Text>
+                    </View>
+                  ) : null}
+                  <View
+                    className='v5-price-pill v5-press'
+                    style={{ minHeight: '52rpx', padding: '0 16rpx' }}
+                    onClick={function () {
+                      if (props.onEditPrice) props.onEditPrice(item.kpTarget);
+                    }}
+                  >
+                    <View className='v5-unskew'>
+                      <Text>校价</Text>
+                      <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
+                    </View>
+                  </View>
+                </View>
                 {item.change24Pct != null ? (
                   <Text className={'v5-pill ' + (item.change24Pct > 0.05 ? 'neg' : item.change24Pct < -0.05 ? 'pos' : 'info')}>
                     <Text className='v5-unskew'>
                       近24h {item.change24Pct > 0 ? '↑' : item.change24Pct < 0 ? '↓' : ''}{fmt(Math.abs(item.change24Pct), 1)}%
                     </Text>
                   </Text>
-                ) : (
-                  <Text className='v5-pill info'><Text className='v5-unskew'>{item.source.text}</Text></Text>
-                )}
-                <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', marginTop: '6rpx' }}>
-                  {posText}
-                </Text>
+                ) : null}
               </View>
             </View>
 
@@ -232,7 +233,7 @@ export default function WatchDetailSheet(props) {
                 <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
                   <Text className='v5-num'>7日低 {fmtCompact(item.low7d)}</Text>
                   {item.targetThresholdLabel ? (
-                    <Text style={{ color: 'var(--ok-ink)' }}>虚线={item.targetThresholdLabel}</Text>
+                    <Text style={{ color: 'var(--ok-ink)' }}>{item.targetThresholdLabel}</Text>
                   ) : null}
                   <Text className='v5-num'>高 {fmtCompact(item.high7d)}</Text>
                 </View>
@@ -255,11 +256,15 @@ export default function WatchDetailSheet(props) {
             ) : null}
           </View>
 
-          {/* 2. 心理价位提醒签（本地计算） */}
+          {/* 2. 心理价位提醒签 */}
           <View className='v5-card' style={{ padding: '18rpx 20rpx', marginBottom: '16rpx', background: 'var(--surface-muted)' }}>
             <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx' }}>
-              <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>心理价位提醒（本机计算）</Text>
-              <Text style={{ fontSize: '24rpx', fontWeight: 700, color: 'var(--primary-ink)' }} onClick={function () { applyQuickPreset('clear'); }}>清空</Text>
+              <Text style={{ fontSize: '26rpx', fontWeight: 900 }}>心理价位提醒</Text>
+              {lowDraft || highDraft ? (
+                <View className='v5-act-pill v5-press' onClick={function () { applyQuickPreset('clear'); }}>
+                  <Text className='v5-unskew'>清空</Text>
+                </View>
+              ) : null}
             </View>
 
             <View className='v5-target-grid'>
@@ -321,19 +326,19 @@ export default function WatchDetailSheet(props) {
               </View>
               <View className='v5-srv-grid'>
                 <View className='v5-srv-cell'>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)' }}>全服最低</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)' }}>全服最低</Text>
                   <Text className='v5-num v5-pos' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{fmtCompact(detail.servers.min.price)}</Text>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.min.server.name}</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.min.server.name}</Text>
                 </View>
                 <View className='v5-srv-cell cur'>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--warn-ink)', fontWeight: 800 }}>当前本服</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--warn-ink)', fontWeight: 800 }}>当前本服</Text>
                   <Text className='v5-num' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{p.missing ? '缺价' : fmtCompact(p.v)}</Text>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{server.name}</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{server.name}</Text>
                 </View>
                 <View className='v5-srv-cell'>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)' }}>全服最高</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-3)' }}>全服最高</Text>
                   <Text className='v5-num v5-neg' style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '4rpx' }}>{fmtCompact(detail.servers.max.price)}</Text>
-                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.max.server.name}</Text>
+                  <Text style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '2rpx' }}>{detail.servers.max.server.name}</Text>
                 </View>
               </View>
             </View>
@@ -353,7 +358,7 @@ export default function WatchDetailSheet(props) {
                   <View className='v5-row' key={r.recipe.id} style={{ padding: '12rpx 0' }}>
                     <View className='v5-row-main' onClick={function () { openRecipe(r.recipe.id); }}>
                       <Text className='v5-row-nm' style={{ fontSize: '26rpx' }}>
-                        {r.recipe.name} <Text style={{ fontSize: '22rpx', color: 'var(--ink-3)', fontWeight: 600 }}>· {hit.role}</Text>
+                        {r.recipe.name} <Text style={{ fontSize: '24rpx', color: 'var(--ink-3)', fontWeight: 600 }}>· {hit.role}</Text>
                       </Text>
                       <Text className={'v5-num ' + (r.calc.missing ? 'v5-muted' : r.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, marginTop: '2rpx' }}>
                         {r.calc.missing ? '待补价' : fmt(r.calc.perEnergy, 2) + ' 金/点'} · {r.skill.name} ›
@@ -397,13 +402,7 @@ export default function WatchDetailSheet(props) {
               <Text className='v5-unskew-lg'>17 服跨服明细</Text>
             </View>
           </View>
-        ) : (
-          <View className='v2-sheet-foot' style={{ paddingTop: '14rpx' }}>
-            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' onClick={props.onClose}>
-              <Text className='v5-unskew-lg'>收起详卡</Text>
-            </View>
-          </View>
-        )}
+        ) : null}
       </View>
     </View>
   );

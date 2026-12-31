@@ -4,6 +4,7 @@ import { View, Text, Image, Input, Picker, Textarea } from '@tarojs/components';
 import Taro, { useDidShow } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
+import Sheet from '../../components/Sheet';
 import Toggle from '../../components/Toggle';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
@@ -36,12 +37,22 @@ function Settings() {
   const [importText, setImportText] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [showPanel, setShowPanel] = useState(false);
+  const [showThemeSheet, setShowThemeSheet] = useState(false);
 
   const theme = getTheme(state);
   const meta = getThemeMeta(theme);
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const refreshIcon = useMemo(function () { return getIconUri('refresh', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
   const coinIcon = useMemo(function () { return getIconUri('coin', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const paletteIcon = useMemo(function () { return getIconUri('palette', meta.primaryInk, meta.iconStroke); }, [meta.primaryInk, meta.iconStroke]);
+  const chevRIcon = useMemo(function () { return getIconUri('chevR', meta.muted, meta.iconStroke); }, [meta.muted, meta.iconStroke]);
+  const slidersIcon = useMemo(function () { return getIconUri('sliders', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const sparkleIcon = useMemo(function () { return getIconUri('sparkle', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const trendIcon = useMemo(function () { return getIconUri('trend', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const serverIcon = useMemo(function () { return getIconUri('tabPrice', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const fireIcon = useMemo(function () { return getIconUri('fire', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const searchIcon = useMemo(function () { return getIconUri('search', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
+  const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
 
   useDidShow(function () {
     try {
@@ -57,8 +68,6 @@ function Settings() {
   const notes = (release && release.notes) || [];
   const sources = (DATA.meta && DATA.meta.sources) || [];
   const server = servers.find(function (s) { return s.id === state.serverId; }) || servers[0] || { name: '梦江南', region: '' };
-  const serverIdx = Math.max(0, servers.findIndex(function (s) { return s.id === state.serverId; }));
-  const serverRange = servers.map(function (s) { return s.name + ' · ' + (s.region || '自定义'); });
   const updateText = state.marketMeta ? fmtTime(Date.parse(state.marketMeta.priceUpdatedAt)) : fmtTime(Date.parse(DATA.meta.priceUpdatedAt));
   const userPriceCount = Object.keys((state.prices && state.prices[state.serverId]) || {}).length;
 
@@ -274,118 +283,61 @@ function Settings() {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text className='v5-title-lg'>{server.name}</Text>
               <Text className='v5-sub v5-num'>
-                {server.region || '自定义'} · 已核 {userPriceCount} 项 · 税 {Math.round((state.settings.taxRate || 0) * 100)}%
+                {server.region || '自定义'} · 已核 {userPriceCount} 项 · {Math.round((Number(state.settings.critRate) || 0) * 100)}%暴击 · {state.settings.realizableMode !== false ? '实战' : '账面'}
               </Text>
             </View>
           </View>
-          <Picker mode='selector' range={serverRange} value={serverIdx}
-            onChange={function (e) {
-              const next = servers[Number(e.detail.value)];
-              if (next) {
-                actions.setServer(next.id);
-                Taro.showToast({ title: '已切换到 ' + next.name, icon: 'none' });
-              }
-            }}>
-            <View className='v5-btn v5-btn-sm v5-press'>
-              <Text className='v5-unskew-lg'>切区服</Text>
-            </View>
-          </Picker>
-        </View>
-
-        <View style={{ display: 'flex', gap: '12rpx', marginTop: '18rpx' }}>
           <View
-            className={'v5-chip v5-press' + (Math.round((state.settings.taxRate || 0) * 100) === 5 ? ' on' : '')}
-            style={{ flex: 1 }}
-            onClick={function () { actions.setTaxRate(5); setTax('5'); vibrate('light', hapticsOn); }}
+            className='v5-btn v5-btn-sm v5-btn-soft v5-press'
+            onClick={function () { vibrate('light', hapticsOn); setShowPanel(!showPanel); }}
           >
-            <Text className='v5-unskew'>交易行 5% 税</Text>
+            <Text className='v5-unskew-lg'>{showPanel ? '收起设置' : '口径与区服'}</Text>
           </View>
-          <View
-            className={'v5-chip v5-press' + (Math.round((state.settings.taxRate || 0) * 100) === 0 ? ' on' : '')}
-            style={{ flex: 1 }}
-            onClick={function () { actions.setTaxRate(0); setTax('0'); vibrate('light', hapticsOn); }}
-          >
-            <Text className='v5-unskew'>免税 0%</Text>
-          </View>
-          <View
-            className={'v5-chip v5-press' + (state.settings.realizableMode !== false ? ' on' : '')}
-            style={{ flex: 1.25 }}
-            onClick={function () {
-              const next = actions.setRealizableMode(state.settings.realizableMode === false);
-              vibrate('light', hapticsOn);
-              Taro.showToast({ title: next ? '已开实战扣48h压价' : '已切账面挂牌', icon: 'none' });
-            }}
-          >
-            <Text className='v5-unskew'>{state.settings.realizableMode !== false ? '扣48h压价 ✓' : '账面不扣压价'}</Text>
-          </View>
-        </View>
-        <View style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10rpx', marginTop: '12rpx' }}>
-          {[0, 10, 25, 50].map(function (pct) {
-            const on = Math.round((Number(state.settings.critRate) || 0) * 100) === pct;
-            return (
-              <View
-                key={pct}
-                className={'v5-chip v5-press' + (on ? ' on' : '')}
-                style={{ minHeight: '56rpx', padding: '0 6rpx' }}
-                onClick={function () {
-                  actions.setCritRate(pct / 100);
-                  setCrit(String(pct));
-                  vibrate('light', hapticsOn);
-                  Taro.showToast({ title: '制造暴击已切至 ' + pct + '%', icon: 'none' });
-                }}
-              >
-                <Text className='v5-unskew'>{pct === 10 ? '10% 默认' : pct + '% 暴击'}</Text>
-              </View>
-            );
-          })}
         </View>
       </View>
 
-      {/* 1:1 复刻 2x2 四套精选主题切换画廊 */}
+      {/* 偏好与外观（1:1 对齐《一枝风袖》：收起为单行入口，点击弹出外观风格抽屉） */}
       <View className='v5-sec-h' style={{ marginTop: '8rpx' }}>
-        <Text className='v5-sec-t'>主题风格切换（4 套精选）</Text>
-        <Text className='v5-sec-s'>实时生效</Text>
+        <Text className='v5-sec-t'>外观与偏好</Text>
       </View>
-      <View className='v5-theme-grid'>
-        {galleryThemes.map(function (t) {
-          const on = t.id === theme;
-          const isSkew = t.id === 'parchment';
-          const isKawaii = t.id === 'kawaii';
-          return (
-            <View
-              key={t.id}
-              className={'v5-tg-card v5-press' + (on ? ' active' : '')}
-              onClick={function () { changeTheme(t.id); }}
-            >
-              <View className='v5-tg-preview' style={{ background: t.previewBg, border: t.previewBorder }}>
-                {isKawaii ? <View className='v5-tg-tape' /> : null}
-                <View className='v5-tg-top'>
-                  <View
-                    className={'v5-tg-pill' + (isSkew ? ' v5-tg-pill-skew' : '')}
-                    style={{ background: t.previewPill }}
-                  />
-                  <View className='v5-tg-dots'>
-                    {t.swatches.map(function (c, i) {
-                      return <View key={i} className='v5-tg-dot' style={{ background: c }} />;
-                    })}
-                  </View>
-                </View>
-                <View className='v5-tg-bar' style={{ border: t.previewBorder }}>
-                  <View className='v5-tg-bar-l' />
-                  <View className='v5-tg-bar-r' style={{ background: t.previewBar }} />
-                </View>
-              </View>
-
-              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '14rpx', gap: '6rpx' }}>
-                <Text style={{ fontSize: '27rpx', fontWeight: 900, color: 'var(--ink)' }}>{t.name}</Text>
-                <Text className={'v5-pill ' + (on ? 'pos' : 'info')}>
-                  <Text className='v5-unskew'>{on ? '使用中' : t.shortName}</Text>
-                </Text>
-              </View>
-              <Text className='v2-tiny' style={{ marginTop: '6rpx' }}>{t.tagline}</Text>
+      <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
+        <View
+          className='v5-row v5-press'
+          onClick={function () {
+            vibrate('light', hapticsOn);
+            setShowThemeSheet(true);
+          }}
+        >
+          <View className='v5-candy v5-candy-sm v5-candy-2'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={paletteIcon} mode='aspectFit' />
             </View>
-          );
-        })}
+          </View>
+          <View className='v5-row-main'>
+            <Text className='v5-row-nm'>外观风格</Text>
+            <Text className='v5-row-ds'>{meta.name} · {meta.badge}</Text>
+          </View>
+          <View className='v5-theme-entry-right'>
+            <View className='v5-theme-swatches-inline'>
+              {(meta.swatches || []).map(function (hex, i) {
+                return <View key={i} className='v5-tg-dot' style={{ background: hex }} />;
+              })}
+            </View>
+            <Image className='v5-ico-sm' src={chevRIcon} mode='aspectFit' />
+          </View>
+        </View>
+        <View className='v5-row v5-press' onClick={function () { setShowPanel(!showPanel); }}>
+          <View className='v5-candy v5-candy-sm v5-candy-1'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={slidersIcon} mode='aspectFit' />
+            </View>
+          </View>
+          <View className='v5-row-main'>
+            <Text className='v5-row-nm'>高级设置、区服管理与备份</Text>
+            <Text className='v5-row-ds'>{state.settings.energyBudget} 精力 · 税 {Math.round((state.settings.taxRate || 0) * 100)}% · JSON 导入导出</Text>
+          </View>
+          <Text style={{ color: 'var(--primary-ink)', fontSize: '28rpx', fontWeight: 900 }}>{showPanel ? '⌃' : '›'}</Text>
+        </View>
       </View>
 
       {/* 分析与工具中心 */}
@@ -393,65 +345,81 @@ function Settings() {
         <Text className='v5-sec-t'>分析与工具中心</Text>
       </View>
       <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
-        <View className='v5-row' onClick={function () { go('/pages/analysis/index'); }}>
-          <View className='v5-candy v5-candy-sm v5-candy-1'><Text className='v5-unskew'>析</Text></View>
+        <View className='v5-row v5-press' onClick={function () { go('/pages/analysis/index'); }}>
+          <View className='v5-candy v5-candy-sm v5-candy-1'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={sparkleIcon} mode='aspectFit' />
+            </View>
+          </View>
           <View className='v5-row-main'>
             <Text className='v5-row-nm'>精力收益分析</Text>
-            <Text className='v5-row-ds'>可做/谨慎/不可做 · 组合 · 双制品对比</Text>
+            <Text className='v5-row-ds'>象限分布 · 双配方同口径对比</Text>
           </View>
           <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
         </View>
         {IS_WEAPP ? (
-          <View className='v5-row' onClick={function () { go('/pages/trends/index'); }}>
-            <View className='v5-candy v5-candy-sm v5-candy-2'><Text className='v5-unskew'>势</Text></View>
+          <View className='v5-row v5-press' onClick={function () { go('/pages/trends/index'); }}>
+            <View className='v5-candy v5-candy-sm v5-candy-2'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={trendIcon} mode='aspectFit' />
+              </View>
+            </View>
             <View className='v5-row-main'>
               <Text className='v5-row-nm'>物价走势</Text>
-              <Text className='v5-row-ds'>本服历史节点 · 涨跌榜 · 单品曲线</Text>
+              <Text className='v5-row-ds'>历史曲线 · 区间涨跌榜</Text>
             </View>
             <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
           </View>
         ) : null}
         {IS_WEAPP ? (
-          <View className='v5-row' onClick={function () { go('/pages/server-trends/index'); }}>
-            <View className='v5-candy v5-candy-sm v5-candy-3'><Text className='v5-unskew'>服</Text></View>
+          <View className='v5-row v5-press' onClick={function () { go('/pages/server-trends/index'); }}>
+            <View className='v5-candy v5-candy-sm v5-candy-3'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={serverIcon} mode='aspectFit' />
+              </View>
+            </View>
             <View className='v5-row-main'>
               <Text className='v5-row-nm'>17 服趋势</Text>
-              <Text className='v5-row-ds'>跨服净广度 · 区服榜 · 跨服涨跌</Text>
+              <Text className='v5-row-ds'>跨服热力图 · 单品比价</Text>
             </View>
             <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
           </View>
         ) : null}
-        <View className='v5-row' onClick={function () { go('/pages/breakthrough/index'); }}>
-          <View className='v5-candy v5-candy-sm v5-candy-4'><Text className='v5-unskew'>破</Text></View>
+        <View className='v5-row v5-press' onClick={function () { go('/pages/breakthrough/index'); }}>
+          <View className='v5-candy v5-candy-sm v5-candy-4'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={fireIcon} mode='aspectFit' />
+            </View>
+          </View>
           <View className='v5-row-main'>
             <Text className='v5-row-nm'>突破升级 1→50</Text>
-            <Text className='v5-row-ds'>8 技艺 · 30/35/40/45 晋秩 · 三种策略</Text>
+            <Text className='v5-row-ds'>晋秩材料 · 三种冲级路线</Text>
           </View>
           <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
         </View>
         {IS_WEAPP ? (
-          <View className='v5-row' onClick={function () { go('/market/pages/directory/index'); }}>
-            <View className='v5-candy v5-candy-sm v5-candy-5'><Text className='v5-unskew'>阁</Text></View>
+          <View className='v5-row v5-press' onClick={function () { go('/market/pages/directory/index'); }}>
+            <View className='v5-candy v5-candy-sm v5-candy-5'>
+              <View className='v5-unskew'>
+                <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
+              </View>
+            </View>
             <View className='v5-row-main'>
               <Text className='v5-row-nm'>行情目录</Text>
-              <Text className='v5-row-ds'>家园 / 强化 / 消耗品分包查价</Text>
+              <Text className='v5-row-ds'>家园 / 强化 / 消耗品查价</Text>
             </View>
             <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
           </View>
         ) : null}
-        <View className='v5-row' onClick={function () { setShowPanel(!showPanel); }}>
-          <View className='v5-candy v5-candy-sm v5-candy-1'><Text className='v5-unskew'>设</Text></View>
-          <View className='v5-row-main'>
-            <Text className='v5-row-nm'>高级设置、区服管理与备份</Text>
-            <Text className='v5-row-ds'>{state.settings.energyBudget} 精力 · 税 {Math.round((state.settings.taxRate || 0) * 100)}% · JSON 导入导出</Text>
+        <ShareButton className='v5-row v5-press'>
+          <View className='v5-candy v5-candy-sm v5-candy-2'>
+            <View className='v5-unskew'>
+              <Image className='v5-ico' src={shareIcon} mode='aspectFit' />
+            </View>
           </View>
-          <Text style={{ color: 'var(--primary-ink)', fontSize: '28rpx', fontWeight: 900 }}>{showPanel ? '⌃' : '›'}</Text>
-        </View>
-        <ShareButton className='v5-row v5-press' style={{ background: 'transparent', border: 0, width: '100%', textAlign: 'left', padding: '18rpx 0' }}>
-          <View className='v5-candy v5-candy-sm v5-candy-2'><Text className='v5-unskew'>享</Text></View>
           <View className='v5-row-main'>
             <Text className='v5-row-nm'>推荐给亲友</Text>
-            <Text className='v5-row-ds'>一键转发小程序给好友或亲友群聊</Text>
+            <Text className='v5-row-ds'>转发小程序给好友或群聊</Text>
           </View>
           <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
         </ShareButton>
@@ -531,11 +499,11 @@ function Settings() {
                   </View>
                   <View className='ops'>
                     {s.id === state.serverId ? null : (
-                      <View className='v5-btn v5-btn-soft v5-btn-sm' style={{ marginRight: '10rpx' }} onClick={function () { actions.setServer(s.id); }}>
+                      <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' style={{ marginRight: '10rpx' }} onClick={function () { actions.setServer(s.id); }}>
                         <Text className='v5-unskew-lg'>切换</Text>
                       </View>
                     )}
-                    <View className='v5-btn v5-btn-danger v5-btn-sm' onClick={function () { removeServer(s); }}>
+                    <View className='v5-btn v5-btn-danger v5-btn-sm v5-press' onClick={function () { removeServer(s); }}>
                       <Text className='v5-unskew-lg'>移除</Text>
                     </View>
                   </View>
@@ -551,7 +519,7 @@ function Settings() {
             <View className='row'>
               <Input className='input flex1' value={newRegion} placeholder='大区（选填）' placeholderStyle={'color:' + meta.muted}
                 onInput={function (e) { setNewRegion(e.detail.value); }} />
-              <View className='v5-btn v5-btn-sm ml' onClick={addServer}><Text className='v5-unskew-lg'>新增</Text></View>
+              <View className='v5-btn v5-btn-sm v5-press ml' onClick={addServer}><Text className='v5-unskew-lg'>新增</Text></View>
             </View>
           </View>
 
@@ -561,12 +529,10 @@ function Settings() {
             <View className='v2-kv'><Text className='k'>数据版本</Text><Text className='v'>{DATA.meta && DATA.meta.catalogVersion}</Text></View>
             <View className='v2-kv'><Text className='k'>物品 / 配方</Text><Text className='v'>{(state.items || []).length} / {(state.recipes || []).length}</Text></View>
             <View className='v2-kv'><Text className='k'>云端行情</Text><Text className='v'>{!isCloudConfigured() ? '未配置' : state.marketMeta ? updateText : '未同步'}</Text></View>
-            <View className='v5-chip-row' style={{ marginTop: '16rpx' }}>
-              {isCloudConfigured() ? <View className='v5-chip' onClick={syncCloud}><Text className='v5-unskew'>{syncing ? '同步中' : '同步行情'}</Text></View> : null}
-              <View className='v5-chip' onClick={copyBackup}><Text className='v5-unskew'>复制备份</Text></View>
-              <View className='v5-chip' onClick={resetPrices}><Text className='v5-unskew'>清空本服价</Text></View>
-              <View className='v5-chip' onClick={resetCatalog}><Text className='v5-unskew'>恢复示例</Text></View>
-              <View className='v5-chip danger' onClick={resetAll}><Text className='v5-unskew'>重置全部</Text></View>
+            <View style={{ marginTop: '14rpx' }}>
+              <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' onClick={copyBackup}>
+                <Text className='v5-unskew-lg'>复制本机备份 JSON</Text>
+              </View>
             </View>
             {backup ? (
               <View className='mt'>
@@ -581,8 +547,15 @@ function Settings() {
                 placeholderStyle={'color:' + meta.muted} maxlength={300000} onInput={function (e) { setImportText(e.detail.value); }} />
             </View>
             <View style={{ display: 'flex', gap: '12rpx' }}>
-              <View className='v5-btn v5-btn-sm' onClick={importBackup}><Text className='v5-unskew-lg'>覆盖并导入</Text></View>
-              <View className='v5-btn v5-btn-soft v5-btn-sm' onClick={function () { setImportText(''); }}><Text className='v5-unskew-lg'>清空</Text></View>
+              <View className='v5-btn v5-btn-sm v5-press' onClick={importBackup}><Text className='v5-unskew-lg'>覆盖并导入</Text></View>
+              <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' onClick={function () { setImportText(''); }}><Text className='v5-unskew-lg'>清空</Text></View>
+            </View>
+            <View className='divider' />
+            <Text className='form-label' style={{ display: 'block', marginBottom: '10rpx' }}>数据重置</Text>
+            <View className='v5-chip-row'>
+              <View className='v5-chip danger v5-press' onClick={resetPrices}><Text className='v5-unskew'>清空本服价</Text></View>
+              <View className='v5-chip danger v5-press' onClick={resetCatalog}><Text className='v5-unskew'>恢复示例配方</Text></View>
+              <View className='v5-chip danger v5-press' onClick={resetAll}><Text className='v5-unskew'>重置全部数据</Text></View>
             </View>
           </View>
 
@@ -600,7 +573,7 @@ function Settings() {
                     <Text className='nm'>{s.label}</Text>
                     <Text className='v2-tiny'>{s.note}</Text>
                   </View>
-                  <View className='v5-btn v5-btn-soft v5-btn-sm' onClick={function () { copyText(s.url, '链接已复制'); }}>
+                  <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' onClick={function () { copyText(s.url, '链接已复制'); }}>
                     <Text className='v5-unskew-lg'>复制</Text>
                   </View>
                 </View>
@@ -610,8 +583,70 @@ function Settings() {
         </View>
       ) : null}
 
-      <View className='data-note'>价格与配置仅存本机 · 当前主题：{meta.name}</View>
+      <View className='data-note'>数据 {DATA.meta && DATA.meta.catalogVersion} · 价格与配置仅存本机 · 主题：{meta.name}</View>
       <BasketBar />
+
+      {/* 1:1 复刻《一枝风袖》外观风格底部抽屉 */}
+      <Sheet
+        open={showThemeSheet}
+        title='外观风格'
+        onClose={function () { setShowThemeSheet(false); }}
+      >
+        <View className='v5-theme-grid'>
+          {galleryThemes.map(function (t) {
+            const on = t.id === theme;
+            const isSkew = t.id === 'parchment';
+            const isKawaii = t.id === 'kawaii';
+            const isSticker = t.id === 'peach' || t.id === 'sticker';
+            return (
+              <View
+                key={t.id}
+                className={'v5-tg-card v5-press' + (on ? ' active' : '')}
+                onClick={function () { changeTheme(t.id); }}
+              >
+                <View className='v5-tg-preview' style={{ background: t.previewBg, border: t.previewBorder }}>
+                  {isKawaii ? <View className='v5-tg-tape' /> : null}
+                  <View className='v5-tg-top'>
+                    <View
+                      className={'v5-tg-pill' + (isSkew ? ' v5-tg-pill-skew' : isSticker ? ' v5-tg-pill-sticker' : '')}
+                      style={{ background: t.previewPill }}
+                    />
+                    <View className='v5-tg-dots'>
+                      {t.swatches.map(function (c, i) {
+                        return <View key={i} className='v5-tg-dot' style={{ background: c }} />;
+                      })}
+                    </View>
+                  </View>
+                  <View className='v5-tg-bar' style={{ border: t.previewBorder }}>
+                    {isSticker ? (
+                      <View className='v5-tg-goal-wrap'>
+                        <View className='v5-tg-goal'><View className='v5-tg-goal-fill' /></View>
+                        <View className='v5-tg-stamp' />
+                      </View>
+                    ) : (
+                      <View className='v5-tg-goal-wrap'>
+                        <View className='v5-tg-bar-l' />
+                        <View
+                          className={'v5-tg-bar-r' + (isSkew ? ' v5-tg-bar-r-skew' : '')}
+                          style={{ background: t.previewBar }}
+                        />
+                      </View>
+                    )}
+                  </View>
+                </View>
+
+                <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '14rpx', gap: '6rpx' }}>
+                  <Text style={{ fontSize: '27rpx', fontWeight: 900, color: 'var(--ink)' }}>{t.name}</Text>
+                  <Text className={'v5-pill ' + (on ? 'pos' : 'info')}>
+                    <Text className='v5-unskew'>{on ? '使用中' : t.shortName}</Text>
+                  </Text>
+                </View>
+                <Text className='v2-tiny' style={{ marginTop: '6rpx' }}>{t.tagline}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </Sheet>
     </View>
   );
 }
