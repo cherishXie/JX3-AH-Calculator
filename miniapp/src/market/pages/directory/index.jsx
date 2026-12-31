@@ -15,7 +15,7 @@ import { vibrate } from '../../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../../shared/icons';
 import { favKeyOf, isFavorited, resolveWatchItem } from '../../../shared/watchlist';
-import { hydrateMarketCatalog } from '../../../shared/marketCatalog';
+import { hydrateMarketCatalog, dirPriceOf, dirMetaOf } from '../../../shared/marketCatalog';
 import { syncRemotePrices } from '../../../shared/remotePrices';
 import { isCloudConfigured } from '../../../shared/cloudConfig';
 import { usePageShare, buildPath } from '../../../shared/share';
@@ -31,18 +31,12 @@ const TIER_MAP = Object.create(null);
 (CATALOG.tiers || []).forEach(function (t) { TIER_MAP[Number(t.id)] = t.name; });
 
 function sourceOf(state, serverId, item) {
-  const user = state.prices && state.prices[serverId] && state.prices[serverId][item.id];
-  if (user && Number.isFinite(Number(user.v))) {
-    return { v: Number(user.v), label: '已核', cls: 'stamp' };
-  }
-  const baked = CATALOG.serverPrices && CATALOG.serverPrices[serverId] && CATALOG.serverPrices[serverId][item.id];
-  if (Number(baked) > 0) {
-    return { v: Number(baked), label: '报价', cls: 'info' };
-  }
-  if (Number(item.base) > 0) {
-    return { v: Number(item.base), label: '示例', cls: 'warn' };
-  }
-  return { v: null, label: '缺价', cls: 'neg' };
+  const p = dirPriceOf(state, item, serverId, CATALOG);
+  if (p.missing) return { v: null, label: '缺价', cls: 'neg' };
+  if (p.user) return { v: p.v, label: '已核', cls: 'stamp' };
+  if (p.market) return { v: p.v, label: '云端', cls: 'info' };
+  if (p.quote) return { v: p.v, label: '报价', cls: 'info' };
+  return { v: p.v, label: '示例', cls: 'warn' };
 }
 
 function categoryName(id) {
@@ -85,15 +79,7 @@ function Directory() {
   const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', themeMeta.lineStrong, 2); }, [themeMeta.lineStrong]);
 
   function itemMetaOf(item) {
-    const baked = CATALOG.serverPrices && CATALOG.serverPrices[serverId] && CATALOG.serverPrices[serverId][item.id];
-    return {
-      id: item.id,
-      name: item.name,
-      categoryName: categoryName(item.category),
-      tierName: tierName(item.tier) || (item.tier + ' 品'),
-      base: Number(item.base) || 0,
-      quote: Number(baked) || 0
-    };
+    return dirMetaOf(item, serverId, CATALOG);
   }
 
   function toggleDirStar(item) {
@@ -104,12 +90,12 @@ function Directory() {
 
   function openKeypad(item) {
     const meta = itemMetaOf(item);
-    const p = sourceOf(state, serverId, item);
+    const refBase = Number(meta.quote) > 0 ? Number(meta.quote) : (Number(meta.base) > 0 ? Number(meta.base) : 10);
     setKpTarget({
       kind: 'dir',
       id: item.id,
       name: item.name,
-      base: p.v || meta.quote || meta.base || 10,
+      base: refBase,
       meta: meta
     });
   }
@@ -161,7 +147,7 @@ function Directory() {
       return 0;
     });
     return out;
-  }, [q, category, serverId, state.favorites, state.prices]);
+  }, [q, category, serverId, state.favorites, state.prices, state.marketPrices, state.marketMeta]);
 
   const visible = filtered.slice(0, limit);
   const userCount = useMemo(function () {
@@ -176,7 +162,7 @@ function Directory() {
   const detailItem = useMemo(function () {
     if (!detailMeta) return null;
     return resolveWatchItem(state, favKeyOf('dir', detailMeta.id), null, themeMeta, detailMeta);
-  }, [detailMeta, state, themeMeta.dangerInk, themeMeta.okInk, themeMeta.primaryInk]);
+  }, [detailMeta, state, themeMeta.up, themeMeta.down, themeMeta.primaryInk]);
 
   const chips = [{ id: 'all', name: '全部' }, { id: 'fav', name: '★ 已关注' }].concat(CATALOG.categories || []);
 

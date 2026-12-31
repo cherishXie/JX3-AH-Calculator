@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, Ad } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro';
 import withTheme from '../../components/withTheme';
 import QixiuStickerMascot from '../../components/QixiuStickerMascot';
 import { useStore } from '../../store';
@@ -9,7 +9,8 @@ import { applyTheme, getTheme, getThemeMeta } from '../../shared/theme';
 import { getLaunchTitleSvgUri } from '../../shared/stickerArt';
 import { usePageShare } from '../../shared/share';
 import {
-  GUIDE_ENABLED, GUIDE_TARGET, GUIDE_AD_ENABLED, GUIDE_AD_UNIT_ID, guideSeconds
+  GUIDE_ENABLED, GUIDE_TARGET, GUIDE_AD_ENABLED, GUIDE_AD_UNIT_ID,
+  GUIDE_VERSION, GUIDE_SEEN_KEY, guideSeconds
 } from '../../shared/guideConfig';
 
 const THEME_PILLS = [
@@ -23,8 +24,20 @@ const THEME_PILLS = [
 
 function Guide() {
   const [state, actions] = useStore();
+  const router = useRouter();
+  const isReplay = !!(router && router.params && router.params.replay === '1');
+  const alreadySeen = useMemo(function () {
+    if (isReplay || !GUIDE_ENABLED) return false;
+    try {
+      return Taro.getStorageSync(GUIDE_SEEN_KEY) === GUIDE_VERSION;
+    } catch (e) {
+      return false;
+    }
+  }, [isReplay]);
+
   const seconds = guideSeconds();
   const [left, setLeft] = useState(seconds);
+  const [mascotPaused, setMascotPaused] = useState(false);
   const entered = useRef(false);
   const timer = useRef(null);
   const theme = getTheme(state);
@@ -34,6 +47,9 @@ function Guide() {
   const titleUri = useMemo(function () {
     return isClassicTheme ? '' : getLaunchTitleSvgUri(theme);
   }, [isClassicTheme, theme]);
+
+  useDidShow(function () { setMascotPaused(false); });
+  useDidHide(function () { setMascotPaused(true); });
 
   const [topStyle] = useState(function () {
     try {
@@ -59,10 +75,19 @@ function Guide() {
   function enter(manual) {
     if (entered.current) return;
     entered.current = true;
+    try { Taro.setStorageSync(GUIDE_SEEN_KEY, GUIDE_VERSION); } catch (e) { /* ignore */ }
     if (manual) vibrate('medium', hapticsOn);
     if (timer.current) {
       clearInterval(timer.current);
       timer.current = null;
+    }
+    if (isReplay) {
+      Taro.navigateBack({
+        fail: function () {
+          Taro.switchTab({ url: GUIDE_TARGET });
+        }
+      });
+      return;
     }
     Taro.switchTab({
       url: GUIDE_TARGET,
@@ -79,8 +104,12 @@ function Guide() {
   }
 
   useEffect(function () {
-    if (!GUIDE_ENABLED) {
+    if (!GUIDE_ENABLED || alreadySeen) {
       enter(false);
+      return function () {};
+    }
+    if (isReplay) {
+      setLeft(0);
       return function () {};
     }
 
@@ -105,7 +134,11 @@ function Guide() {
         timer.current = null;
       }
     };
-  }, []);
+  }, [alreadySeen, isReplay]);
+
+  if (alreadySeen) {
+    return <View className='v5-guide-page' />;
+  }
 
   return (
     <View className='v5-guide-page'>
@@ -141,6 +174,7 @@ function Guide() {
                 size='default'
                 mood='cheer'
                 bubbleTextOverride='默认10%暴击!'
+                paused={mascotPaused}
                 hapticsOn={hapticsOn}
               />
             </View>
@@ -157,7 +191,7 @@ function Guide() {
               <View className='v5-guide-feat-badge'><Text className='v5-num v5-unskew'>6级</Text></View>
               <View className='v5-guide-feat-tx'>
                 <Text className='v5-guide-feat-t'>五行石精炼</Text>
-                <Text className='v5-guide-feat-s'>1–8级校价 · 剥离保本</Text>
+                <Text className='v5-guide-feat-s'>1–8级校价 · 跳级保本</Text>
               </View>
             </View>
             <View className='v5-guide-feat v5-guide-feat-3'>

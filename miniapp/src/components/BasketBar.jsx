@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Text, View } from '@tarojs/components';
+import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
 import { computeBasket, formatShoppingText } from '../shared/basket';
 import { findServer } from '../shared/engine';
-import { fmt, fmtInt, fmtWan } from '../shared/format';
+import { fmt, fmtInt, fmtSigned, fmtWan } from '../shared/format';
 import { vibrate } from '../shared/haptics';
 import { getTheme, getThemeMeta } from '../shared/theme';
 import { getIconUri } from '../shared/icons';
@@ -102,14 +102,16 @@ export default function BasketBar() {
       ) : null}
 
       {open ? (
-        <View className='v2-mask' onClick={function () { setOpen(false); }}>
+        <View>
+          <View className='v2-mask' catchMove onClick={function () { setOpen(false); }} />
           <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
-            <View className='v2-sheet-grip' />
-            <View className='v2-sheet-head'>
+            <View className='v2-sheet-grip' catchMove />
+            <View className='v2-sheet-head' catchMove>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text className='v2-sheet-t'>今日备料 &amp; 采购单</Text>
                 <Text className='v2-tiny' style={{ marginTop: '4rpx' }}>
-                  耗 {fmtInt(summary.totalEnergy)} 精力 · 成本 {fmt(summary.totalMatCost, 0)} 金 · 净赚 +{fmt(summary.totalProfit, 0)} 金
+                  耗 {fmtInt(summary.totalEnergy)} 精力 · 成本 {fmt(summary.totalMatCost, 0)} 金 · {summary.totalProfit >= 0 ? '净赚 ' : '预计亏损 '}
+                  <Text className={summary.totalProfit >= 0 ? 'v5-pos' : 'v5-neg'}>{fmtSigned(summary.totalProfit, 0)} 金</Text>
                 </Text>
               </View>
               {count > 0 ? (
@@ -120,17 +122,19 @@ export default function BasketBar() {
               <View className='v2-sheet-x v5-press' onClick={function () { setOpen(false); }}><Text className='v5-unskew'>✕</Text></View>
             </View>
 
-            <Seg
-              style={{ marginBottom: '18rpx' }}
-              value={tab}
-              options={[
-                { value: 'shopping', label: '交易行采购 (' + summary.checkedCount + '/' + summary.shoppingList.length + ')' },
-                { value: 'plan', label: '待做配方 (' + summary.entries.length + ')' }
-              ]}
-              onChange={setTab}
-            />
+            <View catchMove>
+              <Seg
+                style={{ marginBottom: '18rpx' }}
+                value={tab}
+                options={[
+                  { value: 'shopping', label: '交易行采购 (' + summary.checkedCount + '/' + summary.shoppingList.length + ')' },
+                  { value: 'plan', label: '待做配方 (' + summary.entries.length + ')' }
+                ]}
+                onChange={setTab}
+              />
+            </View>
 
-            <View className='v2-sheet-body'>
+            <ScrollView scrollY className='v2-sheet-body'>
               {tab === 'shopping' ? (
                 summary.shoppingList.length ? summary.shoppingList.map(function (m, idx) {
                   const checked = !!(state.checkedMats && state.checkedMats[m.itemId]);
@@ -202,7 +206,10 @@ export default function BasketBar() {
                     >
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text className='v5-row-nm'>{e.recipe.name}</Text>
-                        <Text className='v2-tiny'>{fmtInt(e.energy)} 精力 · 净赚 +{fmt(e.profit, 0)} 金</Text>
+                        <Text className='v2-tiny'>
+                          {fmtInt(e.energy)} 精力 · {e.profit >= 0 ? '净赚 ' : '预计亏损 '}
+                          <Text className={e.profit >= 0 ? 'v5-pos' : 'v5-neg'}>{fmtSigned(e.profit, 0)} 金</Text>
+                        </Text>
                       </View>
                       <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flexShrink: 0 }}>
                         <View
@@ -225,9 +232,9 @@ export default function BasketBar() {
                   );
                 }) : <View className='v2-empty'><View className='t'>备料单为空</View></View>
               )}
-            </View>
+            </ScrollView>
 
-            <View className='v2-sheet-foot'>
+            <View className='v2-sheet-foot' catchMove>
               <ShareButton id='share-basket' scene='basket' className='v5-btn v5-btn-soft v5-press'>
                 <Text className='v5-unskew-lg'>分享清单</Text>
               </ShareButton>

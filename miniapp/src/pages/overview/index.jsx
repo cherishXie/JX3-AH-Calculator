@@ -16,6 +16,7 @@ import { useStore, getState } from '../../store';
 import { statsOf, isMarketFresh, findServer } from '../../shared/engine';
 import { CRIT_TIERS, buildEnergyComparison, buildSkillPortfolioBasket } from '../../shared/energyCompare';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
+import { getMarketCatalog, ensureMarketCatalog, subscribeMarketCatalog } from '../../shared/marketCatalog';
 import { buildWatchlist, favKeyOf, isFavorited, fmtCompact } from '../../shared/watchlist';
 import { fmt, fmtInt, fmtPct, fmtSigned } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
@@ -34,7 +35,7 @@ const CUSTOM_CRITS = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60];
 
 function Overview() {
   const [state, actions] = useStore();
-  const [budget, setBudget] = useState(state.settings.energyBudget || 3000);
+  const budget = Math.max(100, Number(state.settings && state.settings.energyBudget) || 3000);
   const [expandedId, setExpandedId] = useState('');
   const [showZijiang, setShowZijiang] = useState(false);
   const [showAvoided, setShowAvoided] = useState(false);
@@ -42,13 +43,16 @@ function Overview() {
   const [mascotPaused, setMascotPaused] = useState(false);
   const [mascotRefresh, setMascotRefresh] = useState(0);
   const [trendData, setTrendData] = useState(getTrendData);
+  const [marketCat, setMarketCat] = useState(getMarketCatalog);
 
   const theme = getTheme(state);
   const meta = getThemeMeta(theme);
   const isStickerTheme = theme === 'peach' || theme === 'sticker';
   const isClassicTheme = Boolean(meta.isClassic);
   const hapticsOn = state.settings && state.settings.haptics !== false;
-  const favCount = Object.keys((state && state.favorites) || {}).length;
+  const favKeys = Object.keys((state && state.favorites) || {});
+  const favCount = favKeys.length;
+  const hasDirFav = favKeys.some(function (k) { return k.indexOf('dir:') === 0; });
 
   const critRate = Number.isFinite(Number(state.settings && state.settings.critRate))
     ? Number(state.settings.critRate)
@@ -76,6 +80,13 @@ function Overview() {
     return unsub;
   }, [favCount > 0]);
 
+  useEffect(function () {
+    if (!hasDirFav) return function () {};
+    const unsub = subscribeMarketCatalog(function (c) { setMarketCat(c); });
+    ensureMarketCatalog().then(function (c) { setMarketCat(c); });
+    return unsub;
+  }, [hasDirFav]);
+
   useDidShow(function () {
     setMascotPaused(false);
     if (!isCloudConfigured()) return;
@@ -93,9 +104,9 @@ function Overview() {
     if (!favCount) return { items: [], summary: { total: 0, hitCount: 0 } };
     return buildWatchlist(state, trendData, meta, { withSpark: false });
   }, [
-    state.serverId, state.favorites, state.prices, state.stonePrices,
+    state.serverId, state.favorites, state.prices, state.fixedPrices, state.stonePrices,
     state.marketPrices, state.stoneMarketPrices, state.marketMeta, state.items,
-    trendData, favCount, meta.dangerInk, meta.okInk, meta.primaryInk
+    trendData, marketCat, favCount, meta.up, meta.down, meta.primaryInk
   ]);
 
   const stats = useMemo(function () { return statsOf(state, state.serverId); }, [state]);
@@ -127,7 +138,6 @@ function Overview() {
 
   function selectBudget(b) {
     vibrate('light', hapticsOn);
-    setBudget(b);
     actions.setSetting('energyBudget', b);
   }
 
@@ -576,7 +586,10 @@ function Overview() {
               {isOpen && item.kind === 'gather' ? (
                 <View className='v5-ec-detail'>
                   <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>
-                    30 级实测：{item.formulaDesc}
+                    30 级综合实测：{item.formulaDesc}
+                  </Text>
+                  <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>
+                    注：综合实测仅计高价值主/伴生产出，工坊单点采集另含基础草矿与示例掉率。
                   </Text>
                   {(item.breakdown || []).map(function (b) {
                     const starred = isFavorited(state, favKeyOf('item', b.itemId));

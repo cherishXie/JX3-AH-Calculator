@@ -11,6 +11,10 @@ export function queryOf(docId, data) {
   return 'db.collection("prices").doc("' + docId + '").set({data:' + JSON.stringify(data) + '})';
 }
 
+export function removeQueryOf(docId) {
+  return 'db.collection("prices").doc("' + docId + '").remove()';
+}
+
 export function buildHistoryDocs(date, day) {
   const mainId = 'history_' + date;
   if (Buffer.byteLength(queryOf(mainId, day)) <= SAFE_QUERY_BYTES) {

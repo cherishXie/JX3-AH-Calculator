@@ -9,6 +9,8 @@
 export const GUIDE_ENABLED = true;
 export const GUIDE_SECONDS = 5;
 export const GUIDE_TARGET = '/pages/overview/index';
+export const GUIDE_VERSION = 'v5.6';
+export const GUIDE_SEEN_KEY = 'jx3-mp-guide-seen-ver';
 
 export const GUIDE_AD_ENABLED = false;
 export const GUIDE_AD_UNIT_ID = '';

@@ -11,7 +11,7 @@ import Empty from '../../components/Empty';
 import ItemPicker from '../../components/ItemPicker';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
-import { DATA, findItem, findRecipe, findServer, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
+import { DATA, findItem, findRecipe, findServer, calcRecipe, skillOf, tierOf, itemDisambigTag } from '../../shared/engine';
 import { fmt, fmtInt, fmtPct, fmtSigned, compareZh, round } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
@@ -96,7 +96,7 @@ function Recipe() {
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
     return resolveWatchItem(state, detailKey, trendData, meta);
-  }, [detailKey, state, trendData, meta.dangerInk, meta.okInk, meta.primaryInk]);
+  }, [detailKey, state, trendData, meta.up, meta.down, meta.primaryInk]);
 
   usePageShare(function () {
     const server = findServer(state, state.serverId) || { name: '本服' };
@@ -451,7 +451,12 @@ function Recipe() {
           open={!!picker}
           title={picker && picker.kind === 'output' ? '选择产物' : '选择材料'}
           items={(picker && picker.kind === 'output' ? outChoices : matChoices).map(function (it) {
-            return { id: it.id, name: it.name, sub: tierOf(it.tier).name + ' · ' + (it.kind === 'product' ? '成品' : '材料') };
+            const tag = itemDisambigTag(state, it.id);
+            return {
+              id: it.id,
+              name: it.name,
+              sub: tierOf(it.tier).name + ' · ' + (it.kind === 'product' ? '成品' : '材料') + (tag ? (' · ' + tag) : '')
+            };
           })}
           value={picker ? (picker.kind === 'output' ? draft.outputs[picker.index].item : draft.materials[picker.index].item) : ''}
           allowNew
@@ -667,6 +672,8 @@ function Recipe() {
               ? (fmt(nominalBatch, o.chance < 0.1 ? 2 : 1) + '（掉率 ' + fmtPct(o.chance, o.chance < 0.1 ? 1 : 0) + '）')
               : fmt(nominalBatch, Number.isInteger(nominalBatch) ? 0 : 1);
           const subParts = [];
+          const outTag = itemDisambigTag(state, o.itemId);
+          if (outTag) subParts.push(outTag);
           if (recipe.kind === 'craft' || hasChance) {
             subParts.push('期望 ×' + fmt(o.expectedQty * batch, 2));
           }

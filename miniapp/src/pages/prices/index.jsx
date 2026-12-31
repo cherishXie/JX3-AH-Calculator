@@ -13,12 +13,12 @@ import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import ShareButton from '../../components/ShareButton';
 import { useStore, getState, getUiState, subscribeUi } from '../../store';
-import { DATA, priceOf, priceForCalc, statsOf, serverSpreads, skillOf, isMarketFresh, rowsOf, findServer } from '../../shared/engine';
+import { DATA, priceForCalc, statsOf, serverSpreads, skillOf, isMarketFresh, rowsOf, findServer, itemDisambigTag } from '../../shared/engine';
 import { syncRemotePrices } from '../../shared/remotePrices';
 import { isCloudConfigured } from '../../shared/cloudConfig';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
 import { getMarketCatalog, subscribeMarketCatalog, ensureMarketCatalog, dirPriceOf, dirMetaOf, dirTierName } from '../../shared/marketCatalog';
-import { buildWatchlist, favKeyOf, fmtCompact, isFavorited } from '../../shared/watchlist';
+import { buildWatchlist, favKeyOf, fmtCompact, isFavorited, resolveWatchItem } from '../../shared/watchlist';
 import { fmt, fmtPct, fmtTime, compareZh } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
@@ -61,6 +61,7 @@ function Prices() {
   const [watchFilter, setWatchFilter] = useState('all'); // all | hit | material | product | other
   const [watchSort, setWatchSort] = useState('default'); // default | change | price
   const [detailKey, setDetailKey] = useState('');
+  const [detailFallbackMeta, setDetailFallbackMeta] = useState(null);
 
   const meta = getThemeMeta(getTheme(state));
   const hapticsOn = state.settings && state.settings.haptics !== false;
@@ -70,6 +71,7 @@ function Prices() {
   const marketStamp = marketFresh ? Date.parse(state.marketMeta.priceUpdatedAt || '') : NaN;
   const seedStamp = Date.parse(DATA.meta.priceUpdatedAt || '');
   const priceStamp = Number.isFinite(marketStamp) ? marketStamp : seedStamp;
+  const isStaleOver24h = Number.isFinite(priceStamp) && Date.now() - priceStamp > 24 * 3600 * 1000;
   const priceSource = marketFresh ? '云端行情' : (stats.quote ? '包内本服报价' : '包内示例');
   const categories = [{ id: '', name: '全部' }].concat(DATA.meta.categories || []);
   const skillNames = ['全部技艺'].concat(DATA.skills.map(function (s) { return s.name; }));
@@ -143,7 +145,7 @@ function Prices() {
   }, [
     state.serverId, state.favorites, state.prices, state.fixedPrices, state.stonePrices,
     state.marketPrices, state.stoneMarketPrices, state.marketMeta, state.items,
-    trendData, meta.dangerInk, meta.okInk, meta.primaryInk
+    trendData, marketCat, meta.up, meta.down, meta.primaryInk
   ]);
 
   const filteredWatch = useMemo(function () {
@@ -173,8 +175,10 @@ function Prices() {
 
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
-    return watchlist.items.find(function (x) { return x.key === detailKey; }) || null;
-  }, [detailKey, watchlist.items]);
+    const hit = watchlist.items.find(function (x) { return x.key === detailKey; });
+    if (hit) return hit;
+    return resolveWatchItem(state, detailKey, trendData, meta, detailFallbackMeta);
+  }, [detailKey, detailFallbackMeta, watchlist.items, state, trendData, meta.up, meta.down, meta.primaryInk]);
 
   const starterItems = useMemo(function () {
     const picks = [];
@@ -192,13 +196,15 @@ function Prices() {
       coreIds[it.id] = true;
       const skName = skillOf(it.skillId).name;
       const catName = categoryName(it.category);
+      const disambig = itemDisambigTag(state, it.id);
       return {
         it: it,
         isDir: false,
         p: priceForCalc(state, it.id, state.serverId),
         skName: skName,
+        disambig: disambig,
         tierLabel: '',
-        searchKey: (it.name + ' ' + skName + ' ' + catName).toLowerCase()
+        searchKey: (it.name + ' ' + skName + ' ' + catName + ' ' + disambig).toLowerCase()
       };
     });
     const dirItems = (marketCat && marketCat.items) || [];
@@ -289,16 +295,28 @@ function Prices() {
   function openRowKeypad(x) {
     if (x.isDir) {
       const m = dirMetaOf(x.it, state.serverId, marketCat);
+      const refBase = Number(m.quote) > 0 ? Number(m.quote) : (Number(m.base) > 0 ? Number(m.base) : 10);
       setKpTarget({
         kind: 'dir',
         id: x.it.id,
         name: x.it.name,
-        base: x.p.v || m.quote || m.base || 10,
+        base: refBase,
         meta: m
       });
       return;
     }
     setKpTarget({ kind: 'item', id: x.it.id, name: x.it.name });
+  }
+
+  function openRowDetail(x) {
+    vibrate('light', hapticsOn);
+    if (x.isDir) {
+      setDetailFallbackMeta(dirMetaOf(x.it, state.serverId, marketCat));
+      setDetailKey(favKeyOf('dir', x.it.id));
+      return;
+    }
+    setDetailFallbackMeta(null);
+    setDetailKey(favKeyOf('item', x.it.id));
   }
 
   function cycleWatchSort() {
@@ -396,7 +414,7 @@ function Prices() {
             <ShareButton
               className='v5-nav-icon v5-press'
               id={subTab === 'fav' ? 'share-watchlist-top' : 'share-prices-top'}
-              data-share={subTab === 'fav' ? 'watchlist' : ''}
+              scene={subTab === 'fav' ? 'watchlist' : undefined}
             >
               <View className='v5-unskew'>
                 <Image className='v5-ico' src={shareIcon} mode='aspectFit' />
@@ -442,7 +460,7 @@ function Prices() {
                 </Text>
               </View>
               {watchlist.items.length > 0 ? (
-                <ShareButton className='v5-act-pill v5-press' id='share-watchlist-btn' data-share='watchlist'>
+                <ShareButton className='v5-act-pill v5-press' id='share-watchlist-btn' scene='watchlist'>
                   <Text className='v5-unskew'>分享清单</Text>
                 </ShareButton>
               ) : null}
@@ -615,9 +633,14 @@ function Prices() {
           <View className='v5-card-featured'>
             <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14rpx' }}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--primary-ink)' }}>
-                  本服交易行行情 · {priceSource}
-                </Text>
+                <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+                  <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--primary-ink)' }}>
+                    本服交易行行情 · {priceSource}
+                  </Text>
+                  {isStaleOver24h ? (
+                    <Text className='v5-pill warn'><Text className='v5-unskew'>超24h未更新</Text></Text>
+                  ) : null}
+                </View>
                 <Text className='v5-title-lg v5-num' style={{ marginTop: '6rpx' }}>
                   覆盖率 {coveragePct}%
                 </Text>
@@ -702,7 +725,7 @@ function Prices() {
                       <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
                     </View>
                   </View>
-                  <View className='v5-row-main'>
+                  <View className='v5-row-main' onClick={function () { openRowDetail(x); }}>
                     <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
                       <Text className='v5-row-nm'>{x.it.name}</Text>
                       <Text className={'v5-pill ' + badge.cls}><Text className='v5-unskew'>{badge.text}</Text></Text>
@@ -710,7 +733,7 @@ function Prices() {
                     <Text className='v5-row-ds'>
                       {x.isDir
                         ? (categoryName(x.it.category) + (x.tierLabel ? ' · ' + x.tierLabel : '') + ' · ' + (x.it.source || '行情目录') + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))
-                        : (categoryName(x.it.category) + ' · ' + x.skName + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))}
+                        : (categoryName(x.it.category) + ' · ' + x.skName + ' · ' + (x.it.kind === 'product' ? '成品' : '材料') + (x.disambig ? (' · ' + x.disambig) : ''))}
                     </Text>
                   </View>
                   <View
@@ -743,7 +766,15 @@ function Prices() {
               <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
                 {spreads.map(function (s) {
                   return (
-                    <View className='v5-row' key={s.item.id}>
+                    <View
+                      className='v5-row v5-press'
+                      key={s.item.id}
+                      onClick={function () {
+                        vibrate('light', hapticsOn);
+                        setDetailFallbackMeta(null);
+                        setDetailKey(favKeyOf('item', s.item.id));
+                      }}
+                    >
                       <View className='v5-row-main'>
                         <Text className='v5-row-nm'>{s.item.name}</Text>
                         <Text className='v5-row-ds'>{s.min.server.name} {fmt(s.min.price, 2)} → {s.max.server.name} {fmt(s.max.price, 2)}</Text>
@@ -845,7 +876,7 @@ function Prices() {
       <WatchDetailSheet
         open={!!detailItem && !kpTarget}
         item={detailItem}
-        onClose={function () { setDetailKey(''); }}
+        onClose={function () { setDetailKey(''); setDetailFallbackMeta(null); }}
         onEditPrice={function (target) { setKpTarget(target); }}
       />
 

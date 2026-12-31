@@ -48,14 +48,13 @@ function priceValue(raw) {
 function cleanServerPrices(raw) {
   const serverIds = {};
   (DATA.servers || []).forEach(function (s) { serverIds[s.id] = true; });
-  const itemIds = {};
-  (DATA.items || []).forEach(function (i) { itemIds[i.id] = true; });
   const out = {};
   Object.keys(raw || {}).forEach(function (sid) {
     if (!serverIds[sid]) return;
     const bucket = {};
     Object.keys(raw[sid] || {}).forEach(function (itemId) {
-      if (!itemIds[itemId]) return;
+      // 同时接收 561 核心目录与 556 分包扩展目录（合计 1,117 项），避免 0 字节外再塞入分包 JSON
+      if (!/^[A-Za-z0-9_:-]{1,64}$/.test(itemId)) return;
       const v = priceValue(raw[sid][itemId]);
       if (v != null) bucket[itemId] = v;
     });
@@ -165,6 +164,9 @@ export function syncRemotePrices(actions, force, currentState) {
     return res;
   }, function (err) {
     inflight = null;
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[remotePrices] sync failed:', (err && (err.errMsg || err.message)) || err);
+    }
     return { ok: false, error: (err && (err.errMsg || err.message)) || '云端行情同步失败' };
   });
   return inflight;

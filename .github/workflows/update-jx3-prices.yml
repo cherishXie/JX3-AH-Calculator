@@ -97,7 +97,7 @@ jobs:
           exit 1
 
       - name: Build and sync cloud prices
-        # 小程序云同步失败不应阻塞价格提交后的 dev 同步与小工具上传
+        # 小程序云同步失败不应阻塞价格提交后的 dev 同步与小工具上传，但必须输出显式告警摘要
         continue-on-error: true
         env:
           WX_APPID: ${{ secrets.WX_APPID }}
@@ -108,9 +108,21 @@ jobs:
             echo "WX_APPID / WX_APPSECRET / TCB_ENV_ID 未配置，跳过云同步。"
             exit 0
           fi
-          node miniapp/scripts/build-remote-prices.mjs
-          node miniapp/scripts/sync-cloudbase-prices.mjs
-          node miniapp/scripts/sync-cloudbase-history.mjs
+          if ! (
+            node miniapp/scripts/build-remote-prices.mjs &&
+            node miniapp/scripts/sync-cloudbase-prices.mjs &&
+            node miniapp/scripts/sync-cloudbase-history.mjs
+          ); then
+            echo "::warning::CloudBase miniapp price/history sync failed — check WX_APPID/WX_APPSECRET/TCB_ENV_ID or quota."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### ⚠️ 小程序 CloudBase 云行情同步失败"
+                echo "- 本次 Web 与 dev 价格同步已继续执行，但小程序云数据库 \`prices/current\` 或趋势历史未能更新。"
+                echo "- 请检查仓库 Secrets（\`WX_APPID\` / \`WX_APPSECRET\` / \`TCB_ENV_ID\`）及云开发配额。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
 
       - name: Upload minitool artifact
         uses: actions/upload-artifact@v4

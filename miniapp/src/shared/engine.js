@@ -45,6 +45,8 @@ function cloneServers(list) {
 }
 
 const itemsIndexCache = new WeakMap();
+const sameNameCache = new WeakMap();
+const disambigCache = new WeakMap();
 const recipesIndexCache = new WeakMap();
 const serversIndexCache = new WeakMap();
 const rowsCache = new WeakMap();
@@ -107,6 +109,66 @@ function serversIndex(servers) {
 export function findItem(state, id) {
   if (!state || !id) return null;
   return itemsIndex(state.items)[id] || null;
+}
+
+function sameNameMapOf(items) {
+  if (!Array.isArray(items)) return Object.create(null);
+  let map = sameNameCache.get(items);
+  if (!map) {
+    map = Object.create(null);
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || !it.id || !it.name) continue;
+      if (!map[it.name]) map[it.name] = [];
+      map[it.name].push(it.id);
+    }
+    sameNameCache.set(items, map);
+  }
+  return map;
+}
+
+export function sameNameItemIds(state, itemId) {
+  const it = findItem(state, itemId);
+  if (!it || !it.name) return itemId ? [itemId] : [];
+  const list = sameNameMapOf(state.items)[it.name];
+  return list && list.length ? list.slice() : [itemId];
+}
+
+export function itemDisambigTag(state, itemId) {
+  if (!state || !itemId) return '';
+  const it = findItem(state, itemId);
+  if (!it || !it.name) return '';
+  const list = sameNameMapOf(state.items)[it.name];
+  if (!list || list.length <= 1) return '';
+  let map = disambigCache.get(state);
+  if (!map) {
+    map = Object.create(null);
+    disambigCache.set(state, map);
+  }
+  if (map[itemId] !== undefined) return map[itemId];
+  const shortId = '#' + String(itemId).replace(/^m_[a-z]+_\d+_/, '').replace(/_/g, '-');
+  let hostRecipe = '';
+  let hostChance = null;
+  const recs = state.recipes || [];
+  for (let i = 0; i < recs.length; i++) {
+    const r = recs[i];
+    if (!r) continue;
+    const out = (r.outputs || []).find(function (o) { return o && o.item === itemId; });
+    if (out) {
+      hostRecipe = r.name || '';
+      hostChance = out.chance == null ? 1 : Number(out.chance);
+      break;
+    }
+  }
+  let tag;
+  if (hostRecipe) {
+    const pct = hostChance != null && hostChance < 0.999 ? (' ' + (hostChance * 100).toFixed(1) + '%') : '';
+    tag = hostRecipe + pct + ' · ' + shortId;
+  } else {
+    tag = '变体 ' + shortId;
+  }
+  map[itemId] = tag;
+  return tag;
 }
 export function findRecipe(state, id) {
   if (!state || !id) return null;
@@ -475,7 +537,7 @@ export function unitCost(state, itemId, opts, stack) {
   }
   const marketBase = {
     value: market.v, market: market.v, source: 'market', recipeId: null,
-    missing: !(market.v > 0), seed: market.seed, manual: !!market.user
+    missing: !!market.missing, seed: market.seed, manual: !!market.user
   };
   const shop = shopPriceOf(itemId, state);
   let base = marketBase;
@@ -504,7 +566,7 @@ export function unitCost(state, itemId, opts, stack) {
       best = { value: unit, market: market.v, source: 'craft', recipeId: r.id, missing: false, seed: false };
     }
   });
-  if (best && (base.value <= 0 || best.value < base.value - 1e-9)) return best;
+  if (best && (base.missing || best.value < base.value - 1e-9)) return best;
   return base;
 }
 

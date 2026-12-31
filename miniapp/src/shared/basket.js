@@ -1,5 +1,5 @@
 import { findRecipe, calcRecipe, shopPriceOf } from './engine';
-import { fmt, fmtInt } from './format';
+import { fmt, fmtInt, fmtSigned } from './format';
 
 /**
  * 汇总「今日备料单」中的待做配方、总精力、总净赚与合并去重后的交易行采购材料表。
@@ -72,6 +72,7 @@ export function formatShoppingText(summary, serverName) {
     const tag = m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : '');
     lines.push(m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag);
   });
-  lines.push('合计精力：' + fmtInt(summary.totalEnergy) + ' · 预估净赚：+' + fmt(summary.totalProfit, 0) + ' 金');
+  const profitLabel = summary.totalProfit >= 0 ? '预估净赚：' : '预估盈亏：';
+  lines.push('合计精力：' + fmtInt(summary.totalEnergy) + ' · ' + profitLabel + fmtSigned(summary.totalProfit, 0) + ' 金');
   return lines.join('\n');
 }

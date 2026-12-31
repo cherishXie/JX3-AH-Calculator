@@ -42,6 +42,7 @@ export default function ItemPicker(props) {
     <Sheet
       open={props.open}
       title={props.title || '选择物品'}
+      noScroll
       onClose={props.onClose}
     >
       <View className='v5-search'>

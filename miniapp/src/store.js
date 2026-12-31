@@ -5,8 +5,9 @@ import {
   DATA, SCHEMA, seedState, normalize, priceOf, priceForCalc, fixedPriceOf,
   shopPriceOf, defaultFixedPrices, cleanOriginPrefix, rowsOf, statsOf, simulate,
   median, avg, filterRows, sortRows, serverSpreads, findServer, findRecipe, findItem,
-  clone
+  sameNameItemIds, itemDisambigTag, clone
 } from './shared/engine';
+import { ensureMarketCatalog, findDirItem, dirMetaOf } from './shared/marketCatalog';
 import { num, round } from './shared/format';
 import { isDefaultStoneRecipe, sanitizeStoneRecipe } from './shared/stones';
 import { normalizeThemeId } from './shared/theme';
@@ -364,17 +365,29 @@ export const actions = {
   importFavorites: function (keys) {
     if (!Array.isArray(keys) || !keys.length) return 0;
     let addedCount = 0;
+    const missingDirIds = [];
     commit(function (s) {
       s.favorites = s.favorites && typeof s.favorites === 'object' ? s.favorites : {};
       const now = Date.now();
       keys.forEach(function (raw, idx) {
         const k = String(raw || '').trim();
         if (!k || s.favorites[k]) return;
+        let meta = null;
         if (k.indexOf('item:') === 0) {
           if (!findItem(s, k.slice(5))) return;
         } else if (k.indexOf('stone:') === 0) {
           const lvl = Number(k.slice(6));
           if (!Number.isInteger(lvl) || lvl < 1 || lvl > 8) return;
+        } else if (k.indexOf('dir:') === 0) {
+          const rawId = k.slice(4);
+          if (!/^[A-Za-z0-9_-]{1,64}$/.test(rawId)) return;
+          const hit = findDirItem(rawId);
+          if (hit) {
+            meta = dirMetaOf(hit, s.serverId);
+          } else {
+            meta = { id: rawId, name: rawId };
+            missingDirIds.push(rawId);
+          }
         } else {
           return;
         }
@@ -384,11 +397,31 @@ export const actions = {
           targetLow: null,
           targetHigh: null,
           addedAt: now - idx,
-          meta: null
+          meta: meta
         };
         addedCount++;
       });
     });
+    if (missingDirIds.length) {
+      ensureMarketCatalog().then(function (cat) {
+        if (!cat || !Array.isArray(cat.items) || !cat.items.length) return;
+        let changed = false;
+        commit(function (s) {
+          if (!s.favorites) return;
+          missingDirIds.forEach(function (rawId) {
+            const key = 'dir:' + rawId;
+            if (!s.favorites[key]) return;
+            const hit = findDirItem(rawId, cat);
+            if (!hit) return;
+            s.favorites[key] = Object.assign({}, s.favorites[key], {
+              meta: dirMetaOf(hit, s.serverId, cat)
+            });
+            changed = true;
+          });
+        });
+        return changed;
+      });
+    }
     return addedCount;
   },
 
@@ -513,6 +546,33 @@ export const actions = {
     commit(function (s) {
       if (!s.prices[serverId]) s.prices[serverId] = {};
       s.prices[serverId][itemId] = { v: round(n, 2), t: Date.now() };
+    });
+    return true;
+  },
+
+  setSameNamePrices: function (itemId, value, serverId) {
+    serverId = serverId || state.serverId;
+    const ids = sameNameItemIds(state, itemId);
+    if (!ids.length) return false;
+    if (value === '' || value == null) {
+      commit(function (s) {
+        if (!s.prices[serverId]) return;
+        ids.forEach(function (id) {
+          if (!fixedPriceOf(s, id)) delete s.prices[serverId][id];
+        });
+      });
+      return true;
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return false;
+    const rounded = round(n, 2);
+    const now = Date.now();
+    commit(function (s) {
+      if (!s.prices[serverId]) s.prices[serverId] = {};
+      ids.forEach(function (id) {
+        if (fixedPriceOf(s, id)) return;
+        s.prices[serverId][id] = { v: rounded, t: now };
+      });
     });
     return true;
   },
@@ -781,15 +841,18 @@ export const actions = {
   importPrices: function (text, serverId, extraItems) {
     serverId = serverId || state.serverId;
     const result = { applied: 0, unmatched: [], invalid: [] };
-    const nameMap = {};
-    state.items.forEach(function (i) { nameMap[i.name] = i.id; });
-    const idMap = {};
-    state.items.forEach(function (i) { idMap[i.id] = i.id; });
-    (extraItems || []).forEach(function (i) {
-      if (!i || !i.id) return;
-      if (i.name && !nameMap[i.name]) nameMap[i.name] = i.id;
-      if (!idMap[i.id]) idMap[i.id] = i.id;
-    });
+    const idsByName = Object.create(null);
+    const idMap = Object.create(null);
+    function register(it) {
+      if (!it || !it.id) return;
+      idMap[it.id] = it.id;
+      if (it.name) {
+        if (!idsByName[it.name]) idsByName[it.name] = [];
+        if (idsByName[it.name].indexOf(it.id) === -1) idsByName[it.name].push(it.id);
+      }
+    }
+    state.items.forEach(register);
+    (extraItems || []).forEach(register);
     const updates = {};
     String(text || '').split(/\r?\n/).forEach(function (raw, lineIdx) {
       const line = raw.trim();
@@ -805,14 +868,18 @@ export const actions = {
         name = m[1].trim();
         value = m[2];
       }
-      const id = nameMap[name] || idMap[name];
-      if (!id) { result.unmatched.push(name); return; }
+      const targetIds = idMap[name] ? [idMap[name]] : (idsByName[name] || []);
+      if (!targetIds.length) { result.unmatched.push(name); return; }
       const n = Number(String(value).replace(/[^\d.-]/g, ''));
       if (!Number.isFinite(n) || n < 0) { result.invalid.push(line); return; }
-      updates[id] = round(n, 2);
+      const rounded = round(n, 2);
+      targetIds.forEach(function (id) {
+        if (fixedPriceOf(state, id)) return;
+        updates[id] = rounded;
+      });
       result.applied++;
     });
-    if (result.applied > 0) {
+    if (Object.keys(updates).length > 0) {
       commit(function (s) {
         if (!s.prices[serverId]) s.prices[serverId] = {};
         Object.keys(updates).forEach(function (id) {
@@ -976,5 +1043,6 @@ export const actions = {
 export {
   priceOf, priceForCalc, fixedPriceOf, shopPriceOf, defaultFixedPrices,
   rowsOf, statsOf, simulate, median, avg, filterRows, sortRows,
-  serverSpreads, findServer, findRecipe, findItem, num, round
+  serverSpreads, findServer, findRecipe, findItem, sameNameItemIds, itemDisambigTag,
+  num, round
 };

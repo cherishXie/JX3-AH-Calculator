@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { computeBasket } from './basket';
-import { findItem, findRecipe, findServer, priceOf } from './engine';
+import { findItem, findRecipe, findServer, priceOf, priceForCalc } from './engine';
+import { findDirItem, dirPriceOf } from './marketCatalog';
 import { stonePrice } from './stones';
 import { fmt, fmtWan } from './format';
 
@@ -103,9 +104,9 @@ export function buildBasketSharePayload(state) {
     const firstName = entries[0].recipe.name;
     const tail = entries.length > 1 ? '等 ' + entries.length + ' 项' : '';
     const profitStr = summary.totalProfit >= 0
-      ? '+' + fmtWan(summary.totalProfit, 2) + '金'
-      : fmtWan(summary.totalProfit, 2) + '金';
-    title = '【' + server.name + '】今日备料单：' + firstName + tail + ' · 预计净赚 ' + profitStr;
+      ? '预计净赚 +' + fmtWan(summary.totalProfit, 2) + '金'
+      : '预计盈亏 ' + fmtWan(summary.totalProfit, 2) + '金';
+    title = '【' + server.name + '】今日备料单：' + firstName + tail + ' · ' + profitStr;
   } else {
     title = '【' + server.name + '】精力做什么 · 今日备料单与交易行采购清单';
   }
@@ -129,6 +130,9 @@ export function encodeSharedWatchlist(state) {
       const lvl = Number(k.slice(6));
       return Number.isInteger(lvl) && lvl >= 1 && lvl <= 8;
     }
+    if (k.indexOf('dir:') === 0) {
+      return /^[A-Za-z0-9_-]{1,64}$/.test(k.slice(4));
+    }
     return false;
   });
   return keys.slice(0, 12).join(',');
@@ -149,6 +153,8 @@ export function parseSharedWatchlist(raw, state) {
     else if (k.indexOf('stone:') === 0) {
       const lvl = Number(k.slice(6));
       if (Number.isInteger(lvl) && lvl >= 1 && lvl <= 8) keys.push('stone:' + lvl);
+    } else if (k.indexOf('dir:') === 0 && /^[A-Za-z0-9_-]{1,64}$/.test(k.slice(4))) {
+      keys.push(k);
     }
   }
   return { keys: keys };
@@ -158,6 +164,7 @@ export function buildWatchlistSharePayload(state) {
   const server = findServer(state, state && state.serverId) || { name: '本服' };
   const encoded = encodeSharedWatchlist(state);
   const keys = encoded ? encoded.split(',') : [];
+  const favs = (state && state.favorites) || {};
   let title;
   if (keys.length) {
     const previews = keys.slice(0, 2).map(function (k) {
@@ -166,8 +173,16 @@ export function buildWatchlistSharePayload(state) {
         const sp = stonePrice(state, state.serverId, lvl);
         return lvl + '级石' + (sp.missing ? '' : ' ' + fmt(sp.v, 0) + '金');
       }
+      if (k.indexOf('dir:') === 0) {
+        const rawId = k.slice(4);
+        const dirIt = findDirItem(rawId);
+        const meta = favs[k] && favs[k].meta;
+        const nm = (dirIt && dirIt.name) || (meta && meta.name) || rawId;
+        const p = dirIt ? dirPriceOf(state, dirIt, state.serverId) : null;
+        return nm + (p && !p.missing ? ' ' + fmt(p.v, p.v >= 100 ? 0 : 1) + '金' : '');
+      }
       const it = findItem(state, k.slice(5));
-      const p = priceOf(state, k.slice(5), state.serverId);
+      const p = priceForCalc(state, k.slice(5), state.serverId);
       return (it ? it.name : '') + (p.missing ? '' : ' ' + fmt(p.v, p.v >= 100 ? 0 : 1) + '金');
     }).filter(Boolean).join('、');
     const tail = keys.length > 2 ? ' 等 ' + keys.length + ' 项' : '';

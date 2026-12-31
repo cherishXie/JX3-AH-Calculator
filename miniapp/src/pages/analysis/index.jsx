@@ -21,7 +21,7 @@ const PAGE_SIZE = 20;
 function Analysis() {
   const [state, actions] = useStore();
   const router = useRouter();
-  const [budget] = useState(state.settings.energyBudget || 3000);
+  const budget = Math.max(100, Number(state.settings && state.settings.energyBudget) || 3000);
   const [view, setView] = useState('ab');
   const [type, setType] = useState('all');
   const [skillId, setSkillId] = useState((router.params && router.params.skill) || '');

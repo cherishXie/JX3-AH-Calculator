@@ -10,6 +10,22 @@ let tierMap = Object.create(null);
 let categoryMap = Object.create(null);
 let loadPromise = null;
 const listeners = new Set();
+const itemIndexCache = new WeakMap();
+
+export function findDirItem(id, cat) {
+  const c = cat || active;
+  if (!id || !c || !Array.isArray(c.items) || !c.items.length) return null;
+  let map = itemIndexCache.get(c);
+  if (!map) {
+    map = Object.create(null);
+    for (let i = 0; i < c.items.length; i++) {
+      const it = c.items[i];
+      if (it && it.id) map[String(it.id)] = it;
+    }
+    itemIndexCache.set(c, map);
+  }
+  return map[String(id)] || null;
+}
 
 function applyMarketCatalog(raw) {
   const data = raw && raw.default ? raw.default : raw;
@@ -100,9 +116,9 @@ export function dirPriceOf(state, item, serverId, cat) {
   const sid = serverId || (state && state.serverId);
   const userBucket = state && state.prices && state.prices[sid];
   const stored = userBucket && userBucket[item.id];
-  if (stored && Number.isFinite(Number(stored.v))) {
+  if (stored && Number.isFinite(Number(stored.v)) && Number(stored.v) >= 0) {
     const v = Number(stored.v);
-    return { v: v, user: true, seed: false, market: false, quote: false, missing: !(v > 0) };
+    return { v: v, user: true, seed: false, market: false, quote: false, missing: false };
   }
   const mBucket = state && state.marketPrices && state.marketPrices[sid];
   const mVal = mBucket && mBucket[item.id];
@@ -128,6 +144,7 @@ export function dirMetaOf(item, serverId, cat) {
     name: item.name,
     categoryName: dirCategoryName(item.category, c),
     tierName: dirTierName(item.tier, c) || (item.tier + ' 品'),
+    serverId: serverId || '',
     base: Number(item.base) || 0,
     quote: Number(baked) || 0
   };

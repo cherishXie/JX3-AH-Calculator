@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildHistoryDocs, queryOf } from './lib/history-chunks.mjs';
+import { buildHistoryDocs, queryOf, removeQueryOf } from './lib/history-chunks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -19,9 +19,10 @@ const APPID = (process.env.WX_APPID || '').trim();
 const SECRET = (process.env.WX_APPSECRET || '').trim();
 const ENV_ID = (process.env.TCB_ENV_ID || '').trim();
 const RETENTION_DAYS = 7;
+const CLEANUP_KEEP_DAYS = 10;
 const DRY_RUN = process.env.DRY_RUN === '1';
 
-if (!APPID || !SECRET || !ENV_ID) {
+if (!DRY_RUN && (!APPID || !SECRET || !ENV_ID)) {
   console.log('WX_APPID / WX_APPSECRET / TCB_ENV_ID 未配置，跳过趋势历史同步。');
   process.exit(0);
 }
@@ -45,13 +46,16 @@ for (const entry of picked) {
   days.push({ date: entry.date, day: day, bytes: bytes });
 }
 
-// 本地自检：只看分片结果，不请求微信接口
+// 本地自检：只看分片结果与写入顺序（先分片后头文档），不请求微信接口
 if (DRY_RUN) {
   for (const item of days) {
     const docs = buildHistoryDocs(item.date, item.day);
-    console.log('[dry-run] ' + item.date + ' → ' + docs.length + ' 篇 · ' +
-      docs.map(function (d) { return d.id + '(' + Math.round(Buffer.byteLength(queryOf(d.id, d.data)) / 1024) + 'KB)'; }).join(' '));
+    const ordered = docs.length > 1 ? docs.slice(1).concat([docs[0]]) : docs;
+    console.log('[dry-run] ' + item.date + ' → ' + ordered.length + ' 篇 · ' +
+      ordered.map(function (d) { return d.id + '(' + Math.round(Buffer.byteLength(queryOf(d.id, d.data)) / 1024) + 'KB)'; }).join(' -> '));
   }
+  const staleDates = all.slice(0, -CLEANUP_KEEP_DAYS).slice(-14).map(function (e) { return e.date; });
+  console.log('[dry-run] 待清理过期日期（> ' + CLEANUP_KEEP_DAYS + ' 天）:', staleDates.length);
   process.exit(0);
 }
 
@@ -90,10 +94,21 @@ async function setDoc(docId, data) {
   console.log('  ✓ prices/' + docId + '  ' + out.matched + '/' + out.modified);
 }
 
+async function removeDocBestEffort(docId) {
+  try {
+    await postJson(
+      'https://api.weixin.qq.com/tcb/databasedelete?access_token=' + encodeURIComponent(token),
+      { env: ENV_ID, query: removeQueryOf(docId) }
+    );
+  } catch (e) { /* 过期文档不存在或网络抖动时忽略 */ }
+}
+
 for (const item of days) {
   const docs = buildHistoryDocs(item.date, item.day);
-  if (docs.length > 1) console.log('  ' + item.date + ' 超过单次上限，拆成 ' + docs.length + ' 篇');
-  for (const doc of docs) await setDoc(doc.id, doc.data);
+  // 先写全部 _s0.._sN 分片，最后再写 history_DATE 头文档，避免客户端读到未就绪分片
+  const ordered = docs.length > 1 ? docs.slice(1).concat([docs[0]]) : docs;
+  if (ordered.length > 1) console.log('  ' + item.date + ' 超过单次上限，拆成 ' + ordered.length + ' 篇（先写分片后写头文档）');
+  for (const doc of ordered) await setDoc(doc.id, doc.data);
 }
 
 const meta = {
@@ -113,5 +128,13 @@ const meta = {
   })
 };
 await setDoc('history_meta', meta);
+
+// 清理超过 10 天的过期历史文档及分片，防止云库孤儿文档堆积
+const staleEntries = all.slice(0, -CLEANUP_KEEP_DAYS).slice(-14);
+for (const entry of staleEntries) {
+  const baseId = 'history_' + entry.date;
+  await removeDocBestEffort(baseId);
+  for (let i = 0; i < 4; i++) await removeDocBestEffort(baseId + '_s' + i);
+}
 
 console.log('云数据库趋势历史已更新：' + days.length + ' 天 / ' + days.map(function (d) { return d.date; }).join(', '));

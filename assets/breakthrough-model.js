@@ -85,6 +85,22 @@ function createBreakthrough(BT, catalog, getState) {
     if (manualV > 0) return { v: manualV, src: 'manual', fixed: false, at: Number(manual.t) || null };
     return null;
   }
+  function isCloudMarketFresh(state) {
+    if (!state || !state.marketMeta) return false;
+    const marketAt = Date.parse(state.marketMeta.priceUpdatedAt || '');
+    if (!Number.isFinite(marketAt)) return false;
+    const catAt = Date.parse((catalog && catalog.meta && catalog.meta.priceUpdatedAt) || '');
+    return !Number.isFinite(catAt) || marketAt >= catAt;
+  }
+  function cloudPriceOfItem(itemId, serverId) {
+    const state = getState && getState();
+    if (!state || !itemId || !isCloudMarketFresh(state)) return null;
+    serverId = serverId || state.serverId;
+    const bucket = state.marketPrices && state.marketPrices[serverId];
+    const v = priceValue(bucket && bucket[itemId]);
+    if (v > 0) return { v: v, src: 'cloud-jx3box', fixed: false, at: state.marketMeta.priceUpdatedAt || null };
+    return null;
+  }
   // 目录 id 形如 m_x_5_71283，末段就是 JX3BOX 道具 key；与突破道具 k 相同即可确认是同一物品。
   // 旧逻辑只认 QUOTE_KEYS（名字映射覆盖不全），会把有当日报价的物品误退回旧快照。
   function catalogKeyOf(item) {
@@ -99,6 +115,8 @@ function createBreakthrough(BT, catalog, getState) {
     const canon = byKey[item.k] || (legacy ? namesakes[0] : null);
     const user = canon && userPriceOfItem(canon.id, serverId);
     if (user) return user;
+    const cloud = canon && cloudPriceOfItem(canon.id, serverId);
+    if (cloud) return cloud;
     const primary = catalog.serverPrices && catalog.serverPrices[serverId];
     const v = canon && primary && primary[canon.id];
     if (v > 0) return { v: v, src: 'catalog-jx3box', at: catalog.meta.priceUpdatedAt };
@@ -107,9 +125,11 @@ function createBreakthrough(BT, catalog, getState) {
     return { v: null, src: 'missing', at: null };
   }
   function gatherPrice(id, serverId) {
-    // 采集产出的道具 id 即目录 id，用户价格直接命中，不走突破报价表。
+    // 采集产出的道具 id 即目录 id，用户价格与云端实时价优先命中，不走旧突破快照。
     const user = userPriceOfItem(id, serverId);
     if (user) return user;
+    const cloud = cloudPriceOfItem(id, serverId);
+    if (cloud) return cloud;
     const it = byId[id];
     const idx = it && indexByKey[catalogKeyOf(it) || QUOTE_KEYS[it.name]];
     if (idx != null) {
@@ -241,15 +261,6 @@ function createBreakthrough(BT, catalog, getState) {
     t.netCost = t.total == null ? null : -t.total;
     t.bandMean = !t.missingLevels && bandEnergy > 0 ? bandValue / bandEnergy : null;
     return t;
-  }
-  function profitBand(available, mode) {
-    if (!available.length) return { key: mode, count: 0, mean: null, min: null, max: null, pool: [] };
-    const ratios = available.map(function (c) { return c.e.profit / c.e.energy; });
-    const min = Math.min.apply(null, ratios), max = Math.max.apply(null, ratios), width = (max - min) / 3;
-    const slot = { low: 0, mid: 1, high: 2 }[mode];
-    const lower = min + width * slot, upper = min + width * (slot + 1);
-    const pool = available.filter(function (c) { const ratio = c.e.profit / c.e.energy; return width < 1e-9 || (ratio >= lower && (slot === 2 ? ratio <= max : ratio < upper)); });
-    return { key: mode, min: lower, max: upper, count: pool.length, mean: pool.length ? pool.reduce(function (s, c) { return s + c.e.profit / c.e.energy; }, 0) / pool.length : null, pool: pool };
   }
   function analyze(skillId, strategy, mode) {
     if (strategy === 'effort') strategy = 'energy';

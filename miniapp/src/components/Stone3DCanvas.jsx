@@ -301,6 +301,7 @@ export default function Stone3DCanvas(props) {
         type='2d'
         id='stone-3d-canvas'
         className='v4-stone-canvas'
+        disableScroll
         style={{ width: '232rpx', height: '232rpx' }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}

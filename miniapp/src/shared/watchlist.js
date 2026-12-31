@@ -3,7 +3,7 @@
    覆盖：561 核心物品 (item:*) + 1–8 级五行石 (stone:*) + 556 分包行情目录 (dir:*)
    ========================================================================= */
 import { findItem, priceOf, priceForCalc, rowsOf, skillOf, isMarketFresh } from './engine';
-import { getMarketCatalog, dirPriceOf } from './marketCatalog';
+import { getMarketCatalog, dirPriceOf, findDirItem, dirMetaOf } from './marketCatalog';
 import { stoneLevelInfo, stonePrice } from './stones';
 import { buildPoints, filterPoints, seriesOf, summarizeItemPoints, trendItem } from './trends';
 import { getSparklineUri } from './icons';
@@ -63,19 +63,24 @@ function sourceInfo(p, isStone, isDir) {
 
 function resolveDirPrice(state, rawId, meta) {
   const serverId = state.serverId;
+  const cat = getMarketCatalog();
+  const dirItem = findDirItem(rawId, cat);
+  if (dirItem) {
+    return dirPriceOf(state, dirItem, serverId, cat);
+  }
   const userBucket = (state.prices && state.prices[serverId]) || {};
   const stored = userBucket[rawId];
-  if (stored && Number.isFinite(Number(stored.v))) {
+  if (stored && Number.isFinite(Number(stored.v)) && Number(stored.v) >= 0) {
     const v = Number(stored.v);
-    return { v: v, user: true, missing: !(v > 0) };
+    return { v: v, user: true, missing: false };
   }
   const mBucket = state.marketPrices && state.marketPrices[serverId];
   const mVal = mBucket && mBucket[rawId];
-  if (mVal != null && Number.isFinite(Number(mVal)) && isMarketFresh(state)) {
-    const v = Number(mVal);
-    return { v: v, market: true, quote: true, missing: !(v > 0) };
+  if (mVal != null && Number.isFinite(Number(mVal)) && Number(mVal) > 0 && isMarketFresh(state)) {
+    return { v: Number(mVal), market: true, quote: true, missing: false };
   }
-  const quote = meta && Number(meta.quote);
+  // 仅当缓存 meta 与当前区服一致时才使用其 quote，防止切服后串用旧区服价格
+  const quote = meta && meta.serverId === serverId && Number(meta.quote);
   if (Number.isFinite(quote) && quote > 0) {
     return { v: quote, quote: true, missing: false };
   }
@@ -132,7 +137,10 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
       kpTarget = { kind: 'item', id: rawId, name: name };
     } else {
       kind = 'dir';
-      const meta = entry.meta || {};
+      const cat = getMarketCatalog();
+      const dirItem = findDirItem(rawId, cat);
+      const liveMeta = dirItem ? dirMetaOf(dirItem, state.serverId, cat) : (entry.meta || {});
+      const meta = Object.assign({}, entry.meta || {}, liveMeta);
       p = resolveDirPrice(state, rawId, meta);
       name = meta.name || rawId;
       sub = (meta.categoryName || '行情目录') + (meta.tierName ? ' · ' + meta.tierName : '');
@@ -140,7 +148,10 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
       badgeChar = '目';
       candyIdx = 3;
       trendKey = '';
-      kpTarget = { kind: 'dir', id: rawId, name: name, base: p.v || meta.base || 10, meta: meta };
+      const refBase = Number(meta.quote) > 0 && (!meta.serverId || meta.serverId === state.serverId)
+        ? Number(meta.quote)
+        : (Number(meta.base) > 0 ? Number(meta.base) : 10);
+      kpTarget = { kind: 'dir', id: rawId, name: name, base: refBase, meta: meta };
     }
   } else {
     rawId = key.indexOf('item:') === 0 ? key.slice(5) : key;
@@ -195,8 +206,8 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
           : seriesOf(trendCtx.points7d, tItem).map(function (x) { return x.price; });
         if (sparkPool.length >= 2) {
           const down = downsample(sparkPool, 9);
-          const upColor = (themeMeta && themeMeta.dangerInk) || '#b52b46';
-          const dnColor = (themeMeta && themeMeta.okInk) || '#12664e';
+          const upColor = (themeMeta && (themeMeta.up || themeMeta.dangerInk)) || '#b52b46';
+          const dnColor = (themeMeta && themeMeta.down) || '#12664e';
           const flatColor = (themeMeta && themeMeta.primaryInk) || '#9c3c1a';
           const c = change24Pct != null && change24Pct > 0.05
             ? upColor

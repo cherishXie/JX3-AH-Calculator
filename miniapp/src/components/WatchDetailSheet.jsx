@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
-import { useStore } from '../store';
+import { useStore, getState } from '../store';
 import { findServer } from '../shared/engine';
 import { buildWatchDetail, fmtCompact, isFavorited } from '../shared/watchlist';
 import { fmt } from '../shared/format';
@@ -25,6 +25,7 @@ export default function WatchDetailSheet(props) {
   const open = !!(props.open && item);
   const [lowDraft, setLowDraft] = useState('');
   const [highDraft, setHighDraft] = useState('');
+  const draftRef = useRef({ low: '', high: '' });
 
   const meta = getThemeMeta(getTheme(state));
   const hapticsOn = state.settings && state.settings.haptics !== false;
@@ -37,8 +38,11 @@ export default function WatchDetailSheet(props) {
 
   useEffect(function () {
     if (open && item) {
-      setLowDraft(item.targetLow != null ? String(item.targetLow) : '');
-      setHighDraft(item.targetHigh != null ? String(item.targetHigh) : '');
+      const l = item.targetLow != null ? String(item.targetLow) : '';
+      const h = item.targetHigh != null ? String(item.targetHigh) : '';
+      draftRef.current = { low: l, high: h };
+      setLowDraft(l);
+      setHighDraft(h);
     }
   }, [open, item && item.key, item && item.targetLow, item && item.targetHigh]);
 
@@ -62,25 +66,88 @@ export default function WatchDetailSheet(props) {
   const hitLow = !!(item.alert && item.alert.type === 'low');
   const hitHigh = !!(item.alert && item.alert.type === 'high');
 
-  function saveTarget(field, raw) {
-    const val = String(raw || '').trim();
-    if (val === '') {
-      actions.setFavoriteTargets(item.key, field === 'low' ? { targetLow: null } : { targetHigh: null });
-      return;
+  function commitTargets(rawLow, rawHigh, opts) {
+    opts = opts || {};
+    const lowStr = String(rawLow == null ? '' : rawLow).trim();
+    const highStr = String(rawHigh == null ? '' : rawHigh).trim();
+    const latestEntry = (getState().favorites && getState().favorites[item.key]) || null;
+    const prevLow = latestEntry && latestEntry.targetLow != null ? Number(latestEntry.targetLow) : null;
+    const prevHigh = latestEntry && latestEntry.targetHigh != null ? Number(latestEntry.targetHigh) : null;
+
+    let nextLow = null;
+    if (lowStr !== '') {
+      const n = Number(lowStr);
+      if (!Number.isFinite(n) || n <= 0) {
+        if (!opts.closing) {
+          Taro.showToast({ title: '请输入大于 0 的金额', icon: 'none' });
+          const fallback = prevLow != null ? String(prevLow) : '';
+          draftRef.current.low = fallback;
+          setLowDraft(fallback);
+        }
+        return false;
+      }
+      nextLow = Math.round(n * 100) / 100;
     }
-    const n = Number(val);
-    if (!Number.isFinite(n) || n <= 0) {
-      Taro.showToast({ title: '请输入大于 0 的金额', icon: 'none' });
-      return;
+
+    let nextHigh = null;
+    if (highStr !== '') {
+      const n = Number(highStr);
+      if (!Number.isFinite(n) || n <= 0) {
+        if (!opts.closing) {
+          Taro.showToast({ title: '请输入大于 0 的金额', icon: 'none' });
+          const fallback = prevHigh != null ? String(prevHigh) : '';
+          draftRef.current.high = fallback;
+          setHighDraft(fallback);
+        }
+        return false;
+      }
+      nextHigh = Math.round(n * 100) / 100;
     }
-    vibrate('light', hapticsOn);
-    actions.setFavoriteTargets(item.key, field === 'low' ? { targetLow: n } : { targetHigh: n }, item.kpTarget && item.kpTarget.meta);
-    Taro.showToast({ title: field === 'low' ? '低价提醒已保存' : '出货提醒已保存', icon: 'none' });
+
+    if (nextLow != null && nextHigh != null && nextLow >= nextHigh) {
+      Taro.showToast({ title: '低价入货线需低于高价出货线', icon: 'none' });
+      if (!opts.closing) {
+        if (opts.field === 'low') {
+          const fallback = prevLow != null ? String(prevLow) : '';
+          draftRef.current.low = fallback;
+          setLowDraft(fallback);
+        } else if (opts.field === 'high') {
+          const fallback = prevHigh != null ? String(prevHigh) : '';
+          draftRef.current.high = fallback;
+          setHighDraft(fallback);
+        }
+      }
+      return false;
+    }
+
+    const lowChanged = nextLow !== prevLow;
+    const highChanged = nextHigh !== prevHigh;
+    if (!lowChanged && !highChanged) return true;
+
+    const patch = {};
+    if (lowChanged) patch.targetLow = nextLow;
+    if (highChanged) patch.targetHigh = nextHigh;
+    actions.setFavoriteTargets(item.key, patch, item.kpTarget && item.kpTarget.meta);
+    if (!opts.closing) {
+      vibrate('light', hapticsOn);
+      if (opts.field === 'low') {
+        Taro.showToast({ title: nextLow != null ? '低价提醒已保存' : '已清除低价提醒', icon: 'none' });
+      } else if (opts.field === 'high') {
+        Taro.showToast({ title: nextHigh != null ? '出货提醒已保存' : '已清除出货提醒', icon: 'none' });
+      }
+    }
+    return true;
+  }
+
+  function handleClose() {
+    commitTargets(draftRef.current.low, draftRef.current.high, { closing: true });
+    if (props.onClose) props.onClose();
   }
 
   function applyQuickPreset(type) {
     vibrate('light', hapticsOn);
     if (type === 'clear') {
+      draftRef.current = { low: '', high: '' };
       setLowDraft('');
       setHighDraft('');
       actions.setFavoriteTargets(item.key, { targetLow: null, targetHigh: null }, item.kpTarget && item.kpTarget.meta);
@@ -93,14 +160,14 @@ export default function WatchDetailSheet(props) {
     }
     if (type === 'low5') {
       const next = Math.max(0.01, Math.round(curVal * 0.95 * 100) / 100);
+      draftRef.current.low = String(next);
       setLowDraft(String(next));
-      actions.setFavoriteTargets(item.key, { targetLow: next }, item.kpTarget && item.kpTarget.meta);
-      Taro.showToast({ title: '已设低价线 ≤ ' + fmtCompact(next) + ' 金', icon: 'none' });
+      commitTargets(String(next), draftRef.current.high, { field: 'low' });
     } else if (type === 'high5') {
       const next = Math.round(curVal * 1.05 * 100) / 100;
+      draftRef.current.high = String(next);
       setHighDraft(String(next));
-      actions.setFavoriteTargets(item.key, { targetHigh: next }, item.kpTarget && item.kpTarget.meta);
-      Taro.showToast({ title: '已设出货线 ≥ ' + fmtCompact(next) + ' 金', icon: 'none' });
+      commitTargets(draftRef.current.low, String(next), { field: 'high' });
     }
   }
 
@@ -117,17 +184,17 @@ export default function WatchDetailSheet(props) {
   }
 
   function openTrends() {
-    props.onClose();
+    handleClose();
     Taro.navigateTo({ url: '/pages/trends/index?item=' + encodeURIComponent(item.trendKey) + '&range=7d' });
   }
 
   function openServerTrends() {
-    props.onClose();
+    handleClose();
     Taro.navigateTo({ url: '/pages/server-trends/index?item=' + encodeURIComponent(item.trendKey) });
   }
 
   function openRecipe(id) {
-    props.onClose();
+    handleClose();
     Taro.navigateTo({ url: '/pages/recipe/index?id=' + id });
   }
 
@@ -146,12 +213,13 @@ export default function WatchDetailSheet(props) {
         : ('处于近7日中位 ' + item.pos7dPct + '%');
 
   return (
-    <View className='v2-mask' onClick={props.onClose}>
+    <View>
+      <View className='v2-mask' catchMove onClick={handleClose} />
       <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
-        <View className='v2-sheet-grip' />
+        <View className='v2-sheet-grip' catchMove />
 
         {/* 顶栏：星标 + 名称 + 关闭（动作收敛到价格卡内，避免挤压标题） */}
-        <View className='v2-sheet-head' style={{ alignItems: 'center', gap: '12rpx' }}>
+        <View className='v2-sheet-head' catchMove style={{ alignItems: 'center', gap: '12rpx' }}>
           <View className={'v5-star-btn v5-press' + (starred ? ' on' : '')} onClick={onToggleStar}>
             <View className='v5-unskew'>
               <Image className='v5-ico-sm' src={starUri} mode='aspectFit' />
@@ -168,7 +236,7 @@ export default function WatchDetailSheet(props) {
               {item.sub}{starred && item.pinned ? ' · 已置顶' : ''} · {item.source.text}
             </Text>
           </View>
-          <View className='v2-sheet-x v5-press' onClick={props.onClose}><Text className='v5-unskew'>✕</Text></View>
+          <View className='v2-sheet-x v5-press' onClick={handleClose}><Text className='v5-unskew'>✕</Text></View>
         </View>
 
         <ScrollView scrollY className='v2-sheet-body'>
@@ -278,9 +346,23 @@ export default function WatchDetailSheet(props) {
                   value={lowDraft}
                   placeholder='点击输入金价'
                   placeholderStyle={'color:' + meta.muted}
-                  onInput={function (e) { setLowDraft(e.detail.value); }}
-                  onBlur={function () { saveTarget('low', lowDraft); }}
-                  onConfirm={function () { saveTarget('low', lowDraft); }}
+                  onInput={function (e) {
+                    const v = e.detail.value;
+                    draftRef.current.low = v;
+                    setLowDraft(v);
+                  }}
+                  onBlur={function (e) {
+                    const v = e && e.detail && e.detail.value != null ? e.detail.value : draftRef.current.low;
+                    draftRef.current.low = v;
+                    setLowDraft(v);
+                    commitTargets(v, draftRef.current.high, { field: 'low' });
+                  }}
+                  onConfirm={function (e) {
+                    const v = e && e.detail && e.detail.value != null ? e.detail.value : draftRef.current.low;
+                    draftRef.current.low = v;
+                    setLowDraft(v);
+                    commitTargets(v, draftRef.current.high, { field: 'low' });
+                  }}
                 />
               </View>
 
@@ -294,9 +376,23 @@ export default function WatchDetailSheet(props) {
                   value={highDraft}
                   placeholder='点击输入金价'
                   placeholderStyle={'color:' + meta.muted}
-                  onInput={function (e) { setHighDraft(e.detail.value); }}
-                  onBlur={function () { saveTarget('high', highDraft); }}
-                  onConfirm={function () { saveTarget('high', highDraft); }}
+                  onInput={function (e) {
+                    const v = e.detail.value;
+                    draftRef.current.high = v;
+                    setHighDraft(v);
+                  }}
+                  onBlur={function (e) {
+                    const v = e && e.detail && e.detail.value != null ? e.detail.value : draftRef.current.high;
+                    draftRef.current.high = v;
+                    setHighDraft(v);
+                    commitTargets(draftRef.current.low, v, { field: 'high' });
+                  }}
+                  onConfirm={function (e) {
+                    const v = e && e.detail && e.detail.value != null ? e.detail.value : draftRef.current.high;
+                    draftRef.current.high = v;
+                    setHighDraft(v);
+                    commitTargets(draftRef.current.low, v, { field: 'high' });
+                  }}
                 />
               </View>
             </View>
@@ -379,7 +475,7 @@ export default function WatchDetailSheet(props) {
               className='v5-card v5-press'
               style={{ padding: '18rpx 20rpx', marginBottom: '12rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
               onClick={function () {
-                props.onClose();
+                handleClose();
                 Taro.switchTab({ url: '/pages/stones/index' });
               }}
             >
@@ -394,7 +490,7 @@ export default function WatchDetailSheet(props) {
 
         {/* 底部双按钮：完整 7 日曲线 & 17 服跨服明细 */}
         {HAS_TRENDS && item.trendKey ? (
-          <View className='v2-sheet-foot' style={{ paddingTop: '14rpx' }}>
+          <View className='v2-sheet-foot' catchMove style={{ paddingTop: '14rpx' }}>
             <View className='v5-btn v5-press' style={{ flex: 1 }} onClick={openTrends}>
               <Text className='v5-unskew-lg'>看完整 7 日曲线</Text>
             </View>

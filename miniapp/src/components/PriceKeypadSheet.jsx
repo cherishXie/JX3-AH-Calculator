@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Slider } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
-import { calcRecipe, findItem, priceOf, fixedPriceOf, shopPriceOf, seedPrice } from '../shared/engine';
+import { calcRecipe, findItem, priceOf, fixedPriceOf, shopPriceOf, seedPrice, isMarketFresh, sameNameItemIds } from '../shared/engine';
+import { getMarketCatalog, findDirItem } from '../shared/marketCatalog';
 import { stonePrice } from '../shared/stones';
 import { fmt } from '../shared/format';
 import { vibrate } from '../shared/haptics';
@@ -19,6 +20,7 @@ export default function PriceKeypadSheet(props) {
   const open = !!(props.open && target);
   const [buffer, setBuffer] = useState('');
   const [dialPct, setDialPct] = useState(0);
+  const [syncSameName, setSyncSameName] = useState(true);
 
   const meta = getThemeMeta(getTheme(state));
 
@@ -43,21 +45,32 @@ export default function PriceKeypadSheet(props) {
     if (target.kind === 'dir') {
       const userBucket = (state.prices && state.prices[state.serverId]) || {};
       const stored = userBucket[target.id];
-      const hasUser = !!(stored && Number.isFinite(Number(stored.v)));
-      const curVal = hasUser ? Number(stored.v) : (Number(target.base) || 0);
-      const base = Number(target.base) || curVal || 10;
+      const hasUser = !!(stored && Number.isFinite(Number(stored.v)) && Number(stored.v) >= 0);
+      const cat = getMarketCatalog();
+      const dirItem = findDirItem(target.id, cat);
+      const mBucket = state.marketPrices && state.marketPrices[state.serverId];
+      const mVal = mBucket && mBucket[target.id];
+      const cloudVal = (mVal != null && Number.isFinite(Number(mVal)) && Number(mVal) > 0 && isMarketFresh(state)) ? Number(mVal) : 0;
+      const bakedVal = Number(cat && cat.serverPrices && cat.serverPrices[state.serverId] && cat.serverPrices[state.serverId][target.id]) || 0;
+      const metaQuote = target.meta && (!target.meta.serverId || target.meta.serverId === state.serverId) ? (Number(target.meta.quote) || 0) : 0;
+      const itemBase = (dirItem && Number(dirItem.base)) || (target.meta && Number(target.meta.base)) || 0;
+      const refVal = cloudVal || bakedVal || metaQuote || itemBase || Number(target.base) || 0;
+      const curVal = hasUser ? Number(stored.v) : refVal;
+      const base = refVal || 10;
       return {
-        title: target.name || target.id,
-        current: curVal > 0 ? String(curVal) : '',
+        title: target.name || (dirItem && dirItem.name) || target.id,
+        current: hasUser ? String(curVal) : (curVal > 0 ? String(curVal) : ''),
         base: base,
         hasUser: hasUser,
-        refText: hasUser ? ('已手动校价 · 默认 ' + fmt(base, 2) + ' 金') : ('参考价 ' + fmt(base, 2) + ' 金')
+        sameNameCount: 1,
+        refText: hasUser ? ('已手动校价 · 默认 ' + (refVal > 0 ? fmt(refVal, 2) + ' 金' : '缺价')) : ('参考价 ' + fmt(refVal, 2) + ' 金')
       };
     }
     const item = findItem(state, target.id);
     const p = priceOf(state, target.id, state.serverId);
     const fixed = fixedPriceOf(state, target.id);
     const shop = shopPriceOf(item);
+    const sameIds = sameNameItemIds(state, target.id);
     const base = (fixed ? fixed.v : (shop ? shop.value : seedPrice(state.serverId, item))) || p.v || 10;
     const hasCustom = !!p.user || !!(fixed && !fixed.default);
     const refText = fixed
@@ -74,6 +87,7 @@ export default function PriceKeypadSheet(props) {
       hasUser: hasCustom,
       isFixed: !!fixed,
       fixedSource: fixed ? fixed.source : '',
+      sameNameCount: sameIds.length,
       refText: refText
     };
   }, [target, state]);
@@ -88,6 +102,7 @@ export default function PriceKeypadSheet(props) {
     if (open && info) {
       setBuffer(info.current);
       setDialPct(0);
+      setSyncSameName(true);
     }
   }, [open, target && target.kind, target && target.id]);
 
@@ -154,8 +169,13 @@ export default function PriceKeypadSheet(props) {
   function restoreDefault() {
     vibrate('medium', hapticsOn);
     if (target.kind === 'stone') actions.setStonePrice(target.id, '');
-    else if (target.kind === 'item') actions.restoreItemPrice(target.id, state.serverId);
-    else actions.clearPrice(target.id, state.serverId);
+    else if (target.kind === 'item') {
+      if (!info.isFixed && info.sameNameCount > 1 && syncSameName) {
+        actions.setSameNamePrices(target.id, '', state.serverId);
+      } else {
+        actions.restoreItemPrice(target.id, state.serverId);
+      }
+    } else actions.clearPrice(target.id, state.serverId);
     Taro.showToast({ title: '已恢复默认报价', icon: 'none' });
     if (props.onSaved) props.onSaved(target, null);
     props.onClose();
@@ -197,8 +217,17 @@ export default function PriceKeypadSheet(props) {
     }
     vibrate('medium', hapticsOn);
     if (target.kind === 'stone') actions.setStonePrice(target.id, n);
-    else actions.setPrice(target.id, n, state.serverId);
-    Taro.showToast({ title: (target.kind === 'item' && info.isFixed) ? '已保存固定价' : '已保存本服价格', icon: 'none' });
+    else if (target.kind === 'item' && !info.isFixed && info.sameNameCount > 1 && syncSameName) {
+      actions.setSameNamePrices(target.id, n, state.serverId);
+    } else actions.setPrice(target.id, n, state.serverId);
+    Taro.showToast({
+      title: (target.kind === 'item' && info.isFixed)
+        ? '已保存固定价'
+        : (target.kind === 'item' && !info.isFixed && info.sameNameCount > 1 && syncSameName)
+          ? ('已同步 ' + info.sameNameCount + ' 个同名变体价格')
+          : '已保存本服价格',
+      icon: 'none'
+    });
     if (props.onSaved) props.onSaved(target, n);
     props.onClose();
   }
@@ -219,8 +248,9 @@ export default function PriceKeypadSheet(props) {
   const keys = ['1', '2', '3', '⌫', '4', '5', '6', '清零', '7', '8', '9', '.'];
 
   return (
-    <View className='v2-mask' onClick={props.onClose}>
-      <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
+    <View>
+      <View className='v2-mask' catchMove onClick={props.onClose} />
+      <View className='v2-sheet' catchMove onClick={function (e) { e.stopPropagation(); }}>
         <View className='v2-sheet-grip' />
         <View className='v2-sheet-head'>
           <View style={{ minWidth: 0, flex: 1, paddingRight: '12rpx' }}>
@@ -243,6 +273,14 @@ export default function PriceKeypadSheet(props) {
             {target.kind === 'item' ? (
               <View className={'v5-chip v5-chip-xs v5-press' + (info.isFixed ? ' on' : '')} onClick={toggleFixed}>
                 <Text className='v5-unskew'>{info.isFixed ? '固定价 ✓' : '设为固定价'}</Text>
+              </View>
+            ) : null}
+            {target.kind === 'item' && !info.isFixed && info.sameNameCount > 1 ? (
+              <View
+                className={'v5-chip v5-chip-xs v5-press' + (syncSameName ? ' on' : '')}
+                onClick={function () { vibrate('light', hapticsOn); setSyncSameName(!syncSameName); }}
+              >
+                <Text className='v5-unskew'>同名同步({info.sameNameCount}){syncSameName ? ' ✓' : ''}</Text>
               </View>
             ) : null}
             {info.hasUser ? (

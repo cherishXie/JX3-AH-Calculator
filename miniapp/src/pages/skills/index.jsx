@@ -13,8 +13,8 @@ import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
-import { DATA, priceOf, rowsOf, filterRows, sortRows, findItem, findServer } from '../../shared/engine';
-import { CRIT_TIERS } from '../../shared/energyCompare';
+import { DATA, priceForCalc, rowsOf, filterRows, sortRows, findItem, findServer, sameNameItemIds } from '../../shared/engine';
+import { CRIT_TIERS, evaluateGatherBenchmark } from '../../shared/energyCompare';
 import { fmt, fmtInt, fmtPct, fmtSigned, compareZh } from '../../shared/format';
 import { gradeOf, isVisibleGrade, gradeCounts } from '../../shared/landability';
 import { vibrate } from '../../shared/haptics';
@@ -219,7 +219,13 @@ function Skills() {
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
     return resolveWatchItem(state, detailKey, trendData, meta);
-  }, [detailKey, state, trendData, meta.dangerInk, meta.okInk, meta.primaryInk]);
+  }, [detailKey, state, trendData, meta.up, meta.down, meta.primaryInk]);
+
+  const budget = Math.max(100, Number(state.settings && state.settings.energyBudget) || 3000);
+  const gatherBench = useMemo(function () {
+    if (sk.type !== 'gather') return null;
+    return evaluateGatherBenchmark(state, sk.id, budget, state.serverId);
+  }, [state, sk.id, sk.type, budget]);
 
   function openRecipe(id) { Taro.navigateTo({ url: '/pages/recipe/index?id=' + id }); }
   function openAnalysis() { Taro.navigateTo({ url: '/pages/analysis/index?skill=' + sk.id }); }
@@ -242,6 +248,7 @@ function Skills() {
   function priceLabel(p) {
     if (p.missing) return { text: '缺价', cls: 'neg' };
     if (p.user) return { text: '已核', cls: 'stamp' };
+    if (p.fixed) return { text: '固定', cls: 'gold' };
     if (p.market) return { text: '云端', cls: 'info' };
     if (p.quote) return { text: '报价', cls: 'info' };
     return { text: '示例', cls: 'warn' };
@@ -315,7 +322,7 @@ function Skills() {
                 {best.recipe.name}
               </Text>
               <Text className={'v5-num ' + (best.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '25rpx', fontWeight: 800, marginTop: '6rpx' }}>
-                {best.calc.missing ? '待补价' : fmtSigned(best.calc.perEnergy, 2) + ' 金/精' + (sk.type === 'craft' ? (' · ' + critPct + '%暴击 · ' + (realizableMode ? '实战' : '账面')) : '')}
+                {best.calc.missing ? '待补价' : fmtSigned(best.calc.perEnergy, 2) + ' 金/精' + (sk.type === 'craft' ? (' · ' + critPct + '%暴击 · ' + (realizableMode ? '实战' : '账面')) : ' · 单点理论')}
               </Text>
             </View>
             <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flexShrink: 0 }}>
@@ -334,6 +341,19 @@ function Skills() {
               </View>
             </View>
           </View>
+          {gatherBench ? (
+            <View style={{ marginTop: '14rpx', paddingTop: '12rpx', borderTop: '2rpx dashed var(--line)' }}>
+              <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10rpx' }}>
+                <Text style={{ fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>首页 8 路同源 · 30级综合实测</Text>
+                <Text className='v5-num v5-pos' style={{ fontSize: '24rpx', fontWeight: 900 }}>
+                  {fmt(gatherBench.perEnergy, 2)} 金/精（{fmtSigned(gatherBench.profit, 0)}金）
+                </Text>
+              </View>
+              <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '4rpx' }}>
+                {gatherBench.formulaDesc}；下方单点另含基础草矿与示例掉率，点入详情可按实测微调。
+              </Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -483,9 +503,10 @@ function Skills() {
           <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
             {visibleItems.map(function (entry) {
               const it = entry.item;
-              const p = priceOf(state, it.id, state.serverId);
+              const p = priceForCalc(state, it.id, state.serverId);
               const lb = priceLabel(p);
               const starred = isFavorited(state, favKeyOf('item', it.id));
+              const sameCount = sameNameItemIds(state, it.id).length;
               return (
                 <View className='v5-row' key={it.id}>
                   <View
@@ -502,7 +523,7 @@ function Skills() {
                       <Text className={'v5-pill ' + lb.cls}><Text className='v5-unskew'>{lb.text}</Text></Text>
                     </View>
                     <Text className='v5-row-ds'>
-                      {entry.roleGroup === 'product' ? (sk.type === 'gather' ? '采集产出' : '成品') : '所需材料'}
+                      {(entry.roleGroup === 'product' ? (sk.type === 'gather' ? '采集产出' : '成品') : '所需材料') + (sameCount > 1 ? (' · 共 ' + sameCount + ' 个同名变体（改价同步）') : '')}
                     </Text>
                   </View>
                   <View

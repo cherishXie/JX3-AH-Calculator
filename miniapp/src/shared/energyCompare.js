@@ -25,14 +25,14 @@ const CRAFT_SKILLS = [
   { id: 'pengren', name: '烹饪', ch: '烹', candyCls: 'v5-candy-1', barColor: '#fb923c' }
 ];
 
-const GATHER_MODELS = [
+export const GATHER_MODELS = [
   {
     id: 'paoding',
     name: '庖丁',
     ch: '庖',
     candyCls: 'v5-candy-5',
     barColor: '#f472b6',
-    shortDesc: '30级采集 · 0本金 · 零本金锚',
+    shortDesc: '30级综合实测 · 0本金 · 零本金锚',
     formulaDesc: '1800精 = 40羊皮 + 40羊肉 + 10兽皮胶',
     baseEnergy: 1800,
     outputs: [
@@ -47,7 +47,7 @@ const GATHER_MODELS = [
     ch: '农',
     candyCls: 'v5-candy-3',
     barColor: '#fbbf24',
-    shortDesc: '30级采集 · 0本金 · 25%掉率',
+    shortDesc: '30级综合实测 · 0本金 · 伴生云芝25%',
     formulaDesc: '1000精 = 20次 = 5云芝（3000精 = 15云芝）',
     baseEnergy: 1000,
     outputs: [
@@ -60,7 +60,7 @@ const GATHER_MODELS = [
     ch: '矿',
     candyCls: 'v5-candy-1',
     barColor: '#f59e0b',
-    shortDesc: '30级采集 · 0本金 · 25%掉率',
+    shortDesc: '30级综合实测 · 0本金 · 伴生辉石25%',
     formulaDesc: '1000精 = 20次 = 5辉石（3000精 = 15辉石）',
     baseEnergy: 1000,
     outputs: [
@@ -311,6 +311,13 @@ function evaluateGatherSkill(state, gm, budget, serverId) {
     breakdown: breakdown,
     missing: missing
   };
+}
+
+export function evaluateGatherBenchmark(state, skillId, budget, serverId) {
+  const gm = GATHER_MODELS.find(function (m) { return m.id === skillId; });
+  if (!gm || !state) return null;
+  const effBudget = Math.max(100, Number(budget) || (state.settings && state.settings.energyBudget) || 3000);
+  return evaluateGatherSkill(state, gm, effBudget, serverId || state.serverId);
 }
 
 function evaluateStonePath(state, budget) {

@@ -40,21 +40,26 @@ const coreIds = new Set((catalog.items || []).map(function (item) { return item.
 const coreItemCount = coreIds.size;
 if (!coreItemCount) throw new Error('小程序 catalog 没有物品');
 
-// Web 历史已扩到 1116 项；小程序主包只装 444 个生活技艺物品。
-// 这里按 catalog 过滤，避免把 672 个行情目录物品塞进 trends.json。
-function filterBucket(bucket) {
+// Web 历史已扩到 1117 项；小程序主包只装生活技艺物品。
+// samples 保留 null 下架墓碑，避免离线快照回放延续已下架鬼价。
+function filterBucket(bucket, allowNull) {
   const out = {};
   Object.keys(bucket || {}).forEach(function (id) {
     if (!coreIds.has(id)) return;
-    const n = Number(bucket[id]);
+    const raw = bucket[id];
+    if (allowNull && raw === null) {
+      out[id] = null;
+      return;
+    }
+    const n = Number(raw);
     if (Number.isFinite(n) && n > 0) out[id] = n;
   });
   return out;
 }
-function filterServerBuckets(buckets) {
+function filterServerBuckets(buckets, allowNull) {
   if (!buckets) return buckets;
   const out = {};
-  Object.keys(buckets).forEach(function (sid) { out[sid] = filterBucket(buckets[sid]); });
+  Object.keys(buckets).forEach(function (sid) { out[sid] = filterBucket(buckets[sid], allowNull); });
   return out;
 }
 function filterDay(day) {
@@ -62,10 +67,10 @@ function filterDay(day) {
   day.itemCount = coreItemCount;
   day.catalogVersion = (catalog.meta && catalog.meta.catalogVersion) || day.catalogVersion;
   if (day.base) {
-    day.base.catalogPrices = filterBucket(day.base.catalogPrices);
-    if (day.base.prices) day.base.prices = filterServerBuckets(day.base.prices);
-    if (day.base.quotes) day.base.quotes = filterServerBuckets(day.base.quotes);
-    // 小程序只读价格/覆盖来源；requested 是抓取日志，coverage 数组按 1116 项统计，
+    day.base.catalogPrices = filterBucket(day.base.catalogPrices, false);
+    if (day.base.prices) day.base.prices = filterServerBuckets(day.base.prices, false);
+    if (day.base.quotes) day.base.quotes = filterServerBuckets(day.base.quotes, false);
+    // 小程序只读价格/覆盖来源；requested 是抓取日志，coverage 数组按 1117 项统计，
     // 过滤后不再准确，直接去掉，避免主包和误读。
     delete day.base.requested;
     delete day.base.coverage;
@@ -73,9 +78,9 @@ function filterDay(day) {
   day.samples = (day.samples || []).slice(-MAX_SAMPLES);
   day.samples.forEach(function (sample) {
     if (!sample) return;
-    if (sample.catalogPrices) sample.catalogPrices = filterBucket(sample.catalogPrices);
-    if (sample.prices) sample.prices = filterServerBuckets(sample.prices);
-    if (sample.quotes) sample.quotes = filterServerBuckets(sample.quotes);
+    if (sample.catalogPrices) sample.catalogPrices = filterBucket(sample.catalogPrices, true);
+    if (sample.prices) sample.prices = filterServerBuckets(sample.prices, true);
+    if (sample.quotes) sample.quotes = filterServerBuckets(sample.quotes, true);
     delete sample.requested;
     delete sample.coverage;
   });

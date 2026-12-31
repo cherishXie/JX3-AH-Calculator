@@ -1240,33 +1240,46 @@ function hydrateStorageCache() {
   return hydratePromise;
 }
 
-function persistDayMeta(meta, days) {
+function persistDayMeta(meta, days, windowStartDate, hadFailure) {
   const prevDates = (memMeta && Array.isArray(memMeta.dates)) ? memMeta.dates : [];
-  const nextDates = days.map(function (d) { return d.date; });
   const keepSet = Object.create(null);
-  nextDates.forEach(function (d) { keepSet[d] = true; });
+  days.forEach(function (d) { if (d && d.date) keepSet[d.date] = true; });
+  // 窗口内（>= windowStartDate）已有缓存日期绝不因本次单日超时被反向删除
+  const mergedDates = Object.keys(keepSet);
+  for (let i = 0; i < prevDates.length; i++) {
+    const d = prevDates[i];
+    if (keepSet[d]) continue;
+    if (windowStartDate && String(d) >= String(windowStartDate) && memDaysByDate[d]) {
+      keepSet[d] = true;
+      mergedDates.push(d);
+    }
+  }
+  mergedDates.sort();
 
   const pointsByDate = {};
-  days.forEach(function (d) {
-    pointsByDate[d.date] = 1 + ((d.samples && d.samples.length) || 0);
+  mergedDates.forEach(function (date) {
+    const d = memDaysByDate[date];
+    if (d) pointsByDate[date] = 1 + ((d.samples && d.samples.length) || 0);
   });
 
+  // 若本次存在分片/单日拉取失败，不推进 fetchedAt 与 updatedAt，允许下次立即重试补齐
   memMeta = {
-    fetchedAt: Date.now(),
-    updatedAt: meta.updatedAt || '',
-    generatedAt: meta.generatedAt || '',
-    catalogVersion: meta.catalogVersion || '',
-    servers: meta.servers || [],
-    dates: nextDates,
+    fetchedAt: hadFailure ? (Number(memMeta && memMeta.fetchedAt) || 0) : Date.now(),
+    updatedAt: hadFailure ? ((memMeta && memMeta.updatedAt) || '') : (meta.updatedAt || ''),
+    generatedAt: meta.generatedAt || (memMeta && memMeta.generatedAt) || '',
+    catalogVersion: meta.catalogVersion || (memMeta && memMeta.catalogVersion) || '',
+    servers: meta.servers || (memMeta && memMeta.servers) || [],
+    dates: mergedDates,
     pointsByDate: pointsByDate
   };
   setStorageAsync(META_CACHE_KEY, memMeta);
 
-  // 清理过期日期缓存键，避免本地存储无限增长
+  // 仅清理严格早于 7 日窗口边界的过期日期键，避免网络抖动误删有效缓存
   for (let i = 0; i < prevDates.length; i++) {
-    if (!keepSet[prevDates[i]]) {
-      delete memDaysByDate[prevDates[i]];
-      removeStorageAsync(DAY_CACHE_PREFIX + prevDates[i]);
+    const d = prevDates[i];
+    if (!keepSet[d] && (!windowStartDate || String(d) < String(windowStartDate))) {
+      delete memDaysByDate[d];
+      removeStorageAsync(DAY_CACHE_PREFIX + d);
     }
   }
 }
@@ -1275,19 +1288,39 @@ async function fetchSingleCloudDay(db, date) {
   try {
     const res = await db.collection('prices').doc('history_' + date).get();
     const day = res && res.data;
-    if (!day) return null;
-    if (Number(day.chunks) > 0) {
-      const parts = await Promise.all(Array.from({ length: Number(day.chunks) }, function (_, i) {
+    if (!day || !day.base) return null;
+    const chunkCount = Number(day.chunks) || 0;
+    if (chunkCount > 0) {
+      const parts = await Promise.all(Array.from({ length: chunkCount }, function (_, i) {
         return db.collection('prices').doc('history_' + date + '_s' + i).get()
           .then(function (r) { return r && r.data; })
           .catch(function () { return null; });
       }));
-      day.samples = parts.reduce(function (all, part) {
-        return part && Array.isArray(part.samples) ? all.concat(part.samples) : all;
-      }, []);
+      // 原子校验：任意分片缺失即整天丢弃，防止跳过中间 Delta 导致增量回放污染缓存
+      const merged = [];
+      for (let i = 0; i < chunkCount; i++) {
+        const part = parts[i];
+        if (!part || !Array.isArray(part.samples)) {
+          if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[trends] missing chunk ' + i + '/' + chunkCount + ' for ' + date);
+          }
+          return null;
+        }
+        for (let j = 0; j < part.samples.length; j++) merged.push(part.samples[j]);
+      }
+      if (day.sampleCount != null && merged.length !== Number(day.sampleCount)) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[trends] sampleCount mismatch for ' + date + ': ' + merged.length + ' != ' + day.sampleCount);
+        }
+        return null;
+      }
+      day.samples = merged;
     }
     return slimDay(day);
   } catch (e) {
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn('[trends] fetch day failed (' + date + '):', (e && (e.errMsg || e.message)) || e);
+    }
     return null;
   }
 }
@@ -1301,6 +1334,7 @@ async function fetchCloudIncremental(force) {
     throw new Error('云端趋势索引不存在');
   }
   const picked = meta.days.slice(-7);
+  const windowStartDate = picked[0] && picked[0].date ? String(picked[0].date) : '';
   const latestDate = picked[picked.length - 1].date;
   const metaUpdatedAt = meta.updatedAt || '';
   const prevUpdatedAt = (memMeta && memMeta.updatedAt) || '';
@@ -1322,7 +1356,7 @@ async function fetchCloudIncremental(force) {
   if (!toFetch.length) {
     const cachedDays = picked.map(function (e) { return memDaysByDate[e.date]; }).filter(Boolean);
     if (cachedDays.length) {
-      persistDayMeta(meta, cachedDays);
+      persistDayMeta(meta, cachedDays, windowStartDate, false);
       if (activeKind !== 'cloud' || active.days.length !== cachedDays.length) {
         applyTrendData({
           schema: 1,
@@ -1360,22 +1394,29 @@ async function fetchCloudIncremental(force) {
     });
   }));
   finishedAll = true;
-  void fetchedList;
+  const hadFailure = fetchedList.some(function (x) { return !x; });
 
   const days = picked.map(function (entry) { return memDaysByDate[entry.date]; }).filter(function (d) { return d && d.base; });
   if (!days.length) throw new Error('云端趋势节点为空');
 
   const data = {
     schema: 1,
-    updatedAt: metaUpdatedAt,
+    updatedAt: hadFailure ? ((memMeta && memMeta.updatedAt) || metaUpdatedAt) : metaUpdatedAt,
     generatedAt: meta.generatedAt || '',
     catalogVersion: meta.catalogVersion || '',
     servers: meta.servers || [],
     days: days
   };
   applyTrendData(data, 'cloud');
-  persistDayMeta(meta, days);
-  return { ok: true, source: 'cloud', fetchedDays: toFetch.length, meta: getTrendMeta(), data: active };
+  persistDayMeta(meta, days, windowStartDate, hadFailure);
+  return {
+    ok: true,
+    partial: hadFailure,
+    source: 'cloud',
+    fetchedDays: fetchedList.filter(Boolean).length,
+    meta: getTrendMeta(),
+    data: active
+  };
 }
 
 /**
@@ -1397,6 +1438,9 @@ export async function loadTrendData(force) {
     try {
       return await fetchCloudIncremental(!!force);
     } catch (e) {
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[trends] loadTrendData failed:', (e && (e.errMsg || e.message)) || e);
+      }
       if (activeKind === 'cloud' && active.days.length) {
         return { ok: false, source: 'cache', meta: getTrendMeta(), data: active, error: e.message };
       }

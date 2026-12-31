@@ -13,21 +13,28 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const miniapp = path.resolve(here, '..');
 const catalogPath = path.join(miniapp, 'src', 'shared', 'catalog.json');
+const marketCatalogPath = path.join(miniapp, 'src', 'market', 'data', 'market-catalog.json');
 const outDir = path.join(miniapp, 'dist', 'remote');
 const outFile = path.join(outDir, 'prices.json');
+const SAFE_PAYLOAD_BYTES = 420 * 1024;
 
 const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+const marketCatalog = fs.existsSync(marketCatalogPath)
+  ? JSON.parse(fs.readFileSync(marketCatalogPath, 'utf8'))
+  : { items: [], serverPrices: {} };
 
-function cleanServerPrices(raw) {
+function cleanServerPrices(coreRaw, marketRaw) {
   const out = {};
   const serverIds = new Set((catalog.servers || []).map(function (s) { return s.id; }));
-  const itemIds = new Set((catalog.items || []).map(function (i) { return i.id; }));
-  Object.keys(raw || {}).forEach(function (sid) {
-    if (!serverIds.has(sid)) return;
+  const itemIds = new Set(
+    (catalog.items || []).concat(marketCatalog.items || []).map(function (i) { return i && i.id; }).filter(Boolean)
+  );
+  serverIds.forEach(function (sid) {
     const bucket = {};
-    Object.keys(raw[sid] || {}).forEach(function (itemId) {
+    const merged = Object.assign({}, (marketRaw && marketRaw[sid]) || {}, (coreRaw && coreRaw[sid]) || {});
+    Object.keys(merged).forEach(function (itemId) {
       if (!itemIds.has(itemId)) return;
-      const n = Number(raw[sid][itemId]);
+      const n = Number(merged[itemId]);
       if (Number.isFinite(n) && n > 0 && n < 1e9) bucket[itemId] = Math.round(n * 10000) / 10000;
     });
     if (Object.keys(bucket).length) out[sid] = bucket;
@@ -56,13 +63,13 @@ const payload = {
   seedVersion: catalog.meta && catalog.meta.seedVersion,
   priceUpdatedAt: catalog.meta && catalog.meta.priceUpdatedAt,
   stonePriceUpdatedAt: catalog.meta && catalog.meta.stonePriceUpdatedAt,
-  serverPrices: cleanServerPrices(catalog.serverPrices || {}),
+  serverPrices: cleanServerPrices(catalog.serverPrices || {}, marketCatalog.serverPrices || {}),
   stonePrices: cleanStonePrices(catalog.stonePrices || {})
 };
 
 const bytes = Buffer.byteLength(JSON.stringify(payload));
-if (bytes > 800 * 1024) {
-  throw new Error('云端行情 payload 超过 800KB，请改为按服务器拆分文档');
+if (bytes > SAFE_PAYLOAD_BYTES) {
+  throw new Error('云端行情 payload 超过 420KB 安全上限（' + (bytes / 1024).toFixed(1) + 'KB），请改为按服务器拆分文档');
 }
 
 fs.mkdirSync(outDir, { recursive: true });
