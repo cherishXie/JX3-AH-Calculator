@@ -54,6 +54,11 @@ export default function ItemPicker(props) {
           placeholderStyle={'color:' + meta.muted}
           onInput={function (e) { setQ(e.detail.value); }}
         />
+        {q ? (
+          <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
+            <Text>×</Text>
+          </View>
+        ) : null}
       </View>
       <ScrollView scrollY style={{ maxHeight: '56vh', marginTop: '14rpx' }}>
         <View className='v5-card' style={{ padding: '6rpx 20rpx', marginBottom: '8rpx' }}>

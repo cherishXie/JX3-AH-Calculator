@@ -11,6 +11,8 @@
  *
  * 留空时小程序保持完全离线，使用包内示例价。
  */
+import { isSinglePageMode } from './scene';
+
 export const CLOUD_ENV = 'cloud1-d3g3bpdtmafb3abca';
 
 export const PRICE_COLLECTION = 'prices';
@@ -19,5 +21,6 @@ export const PRICE_TTL_MS = 15 * 60 * 1000;
 export const PRICE_AUTO_SYNC_MS = 15 * 60 * 1000;
 
 export function isCloudConfigured() {
+  if (isSinglePageMode()) return false;
   return process.env.TARO_ENV === 'weapp' && !!CLOUD_ENV && CLOUD_ENV.indexOf('your-') !== 0;
 }

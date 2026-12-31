@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Image, Slider } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
@@ -7,7 +7,7 @@ import { getMarketCatalog, findDirItem } from '../shared/marketCatalog';
 import { stonePrice } from '../shared/stones';
 import { fmt } from '../shared/format';
 import { vibrate } from '../shared/haptics';
-import { getTheme, getThemeMeta } from '../shared/theme';
+import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
 import { getStarIconUri } from '../shared/icons';
 import { favKeyOf, isFavorited } from '../shared/watchlist';
 
@@ -23,10 +23,13 @@ export default function PriceKeypadSheet(props) {
   const [syncSameName, setSyncSameName] = useState(true);
 
   const meta = getThemeMeta(getTheme(state));
+  const routeRef = useRef('');
 
   useEffect(function () {
-    actions.setSheetOpen('price_keypad', open);
-    return function () { actions.setSheetOpen('price_keypad', false); };
+    if (open) routeRef.current = currentRoute();
+    const r = routeRef.current;
+    actions.setSheetOpen('price_keypad', open, r);
+    return function () { actions.setSheetOpen('price_keypad', false, r); };
   }, [open]);
 
   const info = useMemo(function () {

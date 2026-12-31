@@ -3,7 +3,7 @@ const outputRoot = 'dist/' + env;
 const extraCopy = env !== 'xhs' ? [
   {
     from: 'src/shared/breakthrough.json',
-    to: outputRoot + '/market/breakthrough-bundled.js',
+    to: outputRoot + '/analytics/breakthrough-bundled.js',
     transform: function (buf) {
       return 'module.exports=' + buf.toString('utf8') + ';';
     }

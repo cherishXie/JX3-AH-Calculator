@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
@@ -6,7 +6,7 @@ import { computeBasket, formatShoppingText } from '../shared/basket';
 import { findServer } from '../shared/engine';
 import { fmt, fmtInt, fmtSigned, fmtWan } from '../shared/format';
 import { vibrate } from '../shared/haptics';
-import { getTheme, getThemeMeta } from '../shared/theme';
+import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
 import { getIconUri } from '../shared/icons';
 import PriceKeypadSheet from './PriceKeypadSheet';
 import Seg from './Seg';
@@ -20,10 +20,13 @@ export default function BasketBar() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('shopping');
   const [kpTarget, setKpTarget] = useState(null);
+  const routeRef = useRef('');
 
   useEffect(function () {
-    actions.setSheetOpen('basket_bar', open);
-    return function () { actions.setSheetOpen('basket_bar', false); };
+    if (open) routeRef.current = currentRoute();
+    const r = routeRef.current;
+    actions.setSheetOpen('basket_bar', open, r);
+    return function () { actions.setSheetOpen('basket_bar', false, r); };
   }, [open]);
 
   const summary = useMemo(function () {

@@ -1,9 +1,10 @@
 import withTheme from '../../components/withTheme';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Input, Picker, Textarea } from '@tarojs/components';
-import Taro, { useDidShow, useRouter } from '@tarojs/taro';
+import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
+import BackTop from '../../components/BackTop';
 import PriceKeypadSheet from '../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../components/WatchDetailSheet';
 import Sheet from '../../components/Sheet';
@@ -32,6 +33,148 @@ const WATCH_SORTS = [
   { id: 'change', label: '24h 涨跌' },
   { id: 'price', label: '价格高低' }
 ];
+
+function categoryNameOf(id) {
+  const hit = (DATA.meta.categories || []).find(function (c) { return c.id === id; });
+  return hit ? hit.name : '其他';
+}
+
+function sourceBadgeOf(p) {
+  if (p.missing) return { text: '缺价', cls: 'neg' };
+  if (p.user) return { text: '已核', cls: 'stamp' };
+  if (p.fixed) return { text: '固定', cls: 'gold' };
+  if (p.market) return { text: '云端', cls: 'info' };
+  if (p.quote) return { text: '报价', cls: 'info' };
+  return { text: '示例', cls: 'warn' };
+}
+
+const WatchCardRow = memo(function WatchCardRow(props) {
+  const it = props.item;
+  const p = it.price;
+  const hasTrend = it.low7d != null && it.high7d != null && it.pos7dPct != null;
+  return (
+    <View
+      className='v5-wl-card v5-press'
+      onClick={function () { props.onOpenDetail(it.key); }}
+    >
+      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx' }}>
+        <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flex: 1, minWidth: 0 }}>
+          <View className={'v5-candy v5-candy-sm v5-candy-' + it.candyIdx} style={{ width: '48rpx', height: '48rpx', fontSize: '24rpx' }}>
+            <Text className='v5-unskew'>{it.badgeChar}</Text>
+          </View>
+          <Text className='v5-row-nm' style={{ fontSize: '29rpx', flexShrink: 1 }}>{it.name}</Text>
+          {it.alert ? (
+            <Text className={'v5-pill ' + it.alert.cls}><Text className='v5-unskew'>{it.alert.label}</Text></Text>
+          ) : (
+            <Text className={'v5-pill ' + it.source.cls}><Text className='v5-unskew'>{it.pinned ? '置顶' : it.source.text}</Text></Text>
+          )}
+        </View>
+
+        <View
+          className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+          style={{ minHeight: '54rpx', padding: '0 16rpx' }}
+          onClick={function (e) {
+            e.stopPropagation();
+            props.onEditPrice(it.kpTarget);
+          }}
+        >
+          <View className='v5-unskew'>
+            <Text>{p.missing ? '补价' : fmtCompact(p.v)}</Text>
+            <Image className='v5-ico-sm' src={props.editIcon} mode='aspectFit' />
+          </View>
+        </View>
+      </View>
+
+      {hasTrend || it.sparkUri ? (
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14rpx', marginTop: '14rpx' }}>
+          <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexShrink: 0 }}>
+            {it.sparkUri ? <Image className='v5-wl-spark' src={it.sparkUri} mode='aspectFit' /> : null}
+            {it.change24Pct != null ? (
+              <Text
+                className='v5-num'
+                style={{
+                  fontSize: '24rpx',
+                  fontWeight: 800,
+                  color: it.change24Pct > 0.05 ? 'var(--danger-ink)' : it.change24Pct < -0.05 ? 'var(--ok-ink)' : 'var(--ink-3)'
+                }}
+              >
+                {it.change24Pct > 0.05 ? '↑' : it.change24Pct < -0.05 ? '↓' : ''}{fmt(Math.abs(it.change24Pct), 1)}%
+              </Text>
+            ) : null}
+          </View>
+
+          {hasTrend ? (
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
+                <Text className='v5-num'>7日低 {fmtCompact(it.low7d)}</Text>
+                <Text className='v5-num'>高 {fmtCompact(it.high7d)}</Text>
+              </View>
+              <View className='v5-caliper-bar' style={{ height: '16rpx', marginTop: '6rpx' }}>
+                <View className='v5-caliper-track'>
+                  <View
+                    className={it.pos7dPct >= 75 ? 'v5-caliper-warn' : 'v5-caliper-ok'}
+                    style={{ left: 0, width: it.pos7dPct + '%' }}
+                  />
+                  {it.targetThresholdPct != null ? (
+                    <View className='v5-caliper-threshold' style={{ left: it.targetThresholdPct + '%' }} />
+                  ) : null}
+                </View>
+                <View className='v5-caliper-pin' style={{ left: it.pos7dPct + '%' }}>
+                  <View className='v5-caliper-pin-head' style={{ width: '14rpx', height: '14rpx', left: '-7rpx', top: '0' }} />
+                </View>
+              </View>
+            </View>
+          ) : <View style={{ flex: 1 }} />}
+
+          <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
+        </View>
+      ) : (
+        <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10rpx' }}>
+          <Text className='v2-tiny'>{it.sub}</Text>
+          <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
+        </View>
+      )}
+    </View>
+  );
+});
+
+const PriceItemRow = memo(function PriceItemRow(props) {
+  const x = props.entry;
+  const p = x.p;
+  const badge = sourceBadgeOf(p);
+  return (
+    <View className='v5-row'>
+      <View
+        className={'v5-star-btn v5-press' + (props.starred ? ' on' : '')}
+        onClick={function () { props.onToggleStar(x); }}
+      >
+        <View className='v5-unskew'>
+          <Image className='v5-ico-sm' src={props.starred ? props.starOnUri : props.starOffUri} mode='aspectFit' />
+        </View>
+      </View>
+      <View className='v5-row-main' onClick={function () { props.onOpenDetail(x); }}>
+        <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
+          <Text className='v5-row-nm'>{x.it.name}</Text>
+          <Text className={'v5-pill ' + badge.cls}><Text className='v5-unskew'>{badge.text}</Text></Text>
+        </View>
+        <Text className='v5-row-ds'>
+          {x.isDir
+            ? (categoryNameOf(x.it.category) + (x.tierLabel ? ' · ' + x.tierLabel : '') + ' · ' + (x.it.source || '行情目录') + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))
+            : (categoryNameOf(x.it.category) + ' · ' + x.skName + ' · ' + (x.it.kind === 'product' ? '成品' : '材料') + (x.disambig ? (' · ' + x.disambig) : ''))}
+        </Text>
+      </View>
+      <View
+        className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+        onClick={function () { props.onOpenKeypad(x); }}
+      >
+        <View className='v5-unskew'>
+          <Text>{p.missing ? '补报价' : fmt(p.v, 2)}</Text>
+          <Image className='v5-ico-sm' src={props.editIcon} mode='aspectFit' />
+        </View>
+      </View>
+    </View>
+  );
+});
 
 function Prices() {
   const [state, actions] = useStore();
@@ -65,8 +208,12 @@ function Prices() {
 
   const meta = getThemeMeta(getTheme(state));
   const hapticsOn = state.settings && state.settings.haptics !== false;
-  const stats = useMemo(function () { return statsOf(state, state.serverId); }, [state]);
-  const spreads = useMemo(function () { return serverSpreads(state).slice(0, 5); }, [state]);
+  const stats = useMemo(function () {
+    return statsOf(state, state.serverId);
+  }, [state.items, state.serverId, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta]);
+  const spreads = useMemo(function () {
+    return serverSpreads(state).slice(0, 5);
+  }, [state.items, state.servers, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta]);
   const marketFresh = isMarketFresh(state);
   const marketStamp = marketFresh ? Date.parse(state.marketMeta.priceUpdatedAt || '') : NaN;
   const seedStamp = Date.parse(DATA.meta.priceUpdatedAt || '');
@@ -178,7 +325,11 @@ function Prices() {
     const hit = watchlist.items.find(function (x) { return x.key === detailKey; });
     if (hit) return hit;
     return resolveWatchItem(state, detailKey, trendData, meta, detailFallbackMeta);
-  }, [detailKey, detailFallbackMeta, watchlist.items, state, trendData, meta.up, meta.down, meta.primaryInk]);
+  }, [
+    detailKey, detailFallbackMeta, watchlist.items, state.serverId, state.favorites, state.prices,
+    state.fixedPrices, state.stonePrices, state.marketPrices, state.stoneMarketPrices,
+    state.marketMeta, state.items, trendData, meta.up, meta.down, meta.primaryInk
+  ]);
 
   const starterItems = useMemo(function () {
     const picks = [];
@@ -272,9 +423,14 @@ function Prices() {
 
   const visible = items.slice(0, limit);
 
+  useReachBottom(function () {
+    if (subTab === 'all' && items.length > limit) {
+      setLimit(function (n) { return Math.min(items.length, n + PAGE_SIZE); });
+    }
+  });
+
   function categoryName(id) {
-    const hit = (DATA.meta.categories || []).find(function (c) { return c.id === id; });
-    return hit ? hit.name : '其他';
+    return categoryNameOf(id);
   }
 
   function switchSubTab(next) {
@@ -283,16 +439,16 @@ function Prices() {
     actions.setPricesSubTab(next);
   }
 
-  function toggleRowStar(x) {
+  const toggleRowStar = useCallback(function (x) {
     vibrate('light', hapticsOn);
     const key = favKeyOf(x.isDir ? 'dir' : 'item', x.it.id);
     const added = x.isDir
       ? actions.toggleFavorite(key, dirMetaOf(x.it, state.serverId, marketCat))
       : actions.toggleFavorite(key);
     Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
-  }
+  }, [hapticsOn, state.serverId, marketCat]);
 
-  function openRowKeypad(x) {
+  const openRowKeypad = useCallback(function (x) {
     if (x.isDir) {
       const m = dirMetaOf(x.it, state.serverId, marketCat);
       const refBase = Number(m.quote) > 0 ? Number(m.quote) : (Number(m.base) > 0 ? Number(m.base) : 10);
@@ -306,9 +462,9 @@ function Prices() {
       return;
     }
     setKpTarget({ kind: 'item', id: x.it.id, name: x.it.name });
-  }
+  }, [state.serverId, marketCat]);
 
-  function openRowDetail(x) {
+  const openRowDetail = useCallback(function (x) {
     vibrate('light', hapticsOn);
     if (x.isDir) {
       setDetailFallbackMeta(dirMetaOf(x.it, state.serverId, marketCat));
@@ -317,7 +473,12 @@ function Prices() {
     }
     setDetailFallbackMeta(null);
     setDetailKey(favKeyOf('item', x.it.id));
-  }
+  }, [hapticsOn, state.serverId, marketCat]);
+
+  const openWatchDetail = useCallback(function (key) {
+    vibrate('light', hapticsOn);
+    setDetailKey(key);
+  }, [hapticsOn]);
 
   function cycleWatchSort() {
     vibrate('light', hapticsOn);
@@ -503,92 +664,14 @@ function Prices() {
 
               {/* 自选物价盯盘卡列表 */}
               {filteredWatch.map(function (it) {
-                const p = it.price;
-                const hasTrend = it.low7d != null && it.high7d != null && it.pos7dPct != null;
                 return (
-                  <View
+                  <WatchCardRow
                     key={it.key}
-                    className='v5-wl-card v5-press'
-                    onClick={function () { vibrate('light', hapticsOn); setDetailKey(it.key); }}
-                  >
-                    <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12rpx' }}>
-                      <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flex: 1, minWidth: 0 }}>
-                        <View className={'v5-candy v5-candy-sm v5-candy-' + it.candyIdx} style={{ width: '48rpx', height: '48rpx', fontSize: '24rpx' }}>
-                          <Text className='v5-unskew'>{it.badgeChar}</Text>
-                        </View>
-                        <Text className='v5-row-nm' style={{ fontSize: '29rpx', flexShrink: 1 }}>{it.name}</Text>
-                        {it.alert ? (
-                          <Text className={'v5-pill ' + it.alert.cls}><Text className='v5-unskew'>{it.alert.label}</Text></Text>
-                        ) : (
-                          <Text className={'v5-pill ' + it.source.cls}><Text className='v5-unskew'>{it.pinned ? '置顶' : it.source.text}</Text></Text>
-                        )}
-                      </View>
-
-                      <View
-                        className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
-                        style={{ minHeight: '54rpx', padding: '0 16rpx' }}
-                        onClick={function (e) {
-                          e.stopPropagation();
-                          setKpTarget(it.kpTarget);
-                        }}
-                      >
-                        <View className='v5-unskew'>
-                          <Text>{p.missing ? '补价' : fmtCompact(p.v)}</Text>
-                          <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
-                        </View>
-                      </View>
-                    </View>
-
-                    {hasTrend || it.sparkUri ? (
-                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14rpx', marginTop: '14rpx' }}>
-                        <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexShrink: 0 }}>
-                          {it.sparkUri ? <Image className='v5-wl-spark' src={it.sparkUri} mode='aspectFit' /> : null}
-                          {it.change24Pct != null ? (
-                            <Text
-                              className='v5-num'
-                              style={{
-                                fontSize: '24rpx',
-                                fontWeight: 800,
-                                color: it.change24Pct > 0.05 ? 'var(--danger-ink)' : it.change24Pct < -0.05 ? 'var(--ok-ink)' : 'var(--ink-3)'
-                              }}
-                            >
-                              {it.change24Pct > 0.05 ? '↑' : it.change24Pct < -0.05 ? '↓' : ''}{fmt(Math.abs(it.change24Pct), 1)}%
-                            </Text>
-                          ) : null}
-                        </View>
-
-                        {hasTrend ? (
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-3)' }}>
-                              <Text className='v5-num'>7日低 {fmtCompact(it.low7d)}</Text>
-                              <Text className='v5-num'>高 {fmtCompact(it.high7d)}</Text>
-                            </View>
-                            <View className='v5-caliper-bar' style={{ height: '16rpx', marginTop: '6rpx' }}>
-                              <View className='v5-caliper-track'>
-                                <View
-                                  className={it.pos7dPct >= 75 ? 'v5-caliper-warn' : 'v5-caliper-ok'}
-                                  style={{ left: 0, width: it.pos7dPct + '%' }}
-                                />
-                                {it.targetThresholdPct != null ? (
-                                  <View className='v5-caliper-threshold' style={{ left: it.targetThresholdPct + '%' }} />
-                                ) : null}
-                              </View>
-                              <View className='v5-caliper-pin' style={{ left: it.pos7dPct + '%' }}>
-                                <View className='v5-caliper-pin-head' style={{ width: '14rpx', height: '14rpx', left: '-7rpx', top: '0' }} />
-                              </View>
-                            </View>
-                          </View>
-                        ) : <View style={{ flex: 1 }} />}
-
-                        <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
-                      </View>
-                    ) : (
-                      <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10rpx' }}>
-                        <Text className='v2-tiny'>{it.sub}</Text>
-                        <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--ink-3)', flexShrink: 0 }}>›</Text>
-                      </View>
-                    )}
-                  </View>
+                    item={it}
+                    editIcon={editIcon}
+                    onOpenDetail={openWatchDetail}
+                    onEditPrice={setKpTarget}
+                  />
                 );
               })}
 
@@ -690,6 +773,11 @@ function Prices() {
               placeholderStyle={'color:' + meta.muted}
               onInput={function (e) { setQ(e.detail.value); }}
             />
+            {q ? (
+              <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
+                <Text>×</Text>
+              </View>
+            ) : null}
             <View className={'v2-filter-btn v5-press' + (filterCount ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
               <View className='v5-unskew'>
                 <Image className='v5-ico-sm' src={filterIcon} mode='aspectFit' />
@@ -712,40 +800,19 @@ function Prices() {
 
           <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
             {visible.map(function (x) {
-              const p = x.p;
-              const badge = sourceBadge(p);
-              const starred = isFavorited(state, favKeyOf(x.isDir ? 'dir' : 'item', x.it.id));
+              const key = favKeyOf(x.isDir ? 'dir' : 'item', x.it.id);
               return (
-                <View className='v5-row' key={(x.isDir ? 'dir:' : 'item:') + x.it.id}>
-                  <View
-                    className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
-                    onClick={function () { toggleRowStar(x); }}
-                  >
-                    <View className='v5-unskew'>
-                      <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
-                    </View>
-                  </View>
-                  <View className='v5-row-main' onClick={function () { openRowDetail(x); }}>
-                    <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
-                      <Text className='v5-row-nm'>{x.it.name}</Text>
-                      <Text className={'v5-pill ' + badge.cls}><Text className='v5-unskew'>{badge.text}</Text></Text>
-                    </View>
-                    <Text className='v5-row-ds'>
-                      {x.isDir
-                        ? (categoryName(x.it.category) + (x.tierLabel ? ' · ' + x.tierLabel : '') + ' · ' + (x.it.source || '行情目录') + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))
-                        : (categoryName(x.it.category) + ' · ' + x.skName + ' · ' + (x.it.kind === 'product' ? '成品' : '材料') + (x.disambig ? (' · ' + x.disambig) : ''))}
-                    </Text>
-                  </View>
-                  <View
-                    className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
-                    onClick={function () { openRowKeypad(x); }}
-                  >
-                    <View className='v5-unskew'>
-                      <Text>{p.missing ? '补报价' : fmt(p.v, 2)}</Text>
-                      <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
-                    </View>
-                  </View>
-                </View>
+                <PriceItemRow
+                  key={key}
+                  entry={x}
+                  starred={isFavorited(state, key)}
+                  starOnUri={starOnUri}
+                  starOffUri={starOffUri}
+                  editIcon={editIcon}
+                  onToggleStar={toggleRowStar}
+                  onOpenDetail={openRowDetail}
+                  onOpenKeypad={openRowKeypad}
+                />
               );
             })}
           </View>
@@ -761,7 +828,7 @@ function Prices() {
             <View>
               <View className='v5-sec-h'>
                 <Text className='v5-sec-t'>跨服价差 Top 5</Text>
-                {IS_WEAPP ? <Text className='v5-sec-s' onClick={function () { Taro.navigateTo({ url: '/pages/server-trends/index' }); }}>17服趋势 ›</Text> : null}
+                {IS_WEAPP ? <Text className='v5-sec-s' onClick={function () { Taro.navigateTo({ url: '/analytics/pages/server-trends/index' }); }}>17服趋势 ›</Text> : null}
               </View>
               <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
                 {spreads.map(function (s) {
@@ -887,6 +954,7 @@ function Prices() {
         onSaved={onPriceSaved}
       />
       <BasketBar />
+      <BackTop />
     </View>
   );
 }

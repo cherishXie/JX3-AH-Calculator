@@ -7,7 +7,7 @@ import BasketBar from '../../components/BasketBar';
 import Sheet from '../../components/Sheet';
 import Toggle from '../../components/Toggle';
 import ShareButton from '../../components/ShareButton';
-import { useStore } from '../../store';
+import { useStore, isOfficialServerId } from '../../store';
 import { DATA, isMarketFresh } from '../../shared/engine';
 import { fmtTime } from '../../shared/format';
 import { syncRemotePrices } from '../../shared/remotePrices';
@@ -133,12 +133,16 @@ function Settings() {
   }
 
   function removeServer(s) {
+    if (isOfficialServerId(s.id)) {
+      Taro.showToast({ title: '官方区服不可移除', icon: 'none' });
+      return;
+    }
     if (state.servers.length <= 1) {
       Taro.showToast({ title: '至少保留一个服务器', icon: 'none' });
       return;
     }
     Taro.showModal({
-      title: '移除服务器',
+      title: '移除自定义服务器',
       content: '将删除「' + s.name + '」的全部已填价格，配方库不变。',
       confirmColor: meta.dangerInk,
       success: function (res) {
@@ -149,6 +153,10 @@ function Settings() {
       }
     });
   }
+
+  const missingOfficialCount = (DATA.servers || []).filter(function (ds) {
+    return ds && ds.id && !servers.some(function (s) { return s.id === ds.id; });
+  }).length;
 
   function saveNum(key, value, label) {
     setFocusedField('');
@@ -390,7 +398,7 @@ function Settings() {
         <Text className='v5-sec-t'>分析与工具中心</Text>
       </View>
       <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
-        <View className='v5-row v5-press' onClick={function () { go('/pages/analysis/index'); }}>
+        <View className='v5-row v5-press' onClick={function () { go('/analytics/pages/analysis/index'); }}>
           <View className='v5-candy v5-candy-sm v5-candy-1'>
             <View className='v5-unskew'>
               <Image className='v5-ico' src={sparkleIcon} mode='aspectFit' />
@@ -403,7 +411,7 @@ function Settings() {
           <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
         </View>
         {IS_WEAPP ? (
-          <View className='v5-row v5-press' onClick={function () { go('/pages/trends/index'); }}>
+          <View className='v5-row v5-press' onClick={function () { go('/analytics/pages/trends/index'); }}>
             <View className='v5-candy v5-candy-sm v5-candy-2'>
               <View className='v5-unskew'>
                 <Image className='v5-ico' src={trendIcon} mode='aspectFit' />
@@ -417,7 +425,7 @@ function Settings() {
           </View>
         ) : null}
         {IS_WEAPP ? (
-          <View className='v5-row v5-press' onClick={function () { go('/pages/server-trends/index'); }}>
+          <View className='v5-row v5-press' onClick={function () { go('/analytics/pages/server-trends/index'); }}>
             <View className='v5-candy v5-candy-sm v5-candy-3'>
               <View className='v5-unskew'>
                 <Image className='v5-ico' src={serverIcon} mode='aspectFit' />
@@ -430,7 +438,7 @@ function Settings() {
             <Text style={{ color: 'var(--primary-ink)', fontSize: '30rpx', fontWeight: 900 }}>›</Text>
           </View>
         ) : null}
-        <View className='v5-row v5-press' onClick={function () { go('/pages/breakthrough/index'); }}>
+        <View className='v5-row v5-press' onClick={function () { go('/analytics/pages/breakthrough/index'); }}>
           <View className='v5-candy v5-candy-sm v5-candy-4'>
             <View className='v5-unskew'>
               <Image className='v5-ico' src={fireIcon} mode='aspectFit' />
@@ -548,8 +556,22 @@ function Settings() {
           </View>
 
           <View className='v5-card'>
-            <Text className='v5-title-md' style={{ marginBottom: '10rpx' }}>服务器管理</Text>
+            <View style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10rpx' }}>
+              <Text className='v5-title-md'>服务器管理</Text>
+              {missingOfficialCount > 0 ? (
+                <View
+                  className='v5-act-pill v5-press'
+                  onClick={function () {
+                    const n = actions.restoreOfficialServers();
+                    Taro.showToast({ title: n > 0 ? ('已恢复 ' + n + ' 个官方区服') : '官方区服已完整', icon: 'none' });
+                  }}
+                >
+                  <Text className='v5-unskew'>恢复官服 (+{missingOfficialCount})</Text>
+                </View>
+              ) : null}
+            </View>
             {servers.map(function (s) {
+              const official = isOfficialServerId(s.id);
               return (
                 <View className='server-row' key={s.id}>
                   <View className='flex1'>
@@ -559,13 +581,15 @@ function Settings() {
                   </View>
                   <View className='ops'>
                     {s.id === state.serverId ? null : (
-                      <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' style={{ marginRight: '10rpx' }} onClick={function () { actions.setServer(s.id); }}>
+                      <View className='v5-btn v5-btn-soft v5-btn-sm v5-press' style={{ marginRight: official ? '0' : '10rpx' }} onClick={function () { actions.setServer(s.id); }}>
                         <Text className='v5-unskew-lg'>切换</Text>
                       </View>
                     )}
-                    <View className='v5-btn v5-btn-danger v5-btn-sm v5-press' onClick={function () { removeServer(s); }}>
-                      <Text className='v5-unskew-lg'>移除</Text>
-                    </View>
+                    {!official ? (
+                      <View className='v5-btn v5-btn-danger v5-btn-sm v5-press' onClick={function () { removeServer(s); }}>
+                        <Text className='v5-unskew-lg'>移除</Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
               );

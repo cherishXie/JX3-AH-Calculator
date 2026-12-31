@@ -2,9 +2,10 @@ import './index.css';
 import withTheme from '../../../components/withTheme';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
-import Taro from '@tarojs/taro';
+import Taro, { useReachBottom } from '@tarojs/taro';
 import StageHeader from '../../../components/StageHeader';
 import BasketBar from '../../../components/BasketBar';
+import BackTop from '../../../components/BackTop';
 import ShareButton from '../../../components/ShareButton';
 import PriceKeypadSheet from '../../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../../components/WatchDetailSheet';
@@ -150,6 +151,11 @@ function Directory() {
   }, [q, category, serverId, state.favorites, state.prices, state.marketPrices, state.marketMeta]);
 
   const visible = filtered.slice(0, limit);
+  useReachBottom(function () {
+    if (filtered.length > limit) {
+      setLimit(function (n) { return Math.min(filtered.length, n + PAGE_SIZE); });
+    }
+  });
   const userCount = useMemo(function () {
     let n = 0;
     (CATALOG.items || []).forEach(function (item) {
@@ -157,7 +163,7 @@ function Directory() {
       if (p && Number.isFinite(Number(p.v))) n++;
     });
     return n;
-  }, [state]);
+  }, [userMap]);
 
   const detailItem = useMemo(function () {
     if (!detailMeta) return null;
@@ -197,6 +203,11 @@ function Directory() {
             placeholderStyle={'color:' + themeMeta.muted}
             onInput={function (e) { setQ(e.detail.value); }}
           />
+          {q ? (
+            <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
+              <Text>×</Text>
+            </View>
+          ) : null}
         </View>
         <ScrollView scrollX className='market-chips-scroll' showScrollbar={false}>
           <View className='market-chips'>
@@ -275,6 +286,7 @@ function Directory() {
         onClose={function () { setKpTarget(null); }}
       />
       <BasketBar />
+      <BackTop subPage />
     </View>
   );
 }

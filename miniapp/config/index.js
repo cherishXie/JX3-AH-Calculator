@@ -1,5 +1,7 @@
+const path = require('node:path');
 const env = process.env.TARO_ENV || 'weapp';
 const outputRoot = 'dist/' + env;
+const compactCatalogLoaderPath = path.resolve(__dirname, '../scripts/loaders/compact-catalog-loader.cjs');
 
 const copyPatterns = [
   { from: 'src/assets/tabs', to: outputRoot + '/assets/tabs' }
@@ -45,7 +47,21 @@ const config = {
     prebundle: { enable: false }
   },
   cache: { enable: false },
+  terser: {
+    enable: true,
+    config: {
+      output: { ascii_only: false }
+    }
+  },
   mini: {
+    webpackChain: function (chain) {
+      chain.module
+        .rule('compactCatalog')
+        .test(/src[\\/]shared[\\/]catalog\.json$/)
+        .type('javascript/auto')
+        .use('compactCatalog')
+        .loader(compactCatalogLoaderPath);
+    },
     postcss: {
       pxtransform: { enable: true, config: {} },
       autoprefixer: {

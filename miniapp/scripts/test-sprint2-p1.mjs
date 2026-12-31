@@ -553,7 +553,7 @@ function createHarness(initialStorage = {}, envOverrides = {}) {
 
   // 源码不变量校验：P1-UI-01、P1-UX-01..04
   const overviewSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/pages/overview/index.jsx'), 'utf8');
-  const analysisSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/pages/analysis/index.jsx'), 'utf8');
+  const analysisSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/analytics/pages/analysis/index.jsx'), 'utf8');
   const settingsSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/pages/settings/index.jsx'), 'utf8');
   assert.ok(!overviewSrc.includes('useState(state.settings.energyBudget)'), 'overview 不应缓存脱离 store 的 energyBudget state');
   assert.ok(!analysisSrc.includes('useState(state.settings.energyBudget)'), 'analysis 不应缓存脱离 store 的 energyBudget state');

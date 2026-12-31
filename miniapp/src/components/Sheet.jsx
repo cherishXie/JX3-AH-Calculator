@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { View, Text, ScrollView } from '@tarojs/components';
 import { actions } from '../store';
+import { currentRoute } from '../shared/theme';
 
 let sheetSeq = 0;
 
-/** 底部抽屉：自动隐藏底部 CustomTabBar，蒙层与非滚动区 catchMove 防止底层页面滚动穿透。 */
+/** 底部抽屉：按路由自动隐藏底部 CustomTabBar，蒙层与非滚动区 catchMove 防止底层页面滚动穿透。 */
 export default function Sheet(props) {
   const keyRef = useRef('sheet_' + (++sheetSeq));
+  const routeRef = useRef('');
 
   useEffect(function () {
-    actions.setSheetOpen(keyRef.current, !!props.open);
+    if (props.open) routeRef.current = currentRoute();
+    const r = routeRef.current;
+    actions.setSheetOpen(keyRef.current, !!props.open, r);
     return function () {
-      actions.setSheetOpen(keyRef.current, false);
+      actions.setSheetOpen(keyRef.current, false, r);
     };
   }, [props.open]);
 

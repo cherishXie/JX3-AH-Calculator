@@ -7,20 +7,42 @@ if (IS_WEAPP) PAGES.push('pages/guide/index');
 PAGES.push(
   'pages/overview/index',
   'pages/skills/index',
-  'pages/prices/index',
-  'pages/analysis/index',
-  'pages/rank/index'
+  'pages/prices/index'
 );
 
 if (HAS_STONES) {
-  PAGES.push('pages/stones/index', 'pages/stone-formula/index', 'pages/trends/index', 'pages/server-trends/index');
+  PAGES.push('pages/stones/index');
+}
+
+PAGES.push('pages/recipe/index', 'pages/settings/index');
+
+if (!IS_WEAPP) {
+  PAGES.push('analytics/pages/analysis/index', 'analytics/pages/breakthrough/index');
+  if (HAS_STONES) {
+    PAGES.push(
+      'analytics/pages/stone-formula/index',
+      'analytics/pages/trends/index',
+      'analytics/pages/server-trends/index',
+      'market/pages/directory/index'
+    );
+  }
 }
 
 const SUB_PACKAGES = IS_WEAPP
-  ? [{ root: 'market', pages: ['pages/directory/index'] }]
+  ? [
+      { root: 'market', pages: ['pages/directory/index'] },
+      {
+        root: 'analytics',
+        pages: [
+          'pages/analysis/index',
+          'pages/breakthrough/index',
+          'pages/stone-formula/index',
+          'pages/trends/index',
+          'pages/server-trends/index'
+        ]
+      }
+    ]
   : [];
-
-PAGES.push('pages/breakthrough/index', 'pages/recipe/index', 'pages/settings/index');
 
 const TAB_LIST = [
   { pagePath: 'pages/overview/index', text: '收益', iconPath: 'assets/tabs/home.png', selectedIconPath: 'assets/tabs/home-on.png' },
@@ -39,9 +61,11 @@ export default {
   ...(SUB_PACKAGES.length ? { subPackages: SUB_PACKAGES } : {}),
   ...(IS_WEAPP ? {
     preloadRule: {
-      'pages/guide/index': { network: 'all', packages: ['market'] },
-      'pages/overview/index': { network: 'all', packages: ['market'] },
-      'pages/prices/index': { network: 'all', packages: ['market'] }
+      'pages/guide/index': { network: 'wifi', packages: ['market'] },
+      'pages/overview/index': { network: 'wifi', packages: ['analytics', 'market'] },
+      'pages/skills/index': { network: 'wifi', packages: ['analytics'] },
+      'pages/prices/index': { network: 'all', packages: ['market', 'analytics'] },
+      'pages/stones/index': { network: 'wifi', packages: ['analytics'] }
     }
   } : {}),
   window: {

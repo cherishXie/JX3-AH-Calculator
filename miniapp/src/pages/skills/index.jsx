@@ -1,9 +1,10 @@
 import withTheme from '../../components/withTheme';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, ScrollView, Input, Picker } from '@tarojs/components';
-import Taro, { useDidShow, useRouter } from '@tarojs/taro';
+import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro';
 import StageHeader from '../../components/StageHeader';
 import BasketBar from '../../components/BasketBar';
+import BackTop from '../../components/BackTop';
 import PriceKeypadSheet from '../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../components/WatchDetailSheet';
 import Sheet from '../../components/Sheet';
@@ -25,6 +26,103 @@ import { favKeyOf, isFavorited, resolveWatchItem } from '../../shared/watchlist'
 import { usePageShare, buildPath } from '../../shared/share';
 
 const PAGE_SIZE = 24;
+
+function priceLabelOf(p) {
+  if (p.missing) return { text: '缺价', cls: 'neg' };
+  if (p.user) return { text: '已核', cls: 'stamp' };
+  if (p.fixed) return { text: '固定', cls: 'gold' };
+  if (p.market) return { text: '云端', cls: 'info' };
+  if (p.quote) return { text: '报价', cls: 'info' };
+  return { text: '示例', cls: 'warn' };
+}
+
+const SkillRecipeRow = memo(function SkillRecipeRow(props) {
+  const r = props.row;
+  const c = r.calc;
+  const g = props.grade;
+  const circ = c.circ || null;
+  const primary = props.primary;
+  const beText = c.breakEvenCrit != null
+    ? (c.breakEvenCrit > 1 ? '>100%' : Math.round(c.breakEvenCrit * 100) + '%')
+    : '—';
+  return (
+    <View className='v5-row'>
+      {primary ? (
+        <View
+          className={'v5-star-btn v5-press' + (props.outStarred ? ' on' : '')}
+          onClick={function () { props.onToggleFav(primary.id, primary.name); }}
+        >
+          <View className='v5-unskew'>
+            <Image className='v5-ico-sm' src={props.outStarred ? props.starOnUri : props.starOffUri} mode='aspectFit' />
+          </View>
+        </View>
+      ) : null}
+      <View className='v5-row-main' onClick={function () { props.onOpenRecipe(r.recipe.id); }}>
+        <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+          <Text className='v5-num' style={{ fontSize: '24rpx', fontWeight: 900, color: props.index === 0 ? 'var(--primary-ink)' : 'var(--ink-3)' }}>{props.index + 1}</Text>
+          <Text className='v5-row-nm'>{r.recipe.name}</Text>
+          {props.isCraft && circ ? (
+            <Text className={'v5-pill ' + (c.emptyBook ? 'neg' : (circ.cls || 'info'))}>
+              <Text className='v5-unskew'>{c.emptyBook ? '空盘虚高' : circ.shortLabel}</Text>
+            </Text>
+          ) : (
+            <Text className={'v5-pill ' + (g.cls || 'info')}><Text className='v5-unskew'>{g.label}</Text></Text>
+          )}
+        </View>
+        <Text className='v5-row-ds'>
+          {props.isCraft && circ
+            ? ('成本 ' + fmt(c.totalCost, 0) + ' 金 · 回本 ' + beText)
+            : (r.tier.name + ' · ' + fmtInt(c.energy) + ' 精力')}
+        </Text>
+      </View>
+      <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { props.onOpenRecipe(r.recipe.id); }}>
+        <Text className={'v5-num ' + (c.missing ? 'v5-muted' : c.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900 }}>
+          {c.missing ? '待补' : fmtSigned(c.perEnergy, 2)}
+        </Text>
+        <Text className='v5-muted'>{props.realizableMode && props.isCraft ? '实战/精' : '金/点'}</Text>
+      </View>
+      <View className={'v5-btn v5-btn-sm v5-press' + (props.inCnt ? '' : ' v5-btn-soft')} onClick={function () { props.onAddBasket(r.recipe); }}>
+        <Text className='v5-unskew-lg'>{props.inCnt ? '×' + props.inCnt + '＋' : '＋备料'}</Text>
+      </View>
+    </View>
+  );
+});
+
+const SkillMaterialRow = memo(function SkillMaterialRow(props) {
+  const it = props.item;
+  const p = props.price;
+  const lb = priceLabelOf(p);
+  return (
+    <View className='v5-row'>
+      <View
+        className={'v5-star-btn v5-press' + (props.starred ? ' on' : '')}
+        onClick={function () { props.onToggleFav(it.id, it.name); }}
+      >
+        <View className='v5-unskew'>
+          <Image className='v5-ico-sm' src={props.starred ? props.starOnUri : props.starOffUri} mode='aspectFit' />
+        </View>
+      </View>
+      <View className='v5-row-main' onClick={function () { props.onOpenDetail(it.id); }}>
+        <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
+          <Text className='v5-row-nm'>{it.name}</Text>
+          <Text className={'v5-pill ' + lb.cls}><Text className='v5-unskew'>{lb.text}</Text></Text>
+        </View>
+        <Text className='v5-row-ds'>
+          {(props.roleGroup === 'product' ? (props.isGather ? '采集产出' : '成品') : '所需材料') + (props.sameCount > 1 ? (' · 共 ' + props.sameCount + ' 个同名变体（改价同步）') : '')}
+        </Text>
+      </View>
+      <View
+        className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+        onClick={function () { props.onOpenKeypad(it.id, it.name); }}
+      >
+        <View className='v5-unskew'>
+          <Text>{p.missing ? '去填价' : fmt(p.v, 2)}</Text>
+          <Image className='v5-ico-sm' src={props.editIcon} mode='aspectFit' />
+        </View>
+      </View>
+    </View>
+  );
+});
 
 function primaryOutputItem(state, recipe) {
   const first = recipe && recipe.outputs && recipe.outputs[0];
@@ -99,7 +197,7 @@ function Skills() {
   const sk = DATA.skills.find(function (s) { return s.id === activeSkill; }) || DATA.skills[0];
   const allRows = useMemo(function () {
     return rowsOf(state, { serverId: state.serverId, basis: state.settings.basis });
-  }, [state]);
+  }, [state.items, state.recipes, state.serverId, state.settings, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta]);
   const rows = useMemo(function () {
     return allRows.filter(function (r) { return r.recipe.skillId === sk.id; });
   }, [allRows, sk.id]);
@@ -219,40 +317,46 @@ function Skills() {
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
     return resolveWatchItem(state, detailKey, trendData, meta);
-  }, [detailKey, state, trendData, meta.up, meta.down, meta.primaryInk]);
+  }, [
+    detailKey, state.serverId, state.favorites, state.prices, state.fixedPrices,
+    state.stonePrices, state.marketPrices, state.stoneMarketPrices, state.marketMeta,
+    state.items, trendData, meta.up, meta.down, meta.primaryInk
+  ]);
 
   const budget = Math.max(100, Number(state.settings && state.settings.energyBudget) || 3000);
   const gatherBench = useMemo(function () {
     if (sk.type !== 'gather') return null;
     return evaluateGatherBenchmark(state, sk.id, budget, state.serverId);
-  }, [state, sk.id, sk.type, budget]);
+  }, [state.items, state.serverId, state.settings, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta, sk.id, sk.type, budget]);
 
-  function openRecipe(id) { Taro.navigateTo({ url: '/pages/recipe/index?id=' + id }); }
-  function openAnalysis() { Taro.navigateTo({ url: '/pages/analysis/index?skill=' + sk.id }); }
-  function addToPrepList(recipe) {
+  useReachBottom(function () {
+    const total = subTab === 'recipes' ? filtered.length : filteredItems.length;
+    if (total > limit) {
+      setLimit(function (n) { return Math.min(total, n + PAGE_SIZE); });
+    }
+  });
+
+  const openRecipe = useCallback(function (id) { Taro.navigateTo({ url: '/pages/recipe/index?id=' + id }); }, []);
+  function openAnalysis() { Taro.navigateTo({ url: '/analytics/pages/analysis/index?skill=' + sk.id }); }
+  const addToPrepList = useCallback(function (recipe) {
     vibrate('medium', hapticsOn);
     actions.addBasket(recipe.id, 1);
     Taro.showToast({ title: '已加入备料单 +1 次', icon: 'none' });
-  }
-  function toggleItemFavorite(itemId, name) {
+  }, [hapticsOn]);
+  const toggleItemFavorite = useCallback(function (itemId, name) {
     if (!itemId) return;
     vibrate('light', hapticsOn);
     const added = actions.toggleFavorite(favKeyOf('item', itemId));
     Taro.showToast({ title: added ? ('已关注「' + (name || '物品') + '」') : '已取消收藏关注', icon: 'none' });
-  }
-  function openItemDetail(itemId) {
+  }, [hapticsOn]);
+  const openItemDetail = useCallback(function (itemId) {
     if (!itemId) return;
     vibrate('light', hapticsOn);
     setDetailKey(favKeyOf('item', itemId));
-  }
-  function priceLabel(p) {
-    if (p.missing) return { text: '缺价', cls: 'neg' };
-    if (p.user) return { text: '已核', cls: 'stamp' };
-    if (p.fixed) return { text: '固定', cls: 'gold' };
-    if (p.market) return { text: '云端', cls: 'info' };
-    if (p.quote) return { text: '报价', cls: 'info' };
-    return { text: '示例', cls: 'warn' };
-  }
+  }, [hapticsOn]);
+  const openItemKeypad = useCallback(function (itemId, name) {
+    setKpTarget({ kind: 'item', id: itemId, name: name });
+  }, []);
   function resetFilter() { setQ(''); setTier(''); setOnlyProfit(false); setOnlyComplete(false); }
 
   usePageShare(function () {
@@ -367,6 +471,11 @@ function Skills() {
           placeholderStyle={'color:' + meta.muted}
           onInput={function (e) { setQ(e.detail.value); }}
         />
+        {q ? (
+          <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
+            <Text>×</Text>
+          </View>
+        ) : null}
         {subTab === 'recipes' ? (
           <View className={'v2-filter-btn v5-press' + (tier || onlyProfit || onlyComplete ? ' on' : '')} onClick={function () { setShowFilter(true); }}>
             <View className='v5-unskew'>
@@ -415,55 +524,27 @@ function Skills() {
 
           <View className='v5-card' style={{ padding: '8rpx 22rpx' }}>
             {visible.map(function (r, i) {
-              const c = r.calc;
               const g = gradeOf(r.recipe, state.serverId);
-              const circ = c.circ || null;
               const inCnt = (state.basket && state.basket[r.recipe.id]) || 0;
               const primary = primaryOutputItem(state, r.recipe);
               const outStarred = primary ? isFavorited(state, favKeyOf('item', primary.id)) : false;
-              const beText = c.breakEvenCrit != null
-                ? (c.breakEvenCrit > 1 ? '>100%' : Math.round(c.breakEvenCrit * 100) + '%')
-                : '—';
               return (
-                <View className='v5-row' key={r.recipe.id}>
-                  {primary ? (
-                    <View
-                      className={'v5-star-btn v5-press' + (outStarred ? ' on' : '')}
-                      onClick={function () { toggleItemFavorite(primary.id, primary.name); }}
-                    >
-                      <View className='v5-unskew'>
-                        <Image className='v5-ico-sm' src={outStarred ? starOnUri : starOffUri} mode='aspectFit' />
-                      </View>
-                    </View>
-                  ) : null}
-                  <View className='v5-row-main' onClick={function () { openRecipe(r.recipe.id); }}>
-                    <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
-                      <Text className='v5-num' style={{ fontSize: '24rpx', fontWeight: 900, color: i === 0 ? 'var(--primary-ink)' : 'var(--ink-3)' }}>{i + 1}</Text>
-                      <Text className='v5-row-nm'>{r.recipe.name}</Text>
-                      {sk.type === 'craft' && circ ? (
-                        <Text className={'v5-pill ' + (c.emptyBook ? 'neg' : (circ.cls || 'info'))}>
-                          <Text className='v5-unskew'>{c.emptyBook ? '空盘虚高' : circ.shortLabel}</Text>
-                        </Text>
-                      ) : (
-                        <Text className={'v5-pill ' + (g.cls || 'info')}><Text className='v5-unskew'>{g.label}</Text></Text>
-                      )}
-                    </View>
-                    <Text className='v5-row-ds'>
-                      {sk.type === 'craft' && circ
-                        ? ('成本 ' + fmt(c.totalCost, 0) + ' 金 · 回本 ' + beText)
-                        : (r.tier.name + ' · ' + fmtInt(c.energy) + ' 精力')}
-                    </Text>
-                  </View>
-                  <View style={{ textAlign: 'right', flexShrink: 0 }} onClick={function () { openRecipe(r.recipe.id); }}>
-                    <Text className={'v5-num ' + (c.missing ? 'v5-muted' : c.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900 }}>
-                      {c.missing ? '待补' : fmtSigned(c.perEnergy, 2)}
-                    </Text>
-                    <Text className='v5-muted'>{realizableMode && sk.type === 'craft' ? '实战/精' : '金/点'}</Text>
-                  </View>
-                  <View className={'v5-btn v5-btn-sm v5-press' + (inCnt ? '' : ' v5-btn-soft')} onClick={function () { addToPrepList(r.recipe); }}>
-                    <Text className='v5-unskew-lg'>{inCnt ? '×' + inCnt + '＋' : '＋备料'}</Text>
-                  </View>
-                </View>
+                <SkillRecipeRow
+                  key={r.recipe.id}
+                  index={i}
+                  row={r}
+                  grade={g}
+                  isCraft={sk.type === 'craft'}
+                  realizableMode={realizableMode}
+                  inCnt={inCnt}
+                  primary={primary}
+                  outStarred={outStarred}
+                  starOnUri={starOnUri}
+                  starOffUri={starOffUri}
+                  onToggleFav={toggleItemFavorite}
+                  onOpenRecipe={openRecipe}
+                  onAddBasket={addToPrepList}
+                />
               );
             })}
             {!filtered.length ? (
@@ -504,38 +585,24 @@ function Skills() {
             {visibleItems.map(function (entry) {
               const it = entry.item;
               const p = priceForCalc(state, it.id, state.serverId);
-              const lb = priceLabel(p);
               const starred = isFavorited(state, favKeyOf('item', it.id));
               const sameCount = sameNameItemIds(state, it.id).length;
               return (
-                <View className='v5-row' key={it.id}>
-                  <View
-                    className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
-                    onClick={function () { toggleItemFavorite(it.id, it.name); }}
-                  >
-                    <View className='v5-unskew'>
-                      <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
-                    </View>
-                  </View>
-                  <View className='v5-row-main' onClick={function () { openItemDetail(it.id); }}>
-                    <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
-                      <Text className='v5-row-nm'>{it.name}</Text>
-                      <Text className={'v5-pill ' + lb.cls}><Text className='v5-unskew'>{lb.text}</Text></Text>
-                    </View>
-                    <Text className='v5-row-ds'>
-                      {(entry.roleGroup === 'product' ? (sk.type === 'gather' ? '采集产出' : '成品') : '所需材料') + (sameCount > 1 ? (' · 共 ' + sameCount + ' 个同名变体（改价同步）') : '')}
-                    </Text>
-                  </View>
-                  <View
-                    className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
-                    onClick={function () { setKpTarget({ kind: 'item', id: it.id, name: it.name }); }}
-                  >
-                    <View className='v5-unskew'>
-                      <Text>{p.missing ? '去填价' : fmt(p.v, 2)}</Text>
-                      <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
-                    </View>
-                  </View>
-                </View>
+                <SkillMaterialRow
+                  key={it.id}
+                  item={it}
+                  price={p}
+                  roleGroup={entry.roleGroup}
+                  isGather={sk.type === 'gather'}
+                  sameCount={sameCount}
+                  starred={starred}
+                  starOnUri={starOnUri}
+                  starOffUri={starOffUri}
+                  editIcon={editIcon}
+                  onToggleFav={toggleItemFavorite}
+                  onOpenDetail={openItemDetail}
+                  onOpenKeypad={openItemKeypad}
+                />
               );
             })}
             {!filteredItems.length ? (
@@ -625,6 +692,7 @@ function Skills() {
         onClose={function () { setKpTarget(null); }}
       />
       <BasketBar />
+      <BackTop />
     </View>
   );
 }

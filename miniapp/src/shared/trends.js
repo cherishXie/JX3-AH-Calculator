@@ -71,7 +71,10 @@ function ensureBundledTrends() {
         // eslint-disable-next-line no-undef
         __non_webpack_require__.async('./market/trends-bundled.js').then(accept, function () {
           // eslint-disable-next-line no-undef
-          __non_webpack_require__.async('../../market/trends-bundled.js').then(accept, function () { resolve(active); });
+          __non_webpack_require__.async('../../market/trends-bundled.js').then(accept, function () {
+            // eslint-disable-next-line no-undef
+            __non_webpack_require__.async('../../../market/trends-bundled.js').then(accept, function () { resolve(active); });
+          });
         });
         return;
       }
@@ -1315,6 +1318,8 @@ async function fetchSingleCloudDay(db, date) {
         return null;
       }
       day.samples = merged;
+      delete day.chunks;
+      delete day.sampleCount;
     }
     return slimDay(day);
   } catch (e) {

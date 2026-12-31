@@ -6,7 +6,8 @@ import { findServer } from '../shared/engine';
 import { buildWatchDetail, fmtCompact, isFavorited } from '../shared/watchlist';
 import { fmt } from '../shared/format';
 import { vibrate } from '../shared/haptics';
-import { getTheme, getThemeMeta } from '../shared/theme';
+import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
+import { safeSwitchTab } from '../shared/scene';
 import { getIconUri, getStarIconUri } from '../shared/icons';
 
 const HAS_TRENDS = process.env.TARO_ENV === 'weapp' || process.env.TARO_ENV === 'h5';
@@ -30,10 +31,13 @@ export default function WatchDetailSheet(props) {
   const meta = getThemeMeta(getTheme(state));
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const server = findServer(state, state.serverId) || { name: '梦江南' };
+  const routeRef = useRef('');
 
   useEffect(function () {
-    actions.setSheetOpen('watch_detail', open);
-    return function () { actions.setSheetOpen('watch_detail', false); };
+    if (open) routeRef.current = currentRoute();
+    const r = routeRef.current;
+    actions.setSheetOpen('watch_detail', open, r);
+    return function () { actions.setSheetOpen('watch_detail', false, r); };
   }, [open]);
 
   useEffect(function () {
@@ -185,12 +189,12 @@ export default function WatchDetailSheet(props) {
 
   function openTrends() {
     handleClose();
-    Taro.navigateTo({ url: '/pages/trends/index?item=' + encodeURIComponent(item.trendKey) + '&range=7d' });
+    Taro.navigateTo({ url: '/analytics/pages/trends/index?item=' + encodeURIComponent(item.trendKey) + '&range=7d' });
   }
 
   function openServerTrends() {
     handleClose();
-    Taro.navigateTo({ url: '/pages/server-trends/index?item=' + encodeURIComponent(item.trendKey) });
+    Taro.navigateTo({ url: '/analytics/pages/server-trends/index?item=' + encodeURIComponent(item.trendKey) });
   }
 
   function openRecipe(id) {
@@ -476,7 +480,7 @@ export default function WatchDetailSheet(props) {
               style={{ padding: '18rpx 20rpx', marginBottom: '12rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
               onClick={function () {
                 handleClose();
-                Taro.switchTab({ url: '/pages/stones/index' });
+                safeSwitchTab('/pages/stones/index');
               }}
             >
               <View>

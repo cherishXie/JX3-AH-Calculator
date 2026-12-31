@@ -5,12 +5,12 @@ import {
   DATA, SCHEMA, seedState, normalize, priceOf, priceForCalc, fixedPriceOf,
   shopPriceOf, defaultFixedPrices, cleanOriginPrefix, rowsOf, statsOf, simulate,
   median, avg, filterRows, sortRows, serverSpreads, findServer, findRecipe, findItem,
-  sameNameItemIds, itemDisambigTag, clone
+  sameNameItemIds, itemDisambigTag, isOfficialServerId, clone
 } from './shared/engine';
 import { ensureMarketCatalog, findDirItem, dirMetaOf } from './shared/marketCatalog';
 import { num, round } from './shared/format';
 import { isDefaultStoneRecipe, sanitizeStoneRecipe } from './shared/stones';
-import { normalizeThemeId } from './shared/theme';
+import { normalizeThemeId, currentRoute } from './shared/theme';
 
 const KEY = 'jx3-ledger-mp-v1';
 const DATA_ITEMS = DATA.items;
@@ -19,8 +19,16 @@ const listeners = new Set();
 const uiListeners = new Set();
 
 export const PageActiveContext = createContext(null);
+
+function normalizeRouteKey(route) {
+  const clean = String(route || '').split('?')[0].replace(/^\/+/, '');
+  return clean || 'pages/overview/index';
+}
+
 const uiState = {
   activeTabIndex: 0,
+  activeRoute: 'pages/overview/index',
+  openSheetsByRoute: Object.create(null),
   openSheets: Object.create(null),
   tabBarHidden: false,
   pricesSubTab: '',
@@ -28,7 +36,10 @@ const uiState = {
 };
 
 function emitUi() {
-  uiState.tabBarHidden = Object.keys(uiState.openSheets).some(function (k) { return !!uiState.openSheets[k]; });
+  const routeKey = normalizeRouteKey(uiState.activeRoute || currentRoute());
+  const activeMap = (routeKey && uiState.openSheetsByRoute[routeKey]) || Object.create(null);
+  uiState.openSheets = activeMap;
+  uiState.tabBarHidden = Object.keys(activeMap).some(function (k) { return !!activeMap[k]; });
   uiListeners.forEach(function (fn) {
     try { fn(uiState); } catch (e) { /* ignore */ }
   });
@@ -134,8 +145,60 @@ function emit() {
   });
 }
 
-function commit(mutator, fullClone) {
-  const next = fullClone ? clone(state) : shallowCloneState(state);
+function cloneSlice(s, key) {
+  switch (key) {
+    case 'settings':
+      return Object.assign({}, s.settings || {});
+    case 'basket':
+      return Object.assign({}, s.basket || {});
+    case 'checkedMats':
+      return Object.assign({}, s.checkedMats || {});
+    case 'favorites':
+      return Object.assign({}, s.favorites || {});
+    case 'prices':
+      return shallowCopyBuckets(s.prices);
+    case 'fixedPrices':
+      return shallowCopyBuckets(s.fixedPrices);
+    case 'recipeEdits':
+      return shallowCopyBuckets(s.recipeEdits);
+    case 'stonePrices':
+      return shallowCopyBuckets(s.stonePrices);
+    case 'stoneChances':
+      return shallowCopyBuckets(s.stoneChances);
+    case 'stoneRecipeEdits':
+      return Object.assign({}, s.stoneRecipeEdits || {});
+    case 'stoneCustomRecipes':
+      return Array.isArray(s.stoneCustomRecipes) ? s.stoneCustomRecipes.slice() : [];
+    case 'servers':
+      return Array.isArray(s.servers) ? s.servers.slice() : [];
+    case 'items':
+      return Array.isArray(s.items) ? s.items.slice() : [];
+    case 'recipes':
+      return Array.isArray(s.recipes) ? s.recipes.slice() : [];
+    case 'seq':
+      return Object.assign({}, s.seq || {});
+    case 'marketPrices':
+      return Object.assign({}, s.marketPrices || {});
+    case 'stoneMarketPrices':
+      return Object.assign({}, s.stoneMarketPrices || {});
+    case 'marketMeta':
+      return s.marketMeta ? Object.assign({}, s.marketMeta) : null;
+    default:
+      return s[key];
+  }
+}
+
+function commit(mutator, slicesOrFull) {
+  let next;
+  if (Array.isArray(slicesOrFull)) {
+    next = Object.assign({}, state);
+    for (let i = 0; i < slicesOrFull.length; i++) {
+      const k = slicesOrFull[i];
+      next[k] = cloneSlice(state, k);
+    }
+  } else {
+    next = slicesOrFull === true ? clone(state) : shallowCloneState(state);
+  }
   mutator(next);
   state = next;
   persist();
@@ -187,14 +250,14 @@ export function useStore(ctrlOverride) {
 export const actions = {
   setServer: function (id) {
     if (!findServer(state, id)) return;
-    commit(function (s) { s.serverId = id; });
+    commit(function (s) { s.serverId = id; }, []);
   },
 
   setSetting: function (key, value) {
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings[key] = value;
-    });
+    }, ['settings']);
   },
 
   addBasket: function (recipeId, delta) {
@@ -205,7 +268,7 @@ export const actions = {
       const next = Math.max(0, (Number(s.basket[recipeId]) || 0) + d);
       if (next <= 0) delete s.basket[recipeId];
       else s.basket[recipeId] = next;
-    });
+    }, ['basket']);
   },
 
   setBasket: function (recipeId, count) {
@@ -214,14 +277,14 @@ export const actions = {
       s.basket = s.basket && typeof s.basket === 'object' ? s.basket : {};
       if (n <= 0) delete s.basket[recipeId];
       else s.basket[recipeId] = n;
-    });
+    }, ['basket']);
   },
 
   clearBasket: function () {
     commit(function (s) {
       s.basket = {};
       s.checkedMats = {};
-    });
+    }, ['basket', 'checkedMats']);
   },
 
   replaceBasket: function (map) {
@@ -235,7 +298,7 @@ export const actions = {
       }
       s.basket = next;
       s.checkedMats = {};
-    });
+    }, ['basket', 'checkedMats']);
   },
 
   toggleCheckMat: function (itemId) {
@@ -244,14 +307,14 @@ export const actions = {
       s.checkedMats = s.checkedMats && typeof s.checkedMats === 'object' ? s.checkedMats : {};
       if (s.checkedMats[itemId]) delete s.checkedMats[itemId];
       else s.checkedMats[itemId] = true;
-    });
+    }, ['checkedMats']);
   },
 
   setHaptics: function (on) {
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.haptics = !!on;
-    });
+    }, ['settings']);
     emitUi();
   },
 
@@ -259,7 +322,7 @@ export const actions = {
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.sealDate = String(dateStr || '');
-    });
+    }, ['settings']);
   },
 
   setActiveTab: function (idx) {
@@ -270,10 +333,32 @@ export const actions = {
     emitUi();
   },
 
-  setSheetOpen: function (key, open) {
+  setActiveRoute: function (route) {
+    const r = normalizeRouteKey(route || currentRoute());
+    if (uiState.activeRoute === r) return;
+    uiState.activeRoute = r;
+    emitUi();
+  },
+
+  setSheetOpen: function (key, open, route) {
     if (!key) return;
-    if (open) uiState.openSheets[key] = true;
-    else delete uiState.openSheets[key];
+    const r = normalizeRouteKey(route || currentRoute() || uiState.activeRoute);
+    if (open) {
+      if (!uiState.openSheetsByRoute[r]) uiState.openSheetsByRoute[r] = Object.create(null);
+      uiState.openSheetsByRoute[r][key] = true;
+    } else if (uiState.openSheetsByRoute[r]) {
+      delete uiState.openSheetsByRoute[r][key];
+      if (!Object.keys(uiState.openSheetsByRoute[r]).length) {
+        delete uiState.openSheetsByRoute[r];
+      }
+    }
+    emitUi();
+  },
+
+  clearRouteSheets: function (route) {
+    const r = normalizeRouteKey(route || currentRoute());
+    if (!uiState.openSheetsByRoute[r]) return;
+    delete uiState.openSheetsByRoute[r];
     emitUi();
   },
 
@@ -318,7 +403,7 @@ export const actions = {
         };
         added = true;
       }
-    });
+    }, ['favorites']);
     return added;
   },
 
@@ -330,7 +415,7 @@ export const actions = {
       if (!s.favorites || !s.favorites[k]) return;
       pinned = !s.favorites[k].pinned;
       s.favorites[k] = Object.assign({}, s.favorites[k], { pinned: pinned });
-    });
+    }, ['favorites']);
     return pinned;
   },
 
@@ -358,7 +443,7 @@ export const actions = {
         next.targetHigh = p.targetHigh === '' || p.targetHigh == null || !Number.isFinite(th) || th <= 0 ? null : round(th, 2);
       }
       s.favorites[k] = next;
-    });
+    }, ['favorites']);
     return true;
   },
 
@@ -401,7 +486,7 @@ export const actions = {
         };
         addedCount++;
       });
-    });
+    }, ['favorites']);
     if (missingDirIds.length) {
       ensureMarketCatalog().then(function (cat) {
         if (!cat || !Array.isArray(cat.items) || !cat.items.length) return;
@@ -418,7 +503,7 @@ export const actions = {
             });
             changed = true;
           });
-        });
+        }, ['favorites']);
         return changed;
       });
     }
@@ -432,7 +517,7 @@ export const actions = {
       s.settings.theme = next;
       s.settings.themePicked = true;
       s.settings.themeVersion = 5;
-    });
+    }, ['settings']);
     emitUi();
     return next;
   },
@@ -444,7 +529,7 @@ export const actions = {
       s.settings = s.settings || {};
       s.settings.taxRate = Math.round(n * 100) / 10000;
       s.settings.taxRateVersion = 1;
-    });
+    }, ['settings']);
     return true;
   },
 
@@ -455,7 +540,7 @@ export const actions = {
       s.settings = s.settings || {};
       s.settings.critRate = Math.round(n * 1000) / 1000;
       s.settings.critRateVersion = 2;
-    });
+    }, ['settings']);
     return true;
   },
 
@@ -463,7 +548,7 @@ export const actions = {
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.realizableMode = !!on;
-    });
+    }, ['settings']);
     return !!on;
   },
 
@@ -471,7 +556,7 @@ export const actions = {
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.smartAvoidance = !!on;
-    });
+    }, ['settings']);
     return !!on;
   },
 
@@ -487,7 +572,7 @@ export const actions = {
         default: false,
         updatedAt: Date.now()
       };
-    });
+    }, ['fixedPrices']);
     return true;
   },
 
@@ -495,7 +580,7 @@ export const actions = {
     if (!state.fixedPrices || !state.fixedPrices[itemId]) return false;
     commit(function (s) {
       if (s.fixedPrices) delete s.fixedPrices[itemId];
-    });
+    }, ['fixedPrices']);
     return true;
   },
 
@@ -512,7 +597,7 @@ export const actions = {
   resetFixedPrices: function () {
     commit(function (s) {
       s.fixedPrices = defaultFixedPrices();
-    });
+    }, ['fixedPrices']);
     return true;
   },
 
@@ -524,7 +609,7 @@ export const actions = {
       if (!s.fixedPrices || typeof s.fixedPrices !== 'object') s.fixedPrices = {};
       if (defaults[itemId]) s.fixedPrices[itemId] = Object.assign({}, defaults[itemId]);
       else delete s.fixedPrices[itemId];
-    });
+    }, ['prices', 'fixedPrices']);
     return true;
   },
 
@@ -538,7 +623,7 @@ export const actions = {
     if (value === '' || value == null) {
       commit(function (s) {
         if (s.prices[serverId]) delete s.prices[serverId][itemId];
-      });
+      }, ['prices']);
       return true;
     }
     const n = Number(value);
@@ -546,7 +631,7 @@ export const actions = {
     commit(function (s) {
       if (!s.prices[serverId]) s.prices[serverId] = {};
       s.prices[serverId][itemId] = { v: round(n, 2), t: Date.now() };
-    });
+    }, ['prices']);
     return true;
   },
 
@@ -560,7 +645,7 @@ export const actions = {
         ids.forEach(function (id) {
           if (!fixedPriceOf(s, id)) delete s.prices[serverId][id];
         });
-      });
+      }, ['prices']);
       return true;
     }
     const n = Number(value);
@@ -573,7 +658,7 @@ export const actions = {
         if (fixedPriceOf(s, id)) return;
         s.prices[serverId][id] = { v: rounded, t: now };
       });
-    });
+    }, ['prices']);
     return true;
   },
 
@@ -585,7 +670,7 @@ export const actions = {
     }
     commit(function (s) {
       if (s.prices[serverId]) delete s.prices[serverId][itemId];
-    });
+    }, ['prices']);
   },
 
   setStonePrice: function (level, value, serverId) {
@@ -599,7 +684,7 @@ export const actions = {
       const n = Number(value);
       if (!Number.isFinite(n) || n < 0) return;
       s.stonePrices[serverId][String(level)] = { v: round(n, 2), t: Date.now() };
-    });
+    }, ['stonePrices']);
     return value === '' || value == null || (Number.isFinite(Number(value)) && Number(value) >= 0);
   },
 
@@ -609,7 +694,7 @@ export const actions = {
     commit(function (s) {
       if (!s.stoneChances[recipeId]) s.stoneChances[recipeId] = {};
       s.stoneChances[recipeId][String(level)] = n;
-    });
+    }, ['stoneChances']);
     return true;
   },
 
@@ -640,7 +725,7 @@ export const actions = {
         stonePriceUpdatedAt: nextStoneAt || new Date().toISOString(),
         fetchedAt: Date.now()
       };
-    });
+    }, ['marketPrices', 'stoneMarketPrices', 'marketMeta']);
     return true;
   },
 
@@ -648,7 +733,7 @@ export const actions = {
     commit(function (s) {
       s.stonePrices = {};
       s.stoneChances = {};
-    });
+    }, ['stonePrices', 'stoneChances']);
     return true;
   },
 
@@ -671,7 +756,7 @@ export const actions = {
       else s.stoneCustomRecipes.push(next);
       if (s.stoneChances) delete s.stoneChances[id];
       saved = next;
-    });
+    }, ['stoneRecipeEdits', 'stoneCustomRecipes', 'stoneChances']);
     return saved;
   },
 
@@ -680,7 +765,7 @@ export const actions = {
     commit(function (s) {
       s.stoneCustomRecipes = (s.stoneCustomRecipes || []).filter(function (r) { return r.id !== id; });
       if (s.stoneChances) delete s.stoneChances[id];
-    });
+    }, ['stoneCustomRecipes', 'stoneChances']);
     return true;
   },
 
@@ -689,7 +774,7 @@ export const actions = {
     commit(function (s) {
       if (s.stoneRecipeEdits) delete s.stoneRecipeEdits[id];
       if (s.stoneChances) delete s.stoneChances[id];
-    });
+    }, ['stoneRecipeEdits', 'stoneChances']);
     return true;
   },
 
@@ -698,13 +783,13 @@ export const actions = {
       s.stoneRecipeEdits = {};
       s.stoneCustomRecipes = [];
       s.stoneChances = {};
-    });
+    }, ['stoneRecipeEdits', 'stoneCustomRecipes', 'stoneChances']);
     return true;
   },
 
   clearServerPrices: function (serverId) {
     serverId = serverId || state.serverId;
-    commit(function (s) { delete s.prices[serverId]; });
+    commit(function (s) { delete s.prices[serverId]; }, ['prices']);
   },
 
   addServer: function (name, region) {
@@ -715,12 +800,13 @@ export const actions = {
     commit(function (s) {
       id = 's_mp_' + Date.now().toString(36);
       s.servers.push({ id: id, name: name, region: region || '自定义', custom: true });
-    });
+    }, ['servers']);
     return id;
   },
 
   removeServer: function (id) {
     if (state.servers.length <= 1) return false;
+    if (isOfficialServerId(id)) return false;
     const sv = findServer(state, id);
     if (!sv) return false;
     commit(function (s) {
@@ -730,8 +816,21 @@ export const actions = {
       if (s.marketPrices) delete s.marketPrices[id];
       if (s.stoneMarketPrices) delete s.stoneMarketPrices[id];
       if (s.serverId === id) s.serverId = s.servers[0].id;
-    });
+    }, ['servers', 'prices', 'stonePrices', 'marketPrices', 'stoneMarketPrices']);
     return true;
+  },
+
+  restoreOfficialServers: function () {
+    const existing = Object.create(null);
+    (state.servers || []).forEach(function (sv) { if (sv && sv.id) existing[sv.id] = sv; });
+    const missing = (DATA.servers || []).filter(function (sv) { return sv && sv.id && !existing[sv.id]; });
+    if (!missing.length) return 0;
+    commit(function (s) {
+      const customOnly = (s.servers || []).filter(function (sv) { return sv && !isOfficialServerId(sv.id); });
+      const officials = (DATA.servers || []).map(function (sv) { return Object.assign({}, sv); });
+      s.servers = officials.concat(customOnly);
+    }, ['servers']);
+    return missing.length;
   },
 
   createItem: function (data) {
@@ -750,7 +849,7 @@ export const actions = {
         verified: false,
         custom: true
       });
-    }, true);
+    }, ['items', 'seq']);
     return id;
   },
 
@@ -785,7 +884,7 @@ export const actions = {
         });
         s.recipes.unshift(saved);
       }
-    }, true);
+    }, ['recipes', 'recipeEdits', 'seq']);
     return saved;
   },
 
@@ -801,7 +900,7 @@ export const actions = {
         (x.materials || []).forEach(function (m) { used.add(m.item); });
       });
       s.items = s.items.filter(function (it) { return !it.custom || used.has(it.id); });
-    }, true);
+    }, ['recipes', 'basket', 'items']);
     return true;
   },
 
@@ -812,7 +911,7 @@ export const actions = {
       const idx = s.recipes.findIndex(function (r) { return r.id === id; });
       if (idx >= 0) s.recipes[idx] = clone(original);
       if (s.recipeEdits) delete s.recipeEdits[id];
-    }, true);
+    }, ['recipes', 'recipeEdits']);
     return true;
   },
 
@@ -828,7 +927,7 @@ export const actions = {
           if (!validIds[rid]) delete s.basket[rid];
         });
       }
-    }, true);
+    }, ['items', 'recipes', 'recipeEdits', 'basket']);
   },
 
   resetAll: function () {
@@ -885,7 +984,7 @@ export const actions = {
         Object.keys(updates).forEach(function (id) {
           s.prices[serverId][id] = { v: updates[id], t: Date.now() };
         });
-      });
+      }, ['prices']);
     }
     return result;
   },
@@ -1044,5 +1143,5 @@ export {
   priceOf, priceForCalc, fixedPriceOf, shopPriceOf, defaultFixedPrices,
   rowsOf, statsOf, simulate, median, avg, filterRows, sortRows,
   serverSpreads, findServer, findRecipe, findItem, sameNameItemIds, itemDisambigTag,
-  num, round
+  isOfficialServerId, num, round
 };

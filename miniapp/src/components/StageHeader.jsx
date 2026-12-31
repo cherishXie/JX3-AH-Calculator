@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { getTheme, getThemeMeta } from '../shared/theme';
 import { getIconUri } from '../shared/icons';
 import { vibrate } from '../shared/haptics';
+import { safeSwitchTab } from '../shared/scene';
 
 let CACHED_METRICS = null;
 
@@ -63,7 +64,7 @@ function StageHeader(props) {
   function goBack() {
     vibrate('light', state.settings && state.settings.haptics);
     Taro.navigateBack({
-      fail: function () { Taro.switchTab({ url: '/pages/overview/index' }); }
+      fail: function () { safeSwitchTab('/pages/overview/index'); }
     });
   }
 

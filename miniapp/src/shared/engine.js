@@ -106,6 +106,15 @@ function serversIndex(servers) {
   return map;
 }
 
+const OFFICIAL_SERVER_IDS = Object.create(null);
+(DATA.servers || []).forEach(function (s) {
+  if (s && s.id) OFFICIAL_SERVER_IDS[s.id] = true;
+});
+
+export function isOfficialServerId(id) {
+  return !!(id && OFFICIAL_SERVER_IDS[id]);
+}
+
 export function findItem(state, id) {
   if (!state || !id) return null;
   return itemsIndex(state.items)[id] || null;

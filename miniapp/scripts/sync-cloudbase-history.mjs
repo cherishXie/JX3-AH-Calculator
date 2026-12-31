@@ -10,11 +10,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildHistoryDocs, queryOf, removeQueryOf } from './lib/history-chunks.mjs';
+import { buildHistoryDocs, preSlimHistoryDay, queryOf, removeQueryOf } from './lib/history-chunks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
 const sourceDir = path.join(repo, 'data', 'price-history');
+const catalogFile = path.join(repo, 'miniapp', 'src', 'shared', 'catalog.json');
 const APPID = (process.env.WX_APPID || '').trim();
 const SECRET = (process.env.WX_APPSECRET || '').trim();
 const ENV_ID = (process.env.TCB_ENV_ID || '').trim();
@@ -29,6 +30,13 @@ if (!DRY_RUN && (!APPID || !SECRET || !ENV_ID)) {
 if (!fs.existsSync(path.join(sourceDir, 'index.json'))) {
   throw new Error('缺少 data/price-history/index.json');
 }
+if (!fs.existsSync(catalogFile)) {
+  throw new Error('缺少 miniapp/src/shared/catalog.json，请先运行 npm run sync:catalog');
+}
+
+const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
+const coreIdSet = new Set((catalog.items || []).map(function (it) { return it && it.id; }).filter(Boolean));
+const stoneLvSet = new Set((catalog.stones || []).map(function (st) { return String(st.level); }));
 
 const index = JSON.parse(fs.readFileSync(path.join(sourceDir, 'index.json'), 'utf8'));
 const all = (index.days || []).slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
@@ -41,7 +49,9 @@ const days = [];
 for (const entry of picked) {
   const file = path.join(sourceDir, entry.file || ('days/' + entry.date + '.json'));
   if (!fs.existsSync(file)) throw new Error('缺少历史文件 ' + file);
-  const day = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const rawDay = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const day = preSlimHistoryDay(rawDay, coreIdSet, stoneLvSet);
+  if (!day) throw new Error('历史文件格式无效：' + file);
   const bytes = Buffer.byteLength(JSON.stringify(day));
   days.push({ date: entry.date, day: day, bytes: bytes });
 }
@@ -109,6 +119,11 @@ for (const item of days) {
   const ordered = docs.length > 1 ? docs.slice(1).concat([docs[0]]) : docs;
   if (ordered.length > 1) console.log('  ' + item.date + ' 超过单次上限，拆成 ' + ordered.length + ' 篇（先写分片后写头文档）');
   for (const doc of ordered) await setDoc(doc.id, doc.data);
+  // 预裁剪后若不再需要旧分片，顺手清理当日多余孤儿 _sN 分片
+  const chunkCount = Math.max(0, docs.length - 1);
+  for (let i = chunkCount; i < 4; i++) {
+    await removeDocBestEffort('history_' + item.date + '_s' + i);
+  }
 }
 
 const meta = {

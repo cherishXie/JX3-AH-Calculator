@@ -4,6 +4,7 @@ import { View, Text } from '@tarojs/components';
 import { PageActiveContext, useStore, getState } from '../store';
 import { findServer } from '../shared/engine';
 import { applyTheme, getTheme, currentRoute, tabIndexOfRoute } from '../shared/theme';
+import { isSinglePageMode, safeSwitchTab } from '../shared/scene';
 import {
   ShareContext, resolveShareAppMessage, resolveShareTimeline, parseSharedBasket, parseSharedWatchlist
 } from '../shared/share';
@@ -28,7 +29,7 @@ class PageBoundary extends Component {
   }
 
   backToday() {
-    Taro.switchTab({ url: '/pages/overview/index' });
+    safeSwitchTab('/pages/overview/index');
   }
 
   render() {
@@ -168,22 +169,32 @@ export default function withTheme(Page) {
     useDidShow(function () {
       pageCtrlRef.current.setActive(true);
       applyTheme(theme);
-      const curIdx = tabIndexOfRoute(currentRoute() || (routerRef.current && routerRef.current.path));
+      const curRoute = currentRoute() || (routerRef.current && routerRef.current.path);
+      actions.setActiveRoute(curRoute);
+      const curIdx = tabIndexOfRoute(curRoute);
       if (curIdx >= 0) actions.setActiveTab(curIdx);
     });
 
     useDidHide(function () {
       pageCtrlRef.current.setActive(false);
+      actions.clearRouteSheets(routePath);
     });
+
+    const singlePage = isSinglePageMode();
 
     return (
       <PageActiveContext.Provider value={pageCtrlRef.current}>
         <ShareContext.Provider value={shareGetterRef}>
-          <View className={'theme-root theme-' + theme + (tabIdx >= 0 ? ' is-tab-page' : ' is-sub-page')}>
+          <View className={'theme-root theme-' + theme + (tabIdx >= 0 && !singlePage ? ' is-tab-page' : ' is-sub-page')}>
+            {singlePage ? (
+              <View className='v5-single-page-bar'>
+                <Text>朋友圈单页预览 · 点击右下角「前往小程序」体验完整功能</Text>
+              </View>
+            ) : null}
             <PageBoundary>
               <MemoPage {...props} />
             </PageBoundary>
-            {IS_H5 && tabIdx >= 0 ? <CustomTabBar /> : null}
+            {IS_H5 && tabIdx >= 0 && !singlePage ? <CustomTabBar /> : null}
           </View>
         </ShareContext.Provider>
       </PageActiveContext.Provider>

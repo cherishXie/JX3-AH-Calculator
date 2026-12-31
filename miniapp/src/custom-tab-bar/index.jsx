@@ -4,6 +4,7 @@ import { Image, Text, View } from '@tarojs/components';
 import { getTheme, getThemeMeta } from '../shared/theme';
 import { getIconUri } from '../shared/icons';
 import { vibrate } from '../shared/haptics';
+import { isSinglePageMode, safeSwitchTab } from '../shared/scene';
 import { actions, getState, getUiState, subscribeUi } from '../store';
 import './index.css';
 
@@ -70,7 +71,7 @@ export default function CustomTabBar() {
     });
   }, [meta.tabColor, activeIconColor, meta.iconStroke]);
 
-  if (snap.hidden) return null;
+  if (isSinglePageMode()) return null;
 
   function handleSwitch(idx, pagePath) {
     vibrate('light', snap.haptics);
@@ -79,12 +80,12 @@ export default function CustomTabBar() {
       return;
     }
     actions.setActiveTab(idx);
-    Taro.switchTab({ url: pagePath });
+    safeSwitchTab(pagePath);
   }
 
   return (
     <View
-      className={'ctb-bar ctb-bar-' + meta.id}
+      className={'ctb-bar ctb-bar-' + meta.id + (snap.hidden ? ' is-hidden' : '')}
       style={{
         backgroundColor: meta.tabBg,
         borderTopColor: meta.tabBorderColor,

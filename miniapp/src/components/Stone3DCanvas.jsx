@@ -55,30 +55,47 @@ export default function Stone3DCanvas(props) {
     rotX: 0.36,
     rotY: 0.45,
     velX: 0.002,
-    velY: 0.015,
+    velY: 0.022,
     dragging: false,
     lastX: 0,
     lastY: 0,
     burst: 0,
     level: level,
-    active: active
+    active: active,
+    wakeUntil: Date.now() + 2400
   });
   const loopRef = useRef(null);
 
+  function wake(kick) {
+    const st = animRef.current;
+    st.wakeUntil = Date.now() + 2400;
+    if (kick && Math.abs(st.velY) < 0.018) {
+      st.velY = 0.022;
+    }
+    if (loopRef.current && st.active) {
+      loopRef.current.start();
+    }
+  }
+
   useEffect(function () {
     animRef.current.level = level;
+    wake(true);
   }, [level]);
 
   useEffect(function () {
     animRef.current.active = active;
-    if (loopRef.current) {
-      if (active) loopRef.current.start();
-      else loopRef.current.stop();
+    if (active) {
+      wake(true);
+    } else if (loopRef.current) {
+      loopRef.current.stop();
     }
   }, [active]);
 
   useEffect(function () {
-    if (burstTick > 0) animRef.current.burst = 1.0;
+    if (burstTick > 0) {
+      animRef.current.burst = 1.0;
+      wake(true);
+    }
   }, [burstTick]);
 
   useEffect(function () {
@@ -136,10 +153,19 @@ export default function Stone3DCanvas(props) {
         ctx.clearRect(0, 0, w, h);
 
           if (!st.dragging) {
-            st.rotY += st.velY + st.burst * 0.24;
-            st.rotX += st.velX;
-            st.velY = st.velY * 0.94 + 0.015 * 0.06;
-            st.velX = st.velX * 0.92;
+            if (now < st.wakeUntil) {
+              const remain = Math.max(0, (st.wakeUntil - now) / 2400);
+              const targetVelY = 0.015 * remain;
+              st.rotY += st.velY + st.burst * 0.24;
+              st.rotX += st.velX;
+              st.velY = st.velY * 0.93 + targetVelY * 0.07;
+              st.velX = st.velX * 0.90;
+            } else {
+              st.rotY += st.velY + st.burst * 0.24;
+              st.rotX += st.velX;
+              st.velY *= 0.82;
+              st.velX *= 0.82;
+            }
           }
           st.burst *= 0.9;
 
@@ -208,11 +234,16 @@ export default function Stone3DCanvas(props) {
             ctx.stroke();
           });
 
-        if (animRef.current.active) {
-          rafId = reqFrame(drawFrame);
-        } else {
+        const shouldSleep = !st.dragging && now >= st.wakeUntil && st.burst < 0.01 &&
+          Math.abs(st.velY) < 0.0006 && Math.abs(st.velX) < 0.0006;
+        if (!animRef.current.active || shouldSleep) {
+          st.velX = 0;
+          st.velY = 0;
+          st.burst = 0;
           rafId = null;
+          return;
         }
+        rafId = reqFrame(drawFrame);
       }
 
       function startLoop() {
@@ -256,6 +287,7 @@ export default function Stone3DCanvas(props) {
     animRef.current.dragging = true;
     animRef.current.lastX = t.clientX;
     animRef.current.lastY = t.clientY;
+    wake(false);
   }
   function onTouchMove(e) {
     const t = e.touches && e.touches[0];
@@ -268,9 +300,11 @@ export default function Stone3DCanvas(props) {
     animRef.current.rotX += animRef.current.velX;
     animRef.current.lastX = t.clientX;
     animRef.current.lastY = t.clientY;
+    animRef.current.wakeUntil = Date.now() + 2400;
   }
   function onTouchEnd() {
     animRef.current.dragging = false;
+    animRef.current.wakeUntil = Date.now() + 2400;
   }
 
   if (!USE_CANVAS) {
@@ -306,6 +340,7 @@ export default function Stone3DCanvas(props) {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         onClick={props.onTap}
       />
     </View>

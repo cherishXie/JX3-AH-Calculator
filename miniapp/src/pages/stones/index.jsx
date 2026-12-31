@@ -54,7 +54,12 @@ function Stones() {
   }, [stoneStarred, meta.onStar, meta.lineStrong]);
   const sliderTrackBg = meta.sliderTrackBg || 'rgba(92,79,106,0.18)';
 
-  const summary = useMemo(function () { return stoneSummary(state); }, [state]);
+  const summary = useMemo(function () {
+    return stoneSummary(state);
+  }, [
+    state.serverId, state.settings, state.stonePrices, state.stoneMarketPrices,
+    state.stoneChances, state.stoneRecipeEdits, state.stoneCustomRecipes, state.marketMeta
+  ]);
   const tax = stoneTaxRate(state);
   const best = summary.bestOverall;
   const hapticsOn = state.settings && state.settings.haptics !== false;
@@ -110,7 +115,7 @@ function Stones() {
   const sim8Pos = clampPct(((simRate8 - 10) / 70) * 100);
 
   function openFormula(id) {
-    Taro.navigateTo({ url: '/pages/stone-formula/index' + (id ? '?id=' + id : '?new=1') });
+    Taro.navigateTo({ url: '/analytics/pages/stone-formula/index' + (id ? '?id=' + id : '?new=1') });
   }
 
   function strikeStone() {

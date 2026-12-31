@@ -55,9 +55,12 @@ export function ensureBreakthroughData() {
       // eslint-disable-next-line no-undef
       if (typeof __non_webpack_require__ !== 'undefined' && typeof __non_webpack_require__.async === 'function') {
         // eslint-disable-next-line no-undef
-        __non_webpack_require__.async('../../market/breakthrough-bundled.js').then(done, function () {
+        __non_webpack_require__.async('../../breakthrough-bundled.js').then(done, function () {
           // eslint-disable-next-line no-undef
-          __non_webpack_require__.async('./market/breakthrough-bundled.js').then(done, function () { resolve(BT); });
+          __non_webpack_require__.async('./breakthrough-bundled.js').then(done, function () {
+            // eslint-disable-next-line no-undef
+            __non_webpack_require__.async('./analytics/breakthrough-bundled.js').then(done, function () { resolve(BT); });
+          });
         });
         return;
       }

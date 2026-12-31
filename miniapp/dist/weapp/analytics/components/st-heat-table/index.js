@@ -1,0 +1,1 @@
+require("../../sub-vendors.js");(wx["webpackJsonp"]=wx["webpackJsonp"]||[]).push([[317],{2427:function(){Component({options:{styleIsolation:"apply-shared"},properties:{wide:{type:Boolean,value:!1},skill:{type:Boolean,value:!1},columns:{type:Array,value:[]},rows:{type:Array,value:[]}}})}},function(e){var o=function(o){return e(e.s=o)};o(2427)}]);

@@ -32,6 +32,8 @@ node scripts/test-vendor-pricing.cjs
 node miniapp/scripts/build-trends.mjs
 node scripts/sync-breakthrough-model.mjs
 node scripts/build-miniapp-landability.mjs
+node scripts/build-miniapp-circulation.mjs
+node miniapp/scripts/sync-release.mjs
 node scripts/test-breakthrough.cjs
 ./scripts/build-minitool.sh
 ./scripts/build-site.sh

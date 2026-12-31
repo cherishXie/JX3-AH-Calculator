@@ -8,7 +8,7 @@
  * - 主包 ≤2MB
  * - 页面 js/json/wxml 完整
  * - es6 / enhance 同开同关
- * - 本项目约定：13 个主包页面 + 1 个行情目录分包、5 Tab、无网络请求 API
+ * - 本项目约定：7 个主包页面 + 2 个分包（market 1 页 + analytics 5 页，共 13 页）、5 Tab、主包 ≤ 1 MB、无网络请求 API
  *
  * 用法：npm run verify:weapp
  */
@@ -86,10 +86,10 @@ if (project) {
 }
 
 if (app) {
-  if (!Array.isArray(app.pages) || app.pages.length !== 13) {
-    fail('app.json pages 应为 13 个，当前 ' + (app.pages ? app.pages.length : 0));
+  if (!Array.isArray(app.pages) || app.pages.length !== 7) {
+    fail('app.json 主包 pages 应为 7 个，当前 ' + (app.pages ? app.pages.length : 0));
   } else {
-    pass('页面数量：13');
+    pass('主包页面数量：7');
   }
 
   const tabs = (app.tabBar && app.tabBar.list) || [];
@@ -137,15 +137,22 @@ if (app) {
   pass('页面文件：js / json / wxml 完整');
 
   const subs = app.subPackages || app.subpackages || [];
+  let subPageCount = 0;
   for (const sub of subs) {
     const root = String(sub.root || '').replace(/\/$/, '');
     for (const page of sub.pages || []) {
+      subPageCount += 1;
       const rel = root + '/' + page;
       for (const ext of ['js', 'json', 'wxml']) {
         const file = path.join(dist, rel + '.' + ext);
         if (!fs.existsSync(file)) fail('分包页面缺失：' + rel + '.' + ext);
       }
     }
+  }
+  if (subs.length !== 2 || subPageCount !== 6) {
+    fail('分包配置应为 2 个分包共 6 页（market 1 + analytics 5），当前 ' + subs.length + ' 包 ' + subPageCount + ' 页');
+  } else {
+    pass('分包页面数量：' + subs.length + ' 个分包共 ' + subPageCount + ' 页（全站合计 ' + ((app.pages || []).length + subPageCount) + ' 页）');
   }
 
   const title = app.window && app.window.navigationBarTitleText;
@@ -174,17 +181,14 @@ for (const sub of subs) {
   if (bytes > 2 * 1024 * 1024) fail('分包 ' + root + ' 超过 2MB：' + mb(bytes));
   else pass('分包 ' + root + '：' + mb(bytes) + '（上限 2 MB）');
 }
-// 开发者工具「代码质量」主包线：size/1024 > 1024*1.5（即 1,572,864 B）。
-// DevTools 的编译包会比 dist 文件合计少约 116 KB（生成 wxml/wxss/config 等），
-// 这里用 +120 KB 的代理预算做本地守卫，避免再次出现 1.61 MB 才被发现的情况。
-const QUALITY_LINE = 1.5 * 1024 * 1024;
-const QUALITY_PROXY = QUALITY_LINE + 120 * 1024;
+// 主包体积门禁：Sprint 3 瘦身后主包硬控在 1.00 MB 以内（平台硬上限 2 MB，代码质量线 1.5 MB）。
+const MAIN_TARGET = 1.0 * 1024 * 1024;
 if (total > 2 * 1024 * 1024) {
   fail('主包体积超过 2MB 硬上限：' + mb(total));
-} else if (total > QUALITY_PROXY) {
-  fail('主包体积 ' + mb(total) + ' 超过代码质量 1.5MB 代理预算（' + mb(QUALITY_PROXY) + '）；请压缩图片/减少数据');
+} else if (total > MAIN_TARGET) {
+  fail('主包体积 ' + mb(total) + ' 超过 1.00 MB 瘦身目标线（请检查是否误将分包或大图打入主包）');
 } else {
-  pass('主包体积：' + mb(total) + '（硬上限 2 MB；代码质量 1.5 MB 线）');
+  pass('主包体积：' + mb(total) + '（瘦身目标 ≤ 1.00 MB；平台硬上限 2 MB）');
 }
 
 const MEDIA_LIMIT = 200 * 1024;

@@ -24,6 +24,7 @@ import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
 import { getStickerTitleSvgUri } from '../../shared/stickerArt';
 import { usePageShare, buildPath } from '../../shared/share';
+import { safeSwitchTab } from '../../shared/scene';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp' || process.env.TARO_ENV === 'h5';
 const BUDGET_PRESETS = [
@@ -109,7 +110,9 @@ function Overview() {
     trendData, marketCat, favCount, meta.up, meta.down, meta.primaryInk
   ]);
 
-  const stats = useMemo(function () { return statsOf(state, state.serverId); }, [state]);
+  const stats = useMemo(function () {
+    return statsOf(state, state.serverId);
+  }, [state.items, state.serverId, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta]);
   const server = findServer(state, state.serverId) || { name: '梦江南' };
   const marketFresh = isMarketFresh(state);
   const sourceText = marketFresh ? '云端报价' : (stats.quote ? '本服报价' : '示例价');
@@ -121,7 +124,12 @@ function Overview() {
       realizableMode: realizableMode,
       smartAvoidance: smartAvoidance
     });
-  }, [state, budget, critRate, realizableMode, smartAvoidance]);
+  }, [
+    state.serverId, state.settings, state.items, state.recipes, state.prices, state.fixedPrices,
+    state.marketPrices, state.stonePrices, state.stoneMarketPrices, state.stoneChances,
+    state.stoneRecipeEdits, state.stoneCustomRecipes, state.marketMeta,
+    budget, critRate, realizableMode, smartAvoidance
+  ]);
 
   const topPath = cmp.paths[0] || null;
   const maxAbsProfit = useMemo(function () {
@@ -192,16 +200,16 @@ function Overview() {
   function openSkillWorkshop(skillId) {
     vibrate('light', hapticsOn);
     try { Taro.setStorageSync('activeSkill', skillId); } catch (e) {}
-    Taro.switchTab({ url: '/pages/skills/index' });
+    safeSwitchTab('/pages/skills/index');
   }
 
   function openRecipe(id) { Taro.navigateTo({ url: '/pages/recipe/index?id=' + id }); }
-  function openAnalysis() { Taro.navigateTo({ url: '/pages/analysis/index' }); }
+  function openAnalysis() { Taro.navigateTo({ url: '/analytics/pages/analysis/index' }); }
   function openPage(url) { Taro.navigateTo({ url: url }); }
   function openWatchlistPage(key) {
     vibrate('light', hapticsOn);
     actions.openWatchlist(key || '');
-    Taro.switchTab({ url: '/pages/prices/index' });
+    safeSwitchTab('/pages/prices/index');
   }
 
   usePageShare(function () {
@@ -646,7 +654,7 @@ function Overview() {
                     <View
                       className='v5-btn v5-btn-sm v5-btn-block v5-press'
                       style={{ marginTop: '14rpx', minHeight: '70rpx' }}
-                      onClick={function () { Taro.switchTab({ url: '/pages/stones/index' }); }}
+                      onClick={function () { safeSwitchTab('/pages/stones/index'); }}
                     >
                       <Text className='v5-unskew-lg'>进入五行石精炼测算 ›</Text>
                     </View>
@@ -763,7 +771,7 @@ function Overview() {
           </View>
         </View>
         {IS_WEAPP ? (
-          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/trends/index'); }}>
+          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/analytics/pages/trends/index'); }}>
             <View className='v5-unskew-lg v5-tool-inner'>
               <View className='v5-tool-ic v5-tool-ic-2'>
                 <Image className='v5-ico' src={toolTrendIcon} mode='aspectFit' />
@@ -773,7 +781,7 @@ function Overview() {
           </View>
         ) : null}
         {IS_WEAPP ? (
-          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/server-trends/index'); }}>
+          <View className='v5-tool-btn v5-press' onClick={function () { openPage('/analytics/pages/server-trends/index'); }}>
             <View className='v5-unskew-lg v5-tool-inner'>
               <View className='v5-tool-ic v5-tool-ic-3'>
                 <Image className='v5-ico' src={toolServerIcon} mode='aspectFit' />
@@ -782,7 +790,7 @@ function Overview() {
             </View>
           </View>
         ) : null}
-        <View className='v5-tool-btn v5-press' onClick={function () { openPage('/pages/breakthrough/index'); }}>
+        <View className='v5-tool-btn v5-press' onClick={function () { openPage('/analytics/pages/breakthrough/index'); }}>
           <View className='v5-unskew-lg v5-tool-inner'>
             <View className='v5-tool-ic v5-tool-ic-4'>
               <Image className='v5-ico' src={toolFireIcon} mode='aspectFit' />

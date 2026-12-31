@@ -83,7 +83,10 @@ export function ensureMarketCatalog() {
         // eslint-disable-next-line no-undef
         __non_webpack_require__.async('../../market/market-catalog-bundled.js').then(done, function () {
           // eslint-disable-next-line no-undef
-          __non_webpack_require__.async('./market/market-catalog-bundled.js').then(done, function () { resolve(active); });
+          __non_webpack_require__.async('./market/market-catalog-bundled.js').then(done, function () {
+            // eslint-disable-next-line no-undef
+            __non_webpack_require__.async('../../../market/market-catalog-bundled.js').then(done, function () { resolve(active); });
+          });
         });
         return;
       }
