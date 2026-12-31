@@ -5,7 +5,7 @@ import withTheme from '../../components/withTheme';
 import QixiuStickerMascot from '../../components/QixiuStickerMascot';
 import { useStore } from '../../store';
 import { vibrate } from '../../shared/haptics';
-import { applyTheme, getTheme } from '../../shared/theme';
+import { applyTheme, getTheme, getThemeMeta } from '../../shared/theme';
 import { getLaunchTitleSvgUri } from '../../shared/stickerArt';
 import { usePageShare } from '../../shared/share';
 import {
@@ -16,7 +16,9 @@ const THEME_PILLS = [
   { id: 'peach', name: '暖杏奶桃', dot: '#f4a261' },
   { id: 'sticker', name: '萌贴晴空', dot: '#5bb6ff' },
   { id: 'parchment', name: '漫展明昼', dot: '#2458e6' },
-  { id: 'kawaii', name: '软萌甜心', dot: '#ff6fa8' }
+  { id: 'kawaii', name: '软萌甜心', dot: '#ff6fa8' },
+  { id: 'jade', name: '千里青绿', dot: '#147a64' },
+  { id: 'ink', name: '玄墨鎏金', dot: '#e9bd64' }
 ];
 
 function Guide() {
@@ -26,8 +28,12 @@ function Guide() {
   const entered = useRef(false);
   const timer = useRef(null);
   const theme = getTheme(state);
+  const meta = getThemeMeta(theme);
+  const isClassicTheme = Boolean(meta.isClassic);
   const hapticsOn = state.settings && state.settings.haptics !== false;
-  const titleUri = useMemo(function () { return getLaunchTitleSvgUri(theme); }, [theme]);
+  const titleUri = useMemo(function () {
+    return isClassicTheme ? '' : getLaunchTitleSvgUri(theme);
+  }, [isClassicTheme, theme]);
 
   const [topStyle] = useState(function () {
     try {
@@ -110,22 +116,35 @@ function Guide() {
         </View>
       </View>
 
-      {/* 居中矢量主舞台：跟随 4 套主题变色 */}
+      {/* 居中主舞台：跟随 6 套主题切换国风铭牌 / 矢量模切大字标 */}
       <View className='v5-guide-stage'>
-        <View className='v5-guide-title-wrap'>
-          <Image className='v5-guide-title-svg' src={titleUri} mode='aspectFit' />
-        </View>
+        {isClassicTheme ? (
+          <View className='v5-guide-classic-head'>
+            <View className='v5-guide-classic-kicker'>
+              <View className='v5-classic-kicker-dot' />
+              <Text>天工开物 · 掌中工坊</Text>
+            </View>
+            <Text className='v5-guide-classic-title'>今天精力做什么？</Text>
+            <Text className='v5-guide-classic-sub'>八路同尺对比 · 五行石精炼 · 17 服实时时价</Text>
+          </View>
+        ) : (
+          <View className='v5-guide-title-wrap'>
+            <Image className='v5-guide-title-svg' src={titleUri} mode='aspectFit' />
+          </View>
+        )}
 
         <View className='v5-guide-hero-card v5-card-featured'>
-          <View className='v5-guide-mascot-col'>
-            <QixiuStickerMascot
-              variant={theme}
-              size='default'
-              mood='cheer'
-              bubbleTextOverride='默认10%暴击!'
-              hapticsOn={hapticsOn}
-            />
-          </View>
+          {isClassicTheme ? null : (
+            <View className='v5-guide-mascot-col'>
+              <QixiuStickerMascot
+                variant={theme}
+                size='default'
+                mood='cheer'
+                bubbleTextOverride='默认10%暴击!'
+                hapticsOn={hapticsOn}
+              />
+            </View>
+          )}
           <View className='v5-guide-feats'>
             <View className='v5-guide-feat v5-guide-feat-1'>
               <View className='v5-guide-feat-badge'><Text className='v5-num v5-unskew'>8路</Text></View>
@@ -151,7 +170,7 @@ function Guide() {
           </View>
         </View>
 
-        {/* 4 套精选浅色主题切换签 */}
+        {/* 6 套主题切换签（3×2） */}
         <View className='v5-guide-themes'>
           {THEME_PILLS.map(function (tp) {
             const on = theme === tp.id;
@@ -175,7 +194,7 @@ function Guide() {
       <View style={{ position: 'relative', zIndex: 10 }}>
         {GUIDE_AD_ENABLED && GUIDE_AD_UNIT_ID ? (
           <View style={{ marginBottom: '16rpx', borderRadius: '16rpx', overflow: 'hidden' }}>
-            <Ad unitId={GUIDE_AD_UNIT_ID} adType='banner' adTheme='white' />
+            <Ad unitId={GUIDE_AD_UNIT_ID} adType='banner' adTheme={meta.isDark ? 'black' : 'white'} />
           </View>
         ) : null}
 

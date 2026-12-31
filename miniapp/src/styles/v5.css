@@ -49,6 +49,8 @@ page {
   --sheet-bg: transparent;
   --key-bg: var(--surface);
   --bar-track: var(--surface-2);
+  --badge-ring: #ffffff;
+  --hero-sub-ink: var(--ink-2);
   color: var(--ink);
 }
 
@@ -451,6 +453,212 @@ page {
 }
 
 /* ==========================================================================
+   5. 千里青绿（V4 天工开物 · 宣纸国风 · 青绿烟岚报头 + 暖白宣纸 + 泥金印签）
+   ========================================================================== */
+.theme-root.theme-jade {
+  --bg: #f4efe4;
+  --surface: #fffdf9;
+  --surface-muted: #f2ece0;
+  --surface-2: #e8e0d0;
+  --cover-bg:
+    radial-gradient(85% 75% at 88% 12%, rgba(55, 224, 168, 0.22) 0%, rgba(55, 224, 168, 0) 64%),
+    linear-gradient(140deg, #133e36 0%, #1c5348 56%, #2c5b43 100%);
+  --ink: #1c2421;
+  --ink-2: #4c5752;
+  --ink-3: #767d77;
+  --line: rgba(138, 122, 92, 0.22);
+  --line-mid: rgba(138, 122, 92, 0.36);
+  --line-strong: #8d6824;
+  --primary: #b88028;
+  --primary-ink: #9c6818;
+  --on-primary: #fffdf8;
+  --crimson: #c84031;
+  --danger-ink: #b93325;
+  --on-crimson: #ffffff;
+  --star: #e8c16d;
+  --on-star: #261d0c;
+  --mint: #147a64;
+  --on-mint: #ffffff;
+  --mint-bg: #e4f3ee;
+  --ok-ink: #0f705b;
+  --crimson-bg: #fbeae7;
+  --star-bg: #f9efd9;
+  --warn-ink: #8a5a10;
+  --blue-bg: #e6f1ed;
+  --up: #c43829;
+  --down: #0f705b;
+  --gold: #9c6818;
+  --mask: rgba(20, 30, 27, 0.50);
+  --badge-ring: #fffdf9;
+  --skew-btn: none;
+  --unskew-btn: none;
+  --skew-lg: none;
+  --unskew-lg: none;
+  --press-btn: scale(0.97);
+  --press-lg: scale(0.97);
+  --r-card: 28rpx;
+  --r-row: 22rpx;
+  --r-btn: 999rpx;
+  --r-chip: 999rpx;
+  --r-input: 24rpx;
+  --r-pill: 10rpx;
+  --r-bar: 999rpx;
+  --r-key: 20rpx;
+  --r-sheet: 36rpx;
+  --border-card: 2rpx solid #dfd6c3;
+  --border-featured: 2.5rpx solid rgba(141, 104, 36, 0.48);
+  --border-ctl: 2rpx solid #d8ceba;
+  --border-primary-ctl: 2rpx solid #946316;
+  --border-chip: 2rpx solid #dfd6c3;
+  --border-chip-on: 2rpx solid #946316;
+  --border-pill: 2rpx solid rgba(141, 104, 36, 0.30);
+  --border-sheet: 2.5rpx solid rgba(141, 104, 36, 0.38);
+  --shadow-card: 0 8rpx 22rpx rgba(42, 36, 24, 0.06);
+  --shadow-featured: 0 12rpx 28rpx rgba(20, 62, 54, 0.14);
+  --shadow-ctl: 0 3rpx 8rpx rgba(42, 36, 24, 0.06);
+  --shadow-btn-primary: 0 5rpx 14rpx rgba(156, 104, 24, 0.24);
+  --shadow-chip: 0 2rpx 6rpx rgba(42, 36, 24, 0.05);
+  --shadow-chip-on: 0 4rpx 12rpx rgba(156, 104, 24, 0.22);
+  --hero-ink: #f7f2e7;
+  --hero-sub-ink: rgba(247, 242, 231, 0.80);
+  --hero-kpi-bg: rgba(255, 253, 249, 0.96);
+  --hero-kpi-ink: #1c2421;
+  --hero-kpi-border: 2rpx solid rgba(182, 124, 36, 0.28);
+  --goal-fill-ok: linear-gradient(90deg, #1a9478 0%, #146c5e 100%);
+  --goal-fill-warn: linear-gradient(90deg, #d89b38 0%, #c84031 100%);
+  --goal-base: #e3ece8;
+  --basket-bg: linear-gradient(135deg, #153e37 0%, #1f5449 100%);
+  --basket-ink: #f7f2e7;
+  --basket-border: 2rpx solid rgba(233, 189, 100, 0.62);
+  --basket-shadow: 0 10rpx 26rpx rgba(20, 62, 54, 0.26);
+  --heat-p1: rgba(15, 112, 91, 0.08);
+  --heat-p2: rgba(15, 112, 91, 0.12);
+  --heat-p3: rgba(15, 112, 91, 0.16);
+  --heat-p4: rgba(15, 112, 91, 0.20);
+  --heat-p5: rgba(15, 112, 91, 0.24);
+  --heat-p6: rgba(15, 112, 91, 0.28);
+  --heat-n1: rgba(196, 56, 41, 0.08);
+  --heat-n2: rgba(196, 56, 41, 0.12);
+  --heat-n3: rgba(196, 56, 41, 0.16);
+  --heat-n4: rgba(196, 56, 41, 0.20);
+  --heat-n5: rgba(196, 56, 41, 0.24);
+  --heat-n6: rgba(196, 56, 41, 0.28);
+  --sheet-bg-image: linear-gradient(180deg, #f7f3ea 0%, #efe8da 100%);
+  --sheet-bg-size: 100% 100%;
+  --sheet-bg-pos: 0 0;
+  background-color: #f4efe4;
+  background-image:
+    radial-gradient(90% 34% at 82% 0%, rgba(20, 108, 94, 0.10) 0%, rgba(20, 108, 94, 0) 70%),
+    linear-gradient(180deg, #f4efe4 0%, #f7f3ea 50%, #efe8da 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* ==========================================================================
+   6. 玄墨鎏金（V4 天工开物 · 夜阁国风 · 玄墨青玉暗底 + 鎏金勾线 + 翠玉收益）
+   ========================================================================== */
+.theme-root.theme-ink {
+  --bg: #0b1010;
+  --surface: #141b1b;
+  --surface-muted: #1a2322;
+  --surface-2: #202b2a;
+  --cover-bg:
+    radial-gradient(90% 80% at 88% 12%, rgba(55, 224, 168, 0.20) 0%, rgba(55, 224, 168, 0) 64%),
+    linear-gradient(145deg, #102420 0%, #121a19 55%, #1d1810 100%);
+  --ink: #f5efe4;
+  --ink-2: #bfb9ad;
+  --ink-3: #8a908c;
+  --line: rgba(233, 189, 100, 0.16);
+  --line-mid: rgba(233, 189, 100, 0.28);
+  --line-strong: #d4a953;
+  --primary: #e9bd64;
+  --primary-ink: #e9bd64;
+  --on-primary: #17130a;
+  --crimson: #e35240;
+  --danger-ink: #ff7262;
+  --on-crimson: #ffffff;
+  --star: #e9bd64;
+  --on-star: #17130a;
+  --mint: #37e0a8;
+  --on-mint: #062119;
+  --mint-bg: rgba(55, 224, 168, 0.13);
+  --ok-ink: #37e0a8;
+  --crimson-bg: rgba(227, 82, 64, 0.16);
+  --star-bg: rgba(233, 189, 100, 0.14);
+  --warn-ink: #f0c66e;
+  --blue-bg: rgba(55, 224, 168, 0.10);
+  --up: #ff7262;
+  --down: #37e0a8;
+  --gold: #e9bd64;
+  --mask: rgba(3, 6, 6, 0.72);
+  --badge-ring: rgba(233, 189, 100, 0.36);
+  --skew-btn: none;
+  --unskew-btn: none;
+  --skew-lg: none;
+  --unskew-lg: none;
+  --press-btn: scale(0.97);
+  --press-lg: scale(0.97);
+  --r-card: 28rpx;
+  --r-row: 22rpx;
+  --r-btn: 999rpx;
+  --r-chip: 999rpx;
+  --r-input: 24rpx;
+  --r-pill: 10rpx;
+  --r-bar: 999rpx;
+  --r-key: 20rpx;
+  --r-sheet: 36rpx;
+  --border-card: 2rpx solid rgba(233, 189, 100, 0.18);
+  --border-featured: 2rpx solid rgba(233, 189, 100, 0.46);
+  --border-ctl: 2rpx solid rgba(233, 189, 100, 0.24);
+  --border-primary-ctl: 2rpx solid #f3cf82;
+  --border-chip: 2rpx solid rgba(233, 189, 100, 0.22);
+  --border-chip-on: 2rpx solid #f5d68e;
+  --border-pill: 2rpx solid rgba(233, 189, 100, 0.30);
+  --border-sheet: 2rpx solid rgba(233, 189, 100, 0.38);
+  --shadow-card: 0 10rpx 28rpx rgba(0, 0, 0, 0.38);
+  --shadow-featured: 0 14rpx 34rpx rgba(0, 0, 0, 0.48), inset 0 1rpx 0 rgba(255, 232, 178, 0.12);
+  --shadow-ctl: 0 4rpx 12rpx rgba(0, 0, 0, 0.32);
+  --shadow-btn-primary: 0 6rpx 18rpx rgba(233, 189, 100, 0.24);
+  --shadow-chip: 0 3rpx 10rpx rgba(0, 0, 0, 0.28);
+  --shadow-chip-on: 0 4rpx 14rpx rgba(233, 189, 100, 0.26);
+  --hero-ink: #f7efe2;
+  --hero-sub-ink: rgba(247, 239, 226, 0.76);
+  --hero-kpi-bg: rgba(20, 28, 27, 0.92);
+  --hero-kpi-ink: #f7efe2;
+  --hero-kpi-border: 2rpx solid rgba(233, 189, 100, 0.26);
+  --goal-fill-ok: linear-gradient(90deg, #1fa97c 0%, #37e0a8 100%);
+  --goal-fill-warn: linear-gradient(90deg, #e9bd64 0%, #e35240 100%);
+  --goal-base: rgba(233, 189, 100, 0.16);
+  --basket-bg: linear-gradient(135deg, #192321 0%, #221d14 100%);
+  --basket-ink: #f7efe2;
+  --basket-border: 2rpx solid rgba(233, 189, 100, 0.55);
+  --basket-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.56);
+  --heat-p1: rgba(55, 224, 168, 0.10);
+  --heat-p2: rgba(55, 224, 168, 0.15);
+  --heat-p3: rgba(55, 224, 168, 0.20);
+  --heat-p4: rgba(55, 224, 168, 0.25);
+  --heat-p5: rgba(55, 224, 168, 0.30);
+  --heat-p6: rgba(55, 224, 168, 0.34);
+  --heat-n1: rgba(255, 114, 98, 0.10);
+  --heat-n2: rgba(255, 114, 98, 0.15);
+  --heat-n3: rgba(255, 114, 98, 0.20);
+  --heat-n4: rgba(255, 114, 98, 0.25);
+  --heat-n5: rgba(255, 114, 98, 0.30);
+  --heat-n6: rgba(255, 114, 98, 0.34);
+  --sheet-bg-image:
+    radial-gradient(80% 50% at 85% 0%, rgba(55, 224, 168, 0.12) 0%, transparent 65%),
+    linear-gradient(180deg, #121a19 0%, #0b1010 100%);
+  --sheet-bg-size: 100% 100%;
+  --sheet-bg-pos: 0 0;
+  background-color: #0b1010;
+  background-image:
+    radial-gradient(85% 38% at 78% 0%, rgba(38, 208, 160, 0.16) 0%, rgba(38, 208, 160, 0) 68%),
+    radial-gradient(70% 36% at 15% 18%, rgba(233, 189, 100, 0.10) 0%, rgba(233, 189, 100, 0) 65%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* ==========================================================================
    通用骨架与排版（全站字号 >= 24rpx）
    ========================================================================== */
 .v5-page,
@@ -745,6 +953,82 @@ page {
   background: var(--surface);
   color: var(--ink);
   border: 2.5rpx solid var(--line-strong);
+}
+
+/* 天工开物国风铭牌报头（千里青绿 / 玄墨鎏金专属，无 Q 版贴纸小人） */
+.v5-classic-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.v5-classic-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(233, 189, 100, 0.16);
+  border: 2rpx solid rgba(233, 189, 100, 0.42);
+  color: #f3cf82;
+  font-size: 24rpx;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+}
+
+.v5-classic-kicker-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #37e0a8;
+  flex-shrink: 0;
+}
+
+.v5-classic-title {
+  display: block;
+  font-size: 38rpx;
+  font-weight: 900;
+  line-height: 1.25;
+  margin-top: 12rpx;
+  color: var(--hero-ink);
+  letter-spacing: 1rpx;
+}
+
+.v5-classic-sub {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-top: 6rpx;
+  color: var(--hero-sub-ink);
+}
+
+.v5-classic-seal {
+  padding: 14rpx 20rpx;
+  border-radius: 20rpx;
+  background: rgba(11, 18, 17, 0.34);
+  border: 2rpx solid rgba(233, 189, 100, 0.45);
+  text-align: right;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.v5-classic-seal-lbl {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--hero-sub-ink);
+  line-height: 1.25;
+}
+
+.v5-classic-seal-val {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 900;
+  color: #f3cf82;
+  margin-top: 4rpx;
+  line-height: 1.2;
 }
 
 /* 3 格白底高对比 KPI */
@@ -1154,7 +1438,7 @@ page {
   justify-content: center;
   flex-shrink: 0;
   background: var(--surface-muted);
-  border: 3rpx solid #ffffff;
+  border: 3rpx solid var(--badge-ring, #ffffff);
   color: var(--ink);
   font-size: 26rpx;
   font-weight: 900;
@@ -1212,6 +1496,32 @@ page {
 .theme-parchment .v5-candy-3 { background: #dce8ff; }
 .theme-parchment .v5-candy-4 { background: #d5f7ea; }
 .theme-parchment .v5-candy-5 { background: #e8e0ff; }
+
+.theme-jade .v5-candy {
+  border-radius: 18rpx;
+  background: #f2ece0;
+  border: 2.5rpx solid #fffdf9;
+  box-shadow: 0 4rpx 10rpx rgba(28, 36, 33, 0.08);
+}
+
+.theme-jade .v5-candy-1 { background: #f6ead0; }
+.theme-jade .v5-candy-2 { background: #f7e2dc; }
+.theme-jade .v5-candy-3 { background: #dfeee9; }
+.theme-jade .v5-candy-4 { background: #e1f1e6; }
+.theme-jade .v5-candy-5 { background: #eae5f2; }
+
+.theme-ink .v5-candy {
+  border-radius: 18rpx;
+  background: rgba(233, 189, 100, 0.14);
+  border: 2rpx solid rgba(233, 189, 100, 0.34);
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.32);
+}
+
+.theme-ink .v5-candy-1 { background: rgba(233, 189, 100, 0.18); }
+.theme-ink .v5-candy-2 { background: rgba(227, 82, 64, 0.18); }
+.theme-ink .v5-candy-3 { background: rgba(55, 224, 168, 0.16); }
+.theme-ink .v5-candy-4 { background: rgba(92, 184, 178, 0.18); }
+.theme-ink .v5-candy-5 { background: rgba(186, 154, 232, 0.18); }
 
 .v5-candy.on {
   background: var(--primary) !important;
@@ -1511,6 +1821,18 @@ page {
   background: #ffb800;
   border: 2.5rpx solid #2c3a5e;
   border-radius: 12rpx;
+}
+
+.theme-jade .v5-basket-badge {
+  background: #e9bd64;
+  border: 2rpx solid #fffdf9;
+  color: #261d0c;
+}
+
+.theme-ink .v5-basket-badge {
+  background: #e9bd64;
+  border: 2rpx solid #f6d98e;
+  color: #17130a;
 }
 
 /* ---------- 主题沉浸底部半屏抽屉 & 游砣数字键盘 ---------- */
@@ -1905,7 +2227,7 @@ page {
   justify-content: center;
   padding: 0 24rpx;
   border-radius: var(--r-chip);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface);
   border: var(--border-chip);
   box-shadow: var(--shadow-chip);
   transform: var(--skew-btn);
@@ -1956,7 +2278,7 @@ page {
   margin-top: 8rpx;
   padding: 8rpx 24rpx;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface);
   border: var(--border-pill);
   box-shadow: var(--shadow-chip);
   transform: var(--skew-btn);
@@ -1964,6 +2286,47 @@ page {
   font-size: 24rpx;
   font-weight: 800;
   color: var(--ink-2);
+}
+
+.v5-guide-classic-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 18rpx 16rpx 10rpx;
+}
+
+.v5-guide-classic-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--star-bg);
+  border: var(--border-pill);
+  color: var(--primary-ink);
+  font-size: 24rpx;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+}
+
+.v5-guide-classic-title {
+  display: block;
+  margin-top: 18rpx;
+  font-size: 56rpx;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--ink);
+  letter-spacing: 2rpx;
+}
+
+.v5-guide-classic-sub {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 25rpx;
+  font-weight: 700;
+  color: var(--ink-2);
+  line-height: 1.45;
 }
 
 .v5-guide-hero-card {
@@ -2013,7 +2376,7 @@ page {
   height: 58rpx;
   border-radius: 999rpx;
   background: var(--surface);
-  border: 3rpx solid #ffffff;
+  border: 3rpx solid var(--badge-ring, #ffffff);
   box-shadow: var(--shadow-chip);
   display: flex;
   align-items: center;
@@ -2053,14 +2416,14 @@ page {
 
 .v5-guide-themes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 12rpx;
 }
 
 .v5-guide-theme-pill {
   padding: 12rpx 6rpx;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface);
   border: var(--border-chip);
   box-shadow: var(--shadow-chip);
   transform: var(--skew-btn);
@@ -2100,7 +2463,7 @@ page {
 .v5-guide-panel {
   position: relative;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface);
   border: var(--border-featured);
   border-radius: var(--r-card);
   box-shadow: var(--shadow-featured);
@@ -2177,6 +2540,8 @@ page {
 .theme-parchment .v5-ec-fill-stone { background: #0ea5e9; }
 .theme-kawaii .v5-ec-fill-craft { background: #ff8fb8; }
 .theme-kawaii .v5-ec-fill-stone { background: #74c7f2; }
+.theme-jade .v5-ec-fill-stone { background: #147a64; }
+.theme-ink .v5-ec-fill-stone { background: #37e0a8; }
 
 .v5-tool-grid {
   display: grid;
@@ -2219,7 +2584,7 @@ page {
   width: 56rpx;
   height: 56rpx;
   border-radius: 999rpx;
-  border: 3rpx solid #ffffff;
+  border: 3rpx solid var(--badge-ring, #ffffff);
   box-shadow: var(--shadow-chip);
   display: flex;
   align-items: center;
@@ -3424,7 +3789,7 @@ button.v4-share-btn.v5-share-hover {
   transform: translate(-50%, 50%);
   background: var(--primary);
   opacity: 0.84;
-  border: 2.5rpx solid #ffffff;
+  border: 2.5rpx solid var(--badge-ring, #ffffff);
   box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.14);
 }
 

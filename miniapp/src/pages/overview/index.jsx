@@ -46,6 +46,7 @@ function Overview() {
   const theme = getTheme(state);
   const meta = getThemeMeta(theme);
   const isStickerTheme = theme === 'peach' || theme === 'sticker';
+  const isClassicTheme = Boolean(meta.isClassic);
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const favCount = Object.keys((state && state.favorites) || {}).length;
 
@@ -224,36 +225,58 @@ function Overview() {
         }
       />
 
-      {/* 1. 焦点报头（左模切大字标 + 右同款七秀小人 + 暴击快控台） */}
+      {/* 1. 焦点报头（国风主题用天工开物铭牌；轻绘本/漫画/甜心保留七秀看板娘） */}
       <View className='v5-hero'>
-        <View className='v5-hero-row'>
-          {isStickerTheme ? (
+        {isClassicTheme ? (
+          <View className='v5-classic-hero'>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Image className='v5-sticker-title' src={stickerTitleUri} mode='aspectFit' />
-              <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)', marginTop: '4rpx' }}>
-                {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
-              </Text>
-            </View>
-          ) : (
-            <View style={{ flex: 1, minWidth: 0, paddingRight: '10rpx' }}>
-              <View className='v5-brand-tag'>
-                <Text className='v5-unskew'>精力做什么 · 收益对比</Text>
+              <View className='v5-classic-kicker'>
+                <View className='v5-classic-kicker-dot' />
+                <Text>天工开物 · 苍生铸世</Text>
               </View>
-              <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, marginTop: '12rpx', opacity: 0.92 }}>
+              <Text className='v5-classic-title'>精力做什么 · 收益对比</Text>
+              <Text className='v5-classic-sub'>
                 {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
               </Text>
             </View>
-          )}
-          <QixiuStickerMascot
-            variant={theme}
-            size='compact'
-            mood='cheer'
-            bubbleTextOverride={critPct + '%暴击!'}
-            paused={mascotPaused}
-            refreshTrigger={mascotRefresh}
-            hapticsOn={hapticsOn}
-          />
-        </View>
+            <View
+              className='v5-classic-seal v5-press'
+              onClick={function () { vibrate('light', hapticsOn); setShowCritSheet(true); }}
+            >
+              <Text className='v5-classic-seal-lbl'>当前暴击</Text>
+              <Text className='v5-classic-seal-val v5-num'>{critPct}%</Text>
+            </View>
+          </View>
+        ) : (
+          <View className='v5-hero-row'>
+            {isStickerTheme ? (
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Image className='v5-sticker-title' src={stickerTitleUri} mode='aspectFit' />
+                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)', marginTop: '4rpx' }}>
+                  {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
+                </Text>
+              </View>
+            ) : (
+              <View style={{ flex: 1, minWidth: 0, paddingRight: '10rpx' }}>
+                <View className='v5-brand-tag'>
+                  <Text className='v5-unskew'>精力做什么 · 收益对比</Text>
+                </View>
+                <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 800, marginTop: '12rpx', opacity: 0.92 }}>
+                  {sourceText} · 扣 {fmtPct(state.settings.taxRate, 0)} 税{realizableMode ? ' · 实战扣压价' : ' · 账面挂牌'}
+                </Text>
+              </View>
+            )}
+            <QixiuStickerMascot
+              variant={theme}
+              size='compact'
+              mood='cheer'
+              bubbleTextOverride={critPct + '%暴击!'}
+              paused={mascotPaused}
+              refreshTrigger={mascotRefresh}
+              hapticsOn={hapticsOn}
+            />
+          </View>
+        )}
 
         {/* 暴击快控台：1 行单选暴击 + 1 个预算与口径抽屉入口 */}
         <View className='v5-card' style={{ marginTop: '16rpx', marginBottom: 0, padding: '18rpx 18rpx 16rpx' }}>
@@ -796,7 +819,7 @@ function Overview() {
               step={5}
               value={Math.min(60, critPct)}
               activeColor={meta.primary}
-              backgroundColor={meta.id === 'kawaii' ? '#f6cedd' : meta.id === 'parchment' ? '#d6e0ff' : 'rgba(92,79,106,0.18)'}
+              backgroundColor={meta.sliderTrackBg || 'rgba(92,79,106,0.18)'}
               blockSize={20}
               onChange={function (e) { selectCrit(Number(e.detail.value) / 100); }}
             />

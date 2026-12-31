@@ -44,6 +44,12 @@ function heatColor(v, themeId) {
   if (themeId === 'kawaii') {
     return v > 0 ? 'rgba(34,166,133,' + alpha.toFixed(3) + ')' : 'rgba(228,72,132,' + alpha.toFixed(3) + ')';
   }
+  if (themeId === 'ink') {
+    return v > 0 ? 'rgba(55,224,168,' + alpha.toFixed(3) + ')' : 'rgba(255,114,98,' + alpha.toFixed(3) + ')';
+  }
+  if (themeId === 'jade') {
+    return v > 0 ? 'rgba(15,112,91,' + alpha.toFixed(3) + ')' : 'rgba(196,56,41,' + alpha.toFixed(3) + ')';
+  }
   return v > 0 ? 'rgba(24,155,116,' + alpha.toFixed(3) + ')' : 'rgba(214,69,98,' + alpha.toFixed(3) + ')';
 }
 function toneClass(v) {

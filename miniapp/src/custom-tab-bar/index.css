@@ -50,6 +50,11 @@
   transform: translateY(-2rpx);
 }
 
+.ctb-icon-box-classic {
+  border-radius: 18rpx;
+  transform: translateY(-1rpx);
+}
+
 .ctb-icon-unskew {
   display: flex;
   align-items: center;

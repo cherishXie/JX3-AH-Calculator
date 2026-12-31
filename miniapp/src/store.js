@@ -8,6 +8,7 @@ import {
 } from './shared/engine';
 import { num, round } from './shared/format';
 import { isDefaultStoneRecipe, sanitizeStoneRecipe } from './shared/stones';
+import { normalizeThemeId } from './shared/theme';
 
 const KEY = 'jx3-ledger-mp-v1';
 const DATA_ITEMS = DATA.items;
@@ -378,8 +379,7 @@ export const actions = {
   },
 
   setTheme: function (theme) {
-    const allowed = { peach: true, sticker: true, parchment: true, kawaii: true };
-    const next = allowed[theme] ? theme : 'peach';
+    const next = normalizeThemeId(theme);
     commit(function (s) {
       s.settings = s.settings || {};
       s.settings.theme = next;

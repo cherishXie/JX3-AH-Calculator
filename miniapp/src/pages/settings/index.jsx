@@ -20,8 +20,8 @@ import release from '../../shared/release.json';
 
 const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
-/* 2x2 画廊顺序对齐参考截图：漫展明昼 / 软萌甜心 / 萌贴晴空 / 暖杏奶桃 */
-const GALLERY_ORDER = ['parchment', 'kawaii', 'sticker', 'peach'];
+/* 3x2 六主题画廊顺序：保留原有 4 套于前两行，第三行并列展示「千里青绿」与「玄墨鎏金」 */
+const GALLERY_ORDER = ['parchment', 'kawaii', 'sticker', 'peach', 'jade', 'ink'];
 
 function Settings() {
   const [state, actions] = useStore();
@@ -617,7 +617,10 @@ function Settings() {
                       })}
                     </View>
                   </View>
-                  <View className='v5-tg-bar' style={{ border: t.previewBorder }}>
+                  <View
+                    className='v5-tg-bar'
+                    style={{ border: t.previewBorder, background: t.previewSurface || '#ffffff' }}
+                  >
                     {isSticker ? (
                       <View className='v5-tg-goal-wrap'>
                         <View className='v5-tg-goal'><View className='v5-tg-goal-fill' /></View>
@@ -625,7 +628,7 @@ function Settings() {
                       </View>
                     ) : (
                       <View className='v5-tg-goal-wrap'>
-                        <View className='v5-tg-bar-l' />
+                        <View className='v5-tg-bar-l' style={{ background: t.previewLine || '#485060' }} />
                         <View
                           className={'v5-tg-bar-r' + (isSkew ? ' v5-tg-bar-r-skew' : '')}
                           style={{ background: t.previewBar }}

@@ -56,16 +56,19 @@ export default function CustomTabBar() {
 
   const meta = useMemo(function () { return getThemeMeta(snap.theme); }, [snap.theme]);
   const isSkew = meta.id === 'parchment';
-  const isRound = !isSkew;
+  const isClassic = Boolean(meta.isClassic);
+  const isRound = !isSkew && !isClassic;
+  const activeBg = meta.tabActiveBg || meta.primary;
+  const activeIconColor = meta.tabActiveIcon || meta.onPrimary;
 
   const icons = useMemo(function () {
     return TAB_ITEMS.map(function (item) {
       return {
         off: getIconUri(item.icon, meta.tabColor, meta.iconStroke),
-        on: getIconUri(item.icon, meta.onPrimary, Math.max(2.3, meta.iconStroke))
+        on: getIconUri(item.icon, activeIconColor, Math.max(2.3, meta.iconStroke))
       };
     });
-  }, [meta.tabColor, meta.onPrimary, meta.iconStroke]);
+  }, [meta.tabColor, activeIconColor, meta.iconStroke]);
 
   if (snap.hidden) return null;
 
@@ -92,13 +95,13 @@ export default function CustomTabBar() {
         const active = idx === snap.activeTabIndex;
         const activeStyle = active
           ? {
-              backgroundColor: meta.primary,
+              backgroundColor: activeBg,
               borderRadius: meta.tabActiveRadius,
               border: meta.tabActiveBorder,
               boxShadow: meta.tabActiveShadow
             }
           : undefined;
-        const boxCls = 'ctb-icon-box' + (active && isSkew ? ' ctb-icon-box-skew' : active && isRound ? ' ctb-icon-box-sticker' : '');
+        const boxCls = 'ctb-icon-box' + (active && isSkew ? ' ctb-icon-box-skew' : active && isClassic ? ' ctb-icon-box-classic' : active && isRound ? ' ctb-icon-box-sticker' : '');
         return (
           <View
             key={item.pagePath}

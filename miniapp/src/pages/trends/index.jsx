@@ -33,10 +33,12 @@ const TYPE_OPTIONS = [
   { value: 'stone', label: '五行石' }
 ];
 const CHART_THEMES = {
-  peach: { grid: 'rgba(142, 98, 82, 0.15)', label: '#8c6d64', line: '#e87a64', fillTop: 'rgba(255, 181, 146, 0.36)', fillBot: 'rgba(255, 181, 146, 0.02)', stroke: '#FFFFFF' },
-  sticker: { grid: 'rgba(100, 116, 158, 0.16)', label: '#6c7696', line: '#4a90d9', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
-  parchment: { grid: 'rgba(44, 58, 94, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
-  kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF' }
+  peach: { grid: 'rgba(142, 98, 82, 0.15)', label: '#8c6d64', line: '#e87a64', fillTop: 'rgba(255, 181, 146, 0.36)', fillBot: 'rgba(255, 181, 146, 0.02)', stroke: '#FFFFFF', lowLine: '#12664e', highLine: '#b45309' },
+  sticker: { grid: 'rgba(100, 116, 158, 0.16)', label: '#6c7696', line: '#4a90d9', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF', lowLine: '#12664e', highLine: '#b45309' },
+  parchment: { grid: 'rgba(44, 58, 94, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF', lowLine: '#056644', highLine: '#946200' },
+  kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF', lowLine: '#0c6b58', highLine: '#945f0a' },
+  jade: { grid: 'rgba(20, 108, 94, 0.14)', label: '#6d7570', line: '#147a64', fillTop: 'rgba(20, 122, 100, 0.24)', fillBot: 'rgba(20, 122, 100, 0.02)', stroke: '#fffdf9', lowLine: '#0f705b', highLine: '#b88028' },
+  ink: { grid: 'rgba(233, 189, 100, 0.14)', label: '#9aa09c', line: '#37e0a8', fillTop: 'rgba(55, 224, 168, 0.28)', fillBot: 'rgba(55, 224, 168, 0.02)', stroke: '#141b1b', lowLine: '#37e0a8', highLine: '#e9bd64' }
 };
 const RANK_PAGE = 20;
 const NODE_PAGE = 20;
@@ -246,8 +248,8 @@ function paintSeries(cache, series, theme, favEntry) {
     ctx.fillText(label + ' ' + fmtCompact(val), padL + 4, Math.max(padT + 10, ty - 2));
     ctx.restore();
   }
-  if (favEntry && favEntry.targetLow != null) drawTargetLine(favEntry.targetLow, '低价线', '#12664e');
-  if (favEntry && favEntry.targetHigh != null) drawTargetLine(favEntry.targetHigh, '出货线', '#b45309');
+  if (favEntry && favEntry.targetLow != null) drawTargetLine(favEntry.targetLow, '低价线', pal.lowLine || '#12664e');
+  if (favEntry && favEntry.targetHigh != null) drawTargetLine(favEntry.targetHigh, '出货线', pal.highLine || '#b45309');
 }
 
 function Trends() {

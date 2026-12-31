@@ -168,7 +168,7 @@ export function normalize(saved) {
   const base = seedState();
   const state = Object.assign(base, saved || {});
   state.settings = Object.assign({}, base.settings, state.settings || {});
-  const validThemes = { peach: true, sticker: true, parchment: true, kawaii: true };
+  const validThemes = { peach: true, sticker: true, parchment: true, kawaii: true, jade: true, ink: true };
   if (!saved || !saved.settings || saved.settings.themeVersion !== 5 || !validThemes[state.settings.theme]) {
     state.settings.theme = validThemes[state.settings.theme] ? state.settings.theme : 'peach';
     state.settings.themeVersion = 5;

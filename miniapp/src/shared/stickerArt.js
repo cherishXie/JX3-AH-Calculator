@@ -48,7 +48,9 @@ const DEFAULT_MASCOT_BY_THEME = {
   peach: '01',
   sticker: '03',
   kawaii: '05',
-  parchment: '07'
+  parchment: '07',
+  jade: '02',
+  ink: '06'
 };
 
 function readStoredMascotMap() {
@@ -156,7 +158,9 @@ export function getLaunchTitleSvgUri(themeId) {
     peach: { accent: '#8e6252', drop: '#d2937c', stroke1: '#529fd9', fill1: '#bce7ff', stroke2: '#e67c99', fill2: '#ffc6d7', star: '#fee487' },
     sticker: { accent: '#64749e', drop: '#8fa4d8', stroke1: '#529fd9', fill1: '#bce7ff', stroke2: '#9a7ee6', fill2: '#d8c9ff', star: '#fee487' },
     parchment: { accent: '#2c3a5e', drop: '#6b85d6', stroke1: '#1d49d8', fill1: '#4c7dff', stroke2: '#c4123b', fill2: '#ff5277', star: '#facc15' },
-    kawaii: { accent: '#c84b86', drop: '#e895b8', stroke1: '#d9538f', fill1: '#ffaad0', stroke2: '#4ca6e0', fill2: '#a8dfff', star: '#ffe28a' }
+    kawaii: { accent: '#c84b86', drop: '#e895b8', stroke1: '#d9538f', fill1: '#ffaad0', stroke2: '#4ca6e0', fill2: '#a8dfff', star: '#ffe28a' },
+    jade: { accent: '#146c5e', drop: '#8ea89f', stroke1: '#146c5e', fill1: '#49b99c', stroke2: '#9c6818', fill2: '#e8c16d', star: '#e8c16d' },
+    ink: { accent: '#d4a953', drop: '#0d1917', stroke1: '#c29032', fill1: '#f3d48b', stroke2: '#1a9e74', fill2: '#37e0a8', star: '#e9bd64' }
   }[themeId] || { accent: '#8e6252', drop: '#d2937c', stroke1: '#529fd9', fill1: '#bce7ff', stroke2: '#e67c99', fill2: '#ffc6d7', star: '#fee487' };
 
   const font = 'PingFang SC, Hiragino Sans GB, Microsoft YaHei, -apple-system, sans-serif';

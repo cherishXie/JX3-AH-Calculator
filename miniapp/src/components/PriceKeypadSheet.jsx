@@ -213,7 +213,7 @@ export default function PriceKeypadSheet(props) {
             step={1}
             value={dialPct}
             activeColor={meta.primary}
-            backgroundColor={meta.id === 'kawaii' ? '#f6cedd' : meta.id === 'parchment' ? '#d6e0ff' : 'rgba(92,79,106,0.18)'}
+            backgroundColor={meta.sliderTrackBg || 'rgba(92,79,106,0.18)'}
             blockSize={20}
             onChanging={onDialChanging}
             onChange={onDialChanging}

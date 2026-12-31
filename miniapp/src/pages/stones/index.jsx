@@ -52,7 +52,7 @@ function Stones() {
   const starUri = useMemo(function () {
     return getStarIconUri(stoneStarred, meta.onStar, meta.lineStrong, 2);
   }, [stoneStarred, meta.onStar, meta.lineStrong]);
-  const sliderTrackBg = meta.id === 'kawaii' ? '#f6cedd' : meta.id === 'parchment' ? '#d6e0ff' : 'rgba(92,79,106,0.18)';
+  const sliderTrackBg = meta.sliderTrackBg || 'rgba(92,79,106,0.18)';
 
   const summary = useMemo(function () { return stoneSummary(state); }, [state]);
   const tax = stoneTaxRate(state);
