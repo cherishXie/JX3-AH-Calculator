@@ -1,8 +1,7 @@
 import { Component } from 'react';
 import Taro from '@tarojs/taro';
-import { actions, getState } from './store';
+import { actions, getState, flushPersist } from './store';
 import { syncRemotePrices } from './shared/remotePrices';
-import { PRICE_AUTO_SYNC_MS } from './shared/cloudConfig';
 import { applyTheme, getTheme } from './shared/theme';
 import './app.css';
 import './styles/v2.css';
@@ -26,20 +25,20 @@ class App extends Component {
   componentDidMount() {
     applyTheme(getTheme(getState()), true);
     setupMiniUpdate();
-    this.startPriceSync();
+    this.triggerPriceSync();
   }
 
   componentDidShow() {
     applyTheme(getTheme(getState()));
-    this.startPriceSync();
+    this.triggerPriceSync();
   }
 
   componentDidHide() {
-    this.stopPriceSync();
+    flushPersist();
   }
 
   componentWillUnmount() {
-    this.stopPriceSync();
+    flushPersist();
   }
 
   syncPrices(force) {
@@ -47,21 +46,12 @@ class App extends Component {
     syncRemotePrices(actions, !!force, getState());
   }
 
-  startPriceSync() {
+  triggerPriceSync() {
     if (process.env.TARO_ENV !== 'weapp') return;
     const now = Date.now();
     if (!this.lastSyncStartAt || now - this.lastSyncStartAt > 5000) {
       this.lastSyncStartAt = now;
       this.syncPrices(false);
-    }
-    if (this.priceTimer) clearInterval(this.priceTimer);
-    this.priceTimer = setInterval(() => this.syncPrices(false), PRICE_AUTO_SYNC_MS);
-  }
-
-  stopPriceSync() {
-    if (this.priceTimer) {
-      clearInterval(this.priceTimer);
-      this.priceTimer = null;
     }
   }
 

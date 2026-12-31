@@ -1,5 +1,9 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
 /**
  * 从小程序 Web 数据生成「小程序核心目录」。
  *
@@ -23,18 +27,48 @@ const MARKET_ITEM_FIELDS = [
   'id', 'name', 'category', 'kind', 'tier', 'source', 'base'
 ];
 
+let cachedAccessItems = null;
+
+function loadDefaultAccessItems() {
+  if (cachedAccessItems) return cachedAccessItems;
+  const accessPath = path.resolve(__dirname, '../../assets/access-data.js');
+  if (!fs.existsSync(accessPath)) {
+    cachedAccessItems = {};
+    return cachedAccessItems;
+  }
+  const source = fs.readFileSync(accessPath, 'utf8');
+  const sandbox = { window: {} };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'access-data.js' });
+  cachedAccessItems = (sandbox.window.JX3Access && sandbox.window.JX3Access.items) || {};
+  return cachedAccessItems;
+}
+
 function finitePrice(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function pickItem(item, keepItemMeta) {
+function pickItem(item, keepItemMeta, accessItems) {
   const out = {};
   const fields = keepItemMeta
     ? CORE_ITEM_FIELDS.concat(['origin', 'verified'])
     : CORE_ITEM_FIELDS;
   for (const field of fields) {
     if (item[field] !== undefined) out[field] = item[field];
+  }
+  const a = accessItems && accessItems[item.id];
+  if (a && (a.t === 'vendor' || a.v)) {
+    if (a.c === 'token') {
+      out.token = true;
+      out.vendorSource = a.s || '代币商店';
+    } else {
+      const sp = finitePrice(item.shopPrice != null ? item.shopPrice : item.base);
+      if (sp != null) {
+        out.shopPrice = Math.round(sp * 100) / 100;
+        out.vendorSource = a.s || '主城商店';
+      }
+    }
   }
   return out;
 }
@@ -138,7 +172,8 @@ function buildMiniappCatalog(webData, opts) {
   if (!core.length) throw new Error('小程序目录生成失败：没有生活技艺物品');
 
   const keepItemMeta = !!(opts && opts.keepItemMeta);
-  const items = core.map(function (item) { return pickItem(item, keepItemMeta); });
+  const accessItems = (opts && opts.accessItems) || loadDefaultAccessItems();
+  const items = core.map(function (item) { return pickItem(item, keepItemMeta, accessItems); });
   const ids = new Set(items.map(function (i) { return i.id; }));
 
   // 配方必须能完全解析；缺一个材料就会让收益算错，直接失败而不是静默发布。

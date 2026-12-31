@@ -2,7 +2,7 @@
    精力做什么 · 物品收藏与自选物价看板计算引擎
    覆盖：561 核心物品 (item:*) + 1–8 级五行石 (stone:*) + 556 分包行情目录 (dir:*)
    ========================================================================= */
-import { findItem, priceOf, rowsOf, skillOf, isMarketFresh } from './engine';
+import { findItem, priceOf, priceForCalc, rowsOf, skillOf, isMarketFresh } from './engine';
 import { getMarketCatalog, dirPriceOf } from './marketCatalog';
 import { stoneLevelInfo, stonePrice } from './stones';
 import { buildPoints, filterPoints, seriesOf, summarizeItemPoints, trendItem } from './trends';
@@ -53,6 +53,7 @@ function downsample(values, maxPts) {
 function sourceInfo(p, isStone, isDir) {
   if (p.missing) return { text: '缺价', cls: 'neg' };
   if (p.user) return { text: '已核', cls: 'stamp' };
+  if (p.fixed) return { text: '固定', cls: 'gold' };
   if (p.market) return { text: '云端', cls: 'info' };
   if (isStone) return { text: '五行石', cls: 'info' };
   if (isDir) return { text: '目录', cls: 'info' };
@@ -119,7 +120,7 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
     const coreHit = findItem(state, rawId);
     if (coreHit) {
       kind = 'item';
-      p = priceOf(state, rawId, state.serverId);
+      p = priceForCalc(state, rawId, state.serverId);
       const sk = skillOf(coreHit.skillId);
       const isProd = coreHit.kind === 'product';
       name = coreHit.name;
@@ -146,7 +147,7 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
     const item = findItem(state, rawId);
     if (!item) return null;
     kind = 'item';
-    p = priceOf(state, rawId, state.serverId);
+    p = priceForCalc(state, rawId, state.serverId);
     const sk = skillOf(item.skillId);
     const isProd = item.kind === 'product';
     name = item.name;

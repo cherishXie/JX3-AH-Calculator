@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Slider } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
-import { calcRecipe, findItem, priceOf, seedPrice } from '../shared/engine';
+import { calcRecipe, findItem, priceOf, fixedPriceOf, shopPriceOf, seedPrice } from '../shared/engine';
 import { stonePrice } from '../shared/stones';
 import { fmt } from '../shared/format';
 import { vibrate } from '../shared/haptics';
@@ -56,13 +56,25 @@ export default function PriceKeypadSheet(props) {
     }
     const item = findItem(state, target.id);
     const p = priceOf(state, target.id, state.serverId);
-    const base = seedPrice(state.serverId, item) || p.v || 10;
+    const fixed = fixedPriceOf(state, target.id);
+    const shop = shopPriceOf(item);
+    const base = (fixed ? fixed.v : (shop ? shop.value : seedPrice(state.serverId, item))) || p.v || 10;
+    const hasCustom = !!p.user || !!(fixed && !fixed.default);
+    const refText = fixed
+      ? ('固定价（' + fixed.source + '）· 本服报价 ' + (p.missing ? '缺价' : (fmt(p.v, 2) + ' 金')))
+      : p.user
+        ? ('已手动校价 · 默认 ' + fmt(base, 2) + ' 金')
+        : shop
+          ? (shop.source + ' ' + fmt(shop.value, 2) + ' 金 · 本服 ' + (p.missing ? '缺价' : (fmt(p.v, 2) + ' 金')))
+          : ('参考价 ' + fmt(base, 2) + ' 金');
     return {
       title: (item && item.name) || target.name || target.id,
-      current: p.missing ? '' : String(p.v),
+      current: fixed ? String(fixed.v) : (p.missing ? '' : String(p.v)),
       base: base,
-      hasUser: !!p.user,
-      refText: p.user ? ('已手动校价 · 默认 ' + fmt(base, 2) + ' 金') : ('参考价 ' + fmt(base, 2) + ' 金')
+      hasUser: hasCustom,
+      isFixed: !!fixed,
+      fixedSource: fixed ? fixed.source : '',
+      refText: refText
     };
   }, [target, state]);
 
@@ -91,16 +103,26 @@ export default function PriceKeypadSheet(props) {
     if (!hit) return '';
     const opts = { serverId: state.serverId, basis: state.settings && state.settings.basis };
     const before = calcRecipe(state, hit, opts);
-    const nextPrices = Object.assign({}, state.prices);
-    nextPrices[state.serverId] = Object.assign({}, nextPrices[state.serverId], {
-      [target.id]: { v: val, t: Date.now() }
-    });
-    const after = calcRecipe(Object.assign({}, state, { prices: nextPrices }), hit, opts);
+    let simulatedState;
+    if (info && info.isFixed) {
+      if (!(val > 0)) return '';
+      const nextFixed = Object.assign({}, state.fixedPrices, {
+        [target.id]: { v: val, source: '手动', default: false, updatedAt: Date.now() }
+      });
+      simulatedState = Object.assign({}, state, { fixedPrices: nextFixed });
+    } else {
+      const nextPrices = Object.assign({}, state.prices);
+      nextPrices[state.serverId] = Object.assign({}, nextPrices[state.serverId], {
+        [target.id]: { v: val, t: Date.now() }
+      });
+      simulatedState = Object.assign({}, state, { prices: nextPrices });
+    }
+    const after = calcRecipe(simulatedState, hit, opts);
     if (before.perEnergy == null || after.perEnergy == null) return '';
     const diff = after.perEnergy - before.perEnergy;
     if (Math.abs(diff) < 0.005) return '';
     return '影响 · ' + hit.name + '：' + fmt(before.perEnergy, 2) + ' → ' + fmt(after.perEnergy, 2) + ' 金/点（' + (diff >= 0 ? '+' : '') + fmt(diff, 2) + '）';
-  }, [open, target, buffer, state]);
+  }, [open, target, buffer, state, info]);
 
   if (!open || !info) return null;
 
@@ -132,10 +154,35 @@ export default function PriceKeypadSheet(props) {
   function restoreDefault() {
     vibrate('medium', hapticsOn);
     if (target.kind === 'stone') actions.setStonePrice(target.id, '');
+    else if (target.kind === 'item') actions.restoreItemPrice(target.id, state.serverId);
     else actions.clearPrice(target.id, state.serverId);
     Taro.showToast({ title: '已恢复默认报价', icon: 'none' });
     if (props.onSaved) props.onSaved(target, null);
     props.onClose();
+  }
+
+  function toggleFixed() {
+    if (!target || target.kind !== 'item') return;
+    vibrate('light', hapticsOn);
+    const nextOn = !info.isFixed;
+    if (nextOn) {
+      const parsed = Number(buffer);
+      const ok = (buffer !== '' && Number.isFinite(parsed) && parsed > 0)
+        ? actions.setFixedPrice(target.id, parsed, '手动')
+        : actions.toggleFixedPrice(target.id, true);
+      if (!ok) {
+        Taro.showToast({ title: '请先输入大于 0 的金额再设为固定价', icon: 'none' });
+        return;
+      }
+      setDialPct(0);
+      Taro.showToast({ title: '已设为固定价（不受行情覆盖）', icon: 'none' });
+    } else {
+      actions.toggleFixedPrice(target.id, false);
+      const p = priceOf(state, target.id, state.serverId);
+      setBuffer(p.missing ? '' : String(p.v));
+      setDialPct(0);
+      Taro.showToast({ title: '已取消固定价，按商店/行情计价', icon: 'none' });
+    }
   }
 
   function commitSave() {
@@ -144,10 +191,14 @@ export default function PriceKeypadSheet(props) {
       Taro.showToast({ title: '请输入有效非负金额', icon: 'none' });
       return;
     }
+    if (target.kind === 'item' && info.isFixed && !(n > 0)) {
+      Taro.showToast({ title: '固定价需大于 0', icon: 'none' });
+      return;
+    }
     vibrate('medium', hapticsOn);
     if (target.kind === 'stone') actions.setStonePrice(target.id, n);
     else actions.setPrice(target.id, n, state.serverId);
-    Taro.showToast({ title: '已保存本服价格', icon: 'none' });
+    Taro.showToast({ title: (target.kind === 'item' && info.isFixed) ? '已保存固定价' : '已保存本服价格', icon: 'none' });
     if (props.onSaved) props.onSaved(target, n);
     props.onClose();
   }
@@ -188,13 +239,20 @@ export default function PriceKeypadSheet(props) {
         {impactText ? <View className='v4-kp-impact'>{impactText}</View> : null}
 
         <View className='v4-kp-valbox' style={{ alignItems: 'center' }}>
-          {info.hasUser ? (
-            <View className='v5-act-pill danger v5-press' onClick={restoreDefault}>
-              <Text className='v5-unskew'>恢复默认价</Text>
-            </View>
-          ) : (
-            <Text className='v2-tiny'>当前输入</Text>
-          )}
+          <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexWrap: 'wrap' }}>
+            {target.kind === 'item' ? (
+              <View className={'v5-chip v5-chip-xs v5-press' + (info.isFixed ? ' on' : '')} onClick={toggleFixed}>
+                <Text className='v5-unskew'>{info.isFixed ? '固定价 ✓' : '设为固定价'}</Text>
+              </View>
+            ) : null}
+            {info.hasUser ? (
+              <View className='v5-act-pill danger v5-press' onClick={restoreDefault}>
+                <Text className='v5-unskew'>恢复默认价</Text>
+              </View>
+            ) : (
+              target.kind !== 'item' ? <Text className='v2-tiny'>当前输入</Text> : null
+            )}
+          </View>
           <View className='v4-kp-val'>
             <Text>{buffer || '0'}</Text>
             <Text style={{ fontSize: '24rpx', color: 'var(--ink-2)', marginLeft: '8rpx' }}>金</Text>

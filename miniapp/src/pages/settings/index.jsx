@@ -537,14 +537,14 @@ function Settings() {
             {backup ? (
               <View className='mt'>
                 <Text className='v2-tiny' style={{ marginBottom: '8rpx' }}>备份已生成（{backup.length} 字符），如剪贴板不可用可长按复制。</Text>
-                <Textarea className='textarea' value={backup} maxlength={300000} onInput={function () {}} />
+                <Textarea className='textarea' value={backup} maxlength={-1} onInput={function () {}} />
               </View>
             ) : null}
             <View className='divider' />
             <View className='form-field'>
               <Text className='form-label'>导入备份（粘贴 JSON）</Text>
               <Textarea className='textarea' value={importText} placeholder='粘贴从 Web 版或小程序导出的备份 JSON'
-                placeholderStyle={'color:' + meta.muted} maxlength={300000} onInput={function (e) { setImportText(e.detail.value); }} />
+                placeholderStyle={'color:' + meta.muted} maxlength={-1} onInput={function (e) { setImportText(e.detail.value); }} />
             </View>
             <View style={{ display: 'flex', gap: '12rpx' }}>
               <View className='v5-btn v5-btn-sm v5-press' onClick={importBackup}><Text className='v5-unskew-lg'>覆盖并导入</Text></View>

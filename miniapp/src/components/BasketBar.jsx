@@ -168,7 +168,9 @@ export default function BasketBar() {
                           >
                             {m.name} ×{fmtInt(m.qty)}
                           </Text>
-                          <Text className='v2-tiny'>{fmt(m.cost, 1)} 金</Text>
+                          <Text className='v2-tiny'>
+                            {fmt(m.cost, 1)} 金{m.vendorSource ? (' · ' + m.vendorSource) : (m.token ? ' · 代币商店' : '')}
+                          </Text>
                         </View>
                       </View>
                       <View

@@ -3,6 +3,7 @@
    微信小程序、小红书小程序、H5 共用
    ========================================================================= */
 import catalog from './catalog.json';
+import { isMarketFresh } from './engine';
 import { round } from './format';
 
 const DATA = catalog;
@@ -45,7 +46,7 @@ export function stonePrice(state, serverId, level) {
   }
   const marketBucket = (state && state.stoneMarketPrices && state.stoneMarketPrices[serverId]) || {};
   const market = marketBucket[String(level)];
-  if (market != null && Number.isFinite(Number(market))) {
+  if (market != null && Number.isFinite(Number(market)) && isMarketFresh(state)) {
     const mt = state && state.marketMeta ? Date.parse(state.marketMeta.stonePriceUpdatedAt || state.marketMeta.priceUpdatedAt || '') : NaN;
     return {
       v: Number(market), user: false, seed: false, market: true, missing: false,
@@ -64,10 +65,12 @@ export function stoneNetPrice(state, serverId, level) {
 }
 
 export function stonePriceUpdatedAt(state) {
-  const market = state && state.marketMeta
-    ? Date.parse(state.marketMeta.stonePriceUpdatedAt || state.marketMeta.priceUpdatedAt || '')
-    : NaN;
-  if (Number.isFinite(market)) return market;
+  if (isMarketFresh(state)) {
+    const market = state && state.marketMeta
+      ? Date.parse(state.marketMeta.stonePriceUpdatedAt || state.marketMeta.priceUpdatedAt || '')
+      : NaN;
+    if (Number.isFinite(market)) return market;
+  }
   const stone = Date.parse((DATA.meta && DATA.meta.stonePriceUpdatedAt) || '');
   if (Number.isFinite(stone)) return stone;
   const all = Date.parse((DATA.meta && DATA.meta.priceUpdatedAt) || '');
@@ -128,13 +131,45 @@ export function stoneRecipes(state) {
   return base.map(function (r) {
     const o = overrides[r.id];
     if (!o || !Array.isArray(r.outcomes)) return r;
-    return Object.assign({}, r, {
-      outcomes: r.outcomes.map(function (x) {
-        const v = o[String(x.level)];
-        return v == null ? x : Object.assign({}, x, { chance: clamp01(v) });
-      })
+    let outcomes = r.outcomes.map(function (x) {
+      const v = o[String(x.level)];
+      return v == null ? x : Object.assign({}, x, { chance: clamp01(v) });
     });
+    if (r.target !== r.primary && o[String(r.target)] != null && o[String(r.primary)] == null) {
+      const targetC = clamp01(o[String(r.target)]);
+      const otherC = outcomes.reduce(function (sum, x) {
+        return (x.level === r.target || x.level === r.primary) ? sum : sum + x.chance;
+      }, 0);
+      const primaryC = Math.max(0, round(1 - targetC - otherC, 6));
+      outcomes = outcomes.map(function (x) {
+        return x.level === r.primary ? Object.assign({}, x, { chance: primaryC }) : x;
+      });
+    }
+    return Object.assign({}, r, { outcomes: outcomes });
   });
+}
+
+export function jackpotExpectedProfit(state, serverId, ev, rate) {
+  if (!ev || !ev.recipe) return 0;
+  serverId = serverId || (state && state.serverId);
+  const r = ev.recipe;
+  const p = clamp01(rate);
+  if (r.target === r.primary) {
+    let otherValue = 0;
+    (r.outcomes || []).forEach(function (o) {
+      if (o.level !== r.target) otherValue += o.chance * stoneNetPrice(state, serverId, o.level);
+    });
+    return p * ev.targetNet + otherValue - ev.cost;
+  }
+  let otherChance = 0;
+  let otherValue = 0;
+  (r.outcomes || []).forEach(function (o) {
+    if (o.level === r.target || o.level === r.primary) return;
+    otherChance += o.chance;
+    otherValue += o.chance * stoneNetPrice(state, serverId, o.level);
+  });
+  const primaryChance = Math.max(0, 1 - p - otherChance);
+  return p * ev.targetNet + primaryChance * ev.primaryNet + otherValue - ev.cost;
 }
 
 export function stoneRecipe(state, id) {

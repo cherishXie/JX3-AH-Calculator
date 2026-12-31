@@ -13,7 +13,7 @@ import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import ShareButton from '../../components/ShareButton';
 import { useStore, getState, getUiState, subscribeUi } from '../../store';
-import { DATA, priceOf, statsOf, serverSpreads, skillOf, isMarketFresh, rowsOf, findServer } from '../../shared/engine';
+import { DATA, priceOf, priceForCalc, statsOf, serverSpreads, skillOf, isMarketFresh, rowsOf, findServer } from '../../shared/engine';
 import { syncRemotePrices } from '../../shared/remotePrices';
 import { isCloudConfigured } from '../../shared/cloudConfig';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
@@ -141,7 +141,7 @@ function Prices() {
   const watchlist = useMemo(function () {
     return buildWatchlist(state, trendData, meta);
   }, [
-    state.serverId, state.favorites, state.prices, state.stonePrices,
+    state.serverId, state.favorites, state.prices, state.fixedPrices, state.stonePrices,
     state.marketPrices, state.stoneMarketPrices, state.marketMeta, state.items,
     trendData, meta.dangerInk, meta.okInk, meta.primaryInk
   ]);
@@ -195,7 +195,7 @@ function Prices() {
       return {
         it: it,
         isDir: false,
-        p: priceOf(state, it.id, state.serverId),
+        p: priceForCalc(state, it.id, state.serverId),
         skName: skName,
         tierLabel: '',
         searchKey: (it.name + ' ' + skName + ' ' + catName).toLowerCase()
@@ -221,13 +221,14 @@ function Prices() {
       return compareZh(a.it.name, b.it.name);
     });
     return list;
-  }, [state.items, state.serverId, state.prices, state.marketPrices, state.marketMeta, marketCat]);
+  }, [state.items, state.serverId, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta, marketCat]);
 
   const allStats = useMemo(function () {
-    let user = 0, market = 0, quote = 0, seed = 0, missing = 0;
+    let user = 0, fixed = 0, market = 0, quote = 0, seed = 0, missing = 0;
     for (let i = 0; i < sortedItems.length; i++) {
       const p = sortedItems[i].p;
       if (p.user) user++;
+      else if (p.fixed) fixed++;
       else if (p.market) market++;
       else if (p.quote) quote++;
       else if (p.v > 0) seed++;
@@ -236,9 +237,10 @@ function Prices() {
     return {
       total: sortedItems.length,
       user: user,
+      fixed: fixed,
       market: market,
       quote: quote,
-      quoted: market + quote,
+      quoted: market + quote + fixed,
       seed: seed,
       missing: missing
     };
@@ -357,7 +359,7 @@ function Prices() {
     const lines = ['物品名,本服价格,来源,分类,技艺'];
     items.forEach(function (x) {
       const p = x.p;
-      const source = p.missing ? '缺价' : p.user ? '已校准' : p.market ? '云端' : p.quote ? '本服报价' : '示例';
+      const source = p.missing ? '缺价' : p.user ? '已校准' : p.fixed ? '固定价' : p.market ? '云端' : p.quote ? '本服报价' : '示例';
       lines.push([x.it.name, p.missing ? '' : p.v, source, categoryName(x.it.category), x.skName].join(','));
     });
     Taro.setClipboardData({ data: lines.join('\n') });
@@ -367,6 +369,7 @@ function Prices() {
   function sourceBadge(p) {
     if (p.missing) return { text: '缺价', cls: 'neg' };
     if (p.user) return { text: '已核', cls: 'stamp' };
+    if (p.fixed) return { text: '固定', cls: 'gold' };
     if (p.market) return { text: '云端', cls: 'info' };
     if (p.quote) return { text: '报价', cls: 'info' };
     return { text: '示例', cls: 'warn' };

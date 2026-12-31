@@ -1,4 +1,4 @@
-import { findRecipe, calcRecipe } from './engine';
+import { findRecipe, calcRecipe, shopPriceOf } from './engine';
 import { fmt, fmtInt } from './format';
 
 /**
@@ -30,11 +30,18 @@ export function computeBasket(state) {
 
     (calc.materials || []).forEach(function (m) {
       if (!matMap[m.itemId]) {
+        const shop = shopPriceOf(m.itemId, state);
+        const vendorSource = m.vendor
+          ? (m.vendorSource || '主城商店')
+          : (m.fixed && shop ? (m.fixedSource || shop.source) : '');
         matMap[m.itemId] = {
           itemId: m.itemId,
           name: m.name,
           unit: m.unit,
           missing: m.missing,
+          vendorSource: vendorSource,
+          fixed: !!m.fixed,
+          token: !!m.token,
           qty: 0,
           cost: 0
         };
@@ -62,7 +69,8 @@ export function computeBasket(state) {
 export function formatShoppingText(summary, serverName) {
   const lines = ['【' + (serverName || '本服') + ' · 今日交易行备料采购单】'];
   (summary.shoppingList || []).forEach(function (m) {
-    lines.push(m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）');
+    const tag = m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : '');
+    lines.push(m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag);
   });
   lines.push('合计精力：' + fmtInt(summary.totalEnergy) + ' · 预估净赚：+' + fmt(summary.totalProfit, 0) + ' 金');
   return lines.join('\n');

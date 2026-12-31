@@ -123,6 +123,79 @@ export function tierOf(id) {
   return DATA.tiers.find(function (t) { return t.id === Number(id); }) || DATA.tiers[0];
 }
 
+export function cleanOriginPrefix(origin, fallbackBase) {
+  const raw = String(origin || '').trim();
+  const stripped = raw.replace(/^(?:用户编辑\s*·\s*原：)+/, '').trim();
+  const fallback = String(fallbackBase || '示例').replace(/^(?:用户编辑\s*·\s*原：)+/, '').trim();
+  return '用户编辑 · 原：' + (stripped || fallback || '示例');
+}
+
+export function shopPriceOf(itemOrId, state) {
+  const item = (itemOrId && typeof itemOrId === 'object')
+    ? itemOrId
+    : (CANON[itemOrId] || findItem(state, itemOrId));
+  if (!item || item.token) return null;
+  const p = Number(item.shopPrice);
+  if (!(p > 0)) return null;
+  return { value: round(p, 2), source: item.vendorSource || '主城商店' };
+}
+
+export function defaultFixedPrices() {
+  const out = {};
+  const used = Object.create(null);
+  (DATA.recipes || []).forEach(function (r) {
+    if (!r || r.kind !== 'craft') return;
+    (r.materials || []).forEach(function (m) {
+      if (m && m.item) used[m.item] = true;
+    });
+  });
+  Object.keys(used).forEach(function (id) {
+    const shop = shopPriceOf(CANON[id]);
+    if (shop) {
+      out[id] = { v: shop.value, source: shop.source, default: true };
+    }
+  });
+  return out;
+}
+
+export function fixedPriceOf(state, itemId) {
+  const f = state && state.fixedPrices ? state.fixedPrices[itemId] : null;
+  const v = Number(f && typeof f === 'object' ? f.v : f);
+  if (!Number.isFinite(v) || !(v > 0)) return null;
+  return {
+    v: round(v, 2),
+    source: String((f && f.source) || '固定'),
+    default: !!(f && f.default),
+    updatedAt: Number(f && f.updatedAt) || 0
+  };
+}
+
+function normalizeRecipeEntry(r) {
+  const outputs = (Array.isArray(r.outputs) ? r.outputs : [])
+    .filter(function (o) { return o && o.item && num(o.qty) > 0; })
+    .map(function (o) {
+      const out = { item: o.item, qty: round(num(o.qty), 4) };
+      if (o.qtyMin != null && Number.isFinite(Number(o.qtyMin))) out.qtyMin = Number(o.qtyMin);
+      if (o.qtyMax != null && Number.isFinite(Number(o.qtyMax))) out.qtyMax = Number(o.qtyMax);
+      if (o.chance != null && Number.isFinite(Number(o.chance))) {
+        out.chance = round(Math.max(0, Math.min(1, Number(o.chance))), 6);
+      }
+      return out;
+    });
+  const materials = (Array.isArray(r.materials) ? r.materials : [])
+    .filter(function (m) { return m && m.item && num(m.qty) > 0; })
+    .map(function (m) { return { item: m.item, qty: round(num(m.qty), 4) }; });
+  return Object.assign({}, r, {
+    kind: r.kind === 'gather' ? 'gather' : 'craft',
+    level: num(r.level) || 1,
+    tier: num(r.tier) || 1,
+    energy: num(r.energy) || 1,
+    fee: num(r.fee),
+    outputs: outputs,
+    materials: materials
+  });
+}
+
 export function seedState() {
   return {
     schema: SCHEMA,
@@ -131,7 +204,9 @@ export function seedState() {
     servers: cloneServers(DATA.servers),
     items: cloneItems(DATA.items),
     recipes: cloneRecipes(DATA.recipes),
+    recipeEdits: {},
     prices: {},
+    fixedPrices: defaultFixedPrices(),
     stonePrices: {},
     stoneChances: {},
     stoneRecipeEdits: {},
@@ -223,30 +298,82 @@ export function normalize(saved) {
   if (!Array.isArray(state.servers) || !state.servers.length) state.servers = cloneServers(DATA.servers);
   if (!findServer(state, state.serverId)) state.serverId = state.servers[0].id;
 
-  if (saved && (saved.schema !== SCHEMA || saved.seedVersion !== DATA.meta.seedVersion)) {
-    const customItems = (saved.items || []).filter(function (i) { return i && i.custom; });
-    const customRecipes = (saved.recipes || []).filter(function (r) { return r && r.custom; });
-    state.items = cloneItems(DATA.items).concat(cloneItems(customItems));
-    state.recipes = cloneRecipes(DATA.recipes).concat(cloneRecipes(customRecipes));
-    state.schema = SCHEMA;
-    state.seedVersion = DATA.meta.seedVersion;
-    if (state.settings && state.settings.gatherEnergy === 20) state.settings.gatherEnergy = 40;
+  const rawEdits = saved && saved.recipeEdits && typeof saved.recipeEdits === 'object'
+    ? clone(saved.recipeEdits)
+    : {};
+  if (saved && Array.isArray(saved.recipes)) {
+    saved.recipes.forEach(function (r) {
+      if (!r || !r.id || r.custom) return;
+      if (String(r.origin || '').indexOf('用户编辑') === 0 && !rawEdits[r.id]) {
+        rawEdits[r.id] = clone(r);
+      }
+    });
   }
 
-  state.items = (state.items || []).filter(function (i) { return i && i.id && i.name; });
-  state.recipes = (state.recipes || []).filter(function (r) {
+  const customItems = saved && Array.isArray(saved.items)
+    ? saved.items.filter(function (i) { return i && i.custom; })
+    : [];
+  const customRecipes = saved && Array.isArray(saved.recipes)
+    ? saved.recipes.filter(function (r) { return r && r.custom; })
+    : [];
+
+  const canonRecipeById = Object.create(null);
+  (DATA.recipes || []).forEach(function (r) {
+    if (r && r.id) canonRecipeById[r.id] = r;
+  });
+
+  const cleanEdits = {};
+  Object.keys(rawEdits).forEach(function (id) {
+    const canon = canonRecipeById[id];
+    const raw = rawEdits[id];
+    if (!canon || !raw || typeof raw !== 'object') return;
+    const merged = normalizeRecipeEntry(Object.assign({}, clone(canon), clone(raw), {
+      id: canon.id,
+      custom: false,
+      origin: cleanOriginPrefix(raw.origin, canon.origin)
+    }));
+    if (merged.name && merged.outputs.length > 0) {
+      cleanEdits[id] = merged;
+    }
+  });
+  state.recipeEdits = cleanEdits;
+
+  if (saved && (saved.schema !== SCHEMA || saved.seedVersion !== DATA.meta.seedVersion)) {
+    if (state.settings && state.settings.gatherEnergy === 20) state.settings.gatherEnergy = 40;
+  }
+  state.schema = SCHEMA;
+  state.seedVersion = DATA.meta.seedVersion;
+
+  state.items = cloneItems(DATA.items).concat(cloneItems(customItems))
+    .filter(function (i) { return i && i.id && i.name; });
+
+  state.recipes = cloneRecipes(DATA.recipes).map(function (canon) {
+    return cleanEdits[canon.id] ? clone(cleanEdits[canon.id]) : canon;
+  }).concat(cloneRecipes(customRecipes)).filter(function (r) {
     return r && r.id && r.name && Array.isArray(r.outputs) && r.outputs.length;
-  }).map(function (r) {
-    return Object.assign({}, r, {
-      kind: r.kind === 'gather' ? 'gather' : 'craft',
-      level: num(r.level) || 1,
-      tier: num(r.tier) || 1,
-      energy: num(r.energy) || 1,
-      fee: num(r.fee),
-      outputs: r.outputs.filter(function (o) { return o && o.item && num(o.qty) > 0; }),
-      materials: (r.materials || []).filter(function (m) { return m && m.item && num(m.qty) > 0; })
+  }).map(normalizeRecipeEntry).filter(function (r) { return r.outputs.length > 0; });
+
+  // 固定价是用户数据：首次缺失时写入默认 40 种金币商店材料，之后不因目录升级重新写回用户删除项。
+  if (!saved || saved.fixedPrices == null || typeof saved.fixedPrices !== 'object') {
+    state.fixedPrices = defaultFixedPrices();
+  } else {
+    const validItemIds = Object.create(null);
+    state.items.forEach(function (i) { validItemIds[i.id] = true; });
+    const cleanFixed = {};
+    Object.keys(saved.fixedPrices).forEach(function (id) {
+      const f = saved.fixedPrices[id];
+      const v = round(f && typeof f === 'object' ? f.v : f, 2);
+      if (!Number.isFinite(v) || !(v > 0)) return;
+      if (!CANON[id] && !validItemIds[id]) return;
+      cleanFixed[id] = {
+        v: v,
+        source: String((f && f.source) || '手动'),
+        default: !!(f && f.default),
+        updatedAt: Number(f && f.updatedAt) || 0
+      };
     });
-  }).filter(function (r) { return r.outputs.length > 0; });
+    state.fixedPrices = cleanFixed;
+  }
 
   return state;
 }
@@ -307,8 +434,19 @@ export function priceOf(state, itemId, serverId) {
     };
   }
   const v = seedPrice(serverId, item);
-  const q = DATA.serverPrices && DATA.serverPrices[serverId] && DATA.serverPrices[serverId][item.id];
+  const q = item && DATA.serverPrices && DATA.serverPrices[serverId] && DATA.serverPrices[serverId][item.id];
   return { v: v, t: SEED_TS, user: false, seed: true, quote: q != null, missing: !(v > 0) };
+}
+
+export function priceForCalc(state, itemId, serverId) {
+  const f = fixedPriceOf(state, itemId);
+  if (f) {
+    return {
+      v: f.v, t: f.updatedAt || SEED_TS, user: false, seed: false,
+      missing: false, fixed: true, fixedSource: f.source, quote: false
+    };
+  }
+  return priceOf(state, itemId, serverId);
 }
 
 function outputQuantity(o, state, applyModifiers, critOverride) {
@@ -325,9 +463,29 @@ function outputQuantity(o, state, applyModifiers, critOverride) {
 }
 
 export function unitCost(state, itemId, opts, stack) {
+  opts = opts || {};
   const serverId = opts.serverId || state.serverId;
   const market = priceOf(state, itemId, serverId);
-  const base = { value: market.v, market: market.v, source: 'market', recipeId: null, missing: !(market.v > 0), seed: market.seed };
+  const fixed = fixedPriceOf(state, itemId);
+  if (fixed) {
+    return {
+      value: fixed.v, market: market.v, source: 'fixed', recipeId: null,
+      missing: false, seed: false, fixed: true, fixedSource: fixed.source
+    };
+  }
+  const marketBase = {
+    value: market.v, market: market.v, source: 'market', recipeId: null,
+    missing: !(market.v > 0), seed: market.seed, manual: !!market.user
+  };
+  const shop = shopPriceOf(itemId, state);
+  let base = marketBase;
+  if (shop && !market.user && (opts.basis !== 'min' || shop.value <= market.v || !(market.v > 0))) {
+    base = {
+      value: shop.value, market: market.v, source: 'vendor', recipeId: null,
+      missing: false, seed: false, vendor: true, vendorSource: shop.source,
+      shop: shop.value, manual: false
+    };
+  }
   if (opts.basis !== 'min') return base;
   stack = stack || [];
   if (stack.indexOf(itemId) !== -1) return base;
@@ -346,7 +504,7 @@ export function unitCost(state, itemId, opts, stack) {
       best = { value: unit, market: market.v, source: 'craft', recipeId: r.id, missing: false, seed: false };
     }
   });
-  if (best && (market.v <= 0 || best.value < market.v - 1e-9)) return best;
+  if (best && (base.value <= 0 || best.value < base.value - 1e-9)) return best;
   return base;
 }
 
@@ -367,7 +525,11 @@ export function calcRecipe(state, recipe, opts, stack) {
       materials.push({
         itemId: m.item, name: item ? item.name : m.item, qty: m.qty,
         unit: uc.value, sub: sub, market: uc.market,
-        source: uc.source, recipeId: uc.recipeId, missing: uc.missing, seed: uc.seed
+        source: uc.source, recipeId: uc.recipeId, missing: uc.missing, seed: uc.seed,
+        vendor: !!uc.vendor, vendorSource: uc.vendorSource || null,
+        token: !!(item && item.token),
+        fixed: !!uc.fixed, fixedSource: uc.fixedSource || null,
+        shop: uc.shop != null ? uc.shop : null, manual: !!uc.manual
       });
     });
   }
@@ -381,7 +543,7 @@ export function calcRecipe(state, recipe, opts, stack) {
   let emptyBook = false;
   (recipe.outputs || []).forEach(function (o, idx) {
     const item = findItem(state, o.item);
-    const p = priceOf(state, o.item, serverId);
+    const p = priceForCalc(state, o.item, serverId);
     const output = outputQuantity(o, state, !isGather, opts.critRate);
     const output0 = outputQuantity(o, state, !isGather, 0);
     const sub = p.v * output.expectedQty;
@@ -390,8 +552,13 @@ export function calcRecipe(state, recipe, opts, stack) {
     outputValueGross += sub;
     outputValueGross0 += sub0;
     if (missing) missingOutputs++;
-    if (!isGather && idx === 0 && isEmptyBookQuote(p, circ)) emptyBook = true;
-    outputs.push({ itemId: o.item, name: item ? item.name : o.item, ...output, qtyMin: o.qtyMin, qtyMax: o.qtyMax, unit: p.v, sub: sub, missing: missing, seed: p.seed });
+    if (!isGather && idx === 0 && !p.fixed && isEmptyBookQuote(p, circ)) emptyBook = true;
+    outputs.push({
+      itemId: o.item, name: item ? item.name : o.item, ...output,
+      qtyMin: o.qtyMin, qtyMax: o.qtyMax, unit: p.v, sub: sub,
+      missing: missing, seed: p.seed,
+      fixed: !!p.fixed, fixedSource: p.fixedSource || null, manual: !!p.user
+    });
   });
   const energy = num(recipe.energy);
   const rawTaxRate = Number(state.settings && state.settings.taxRate);
@@ -499,10 +666,11 @@ export function statsOf(state, serverId) {
   serverId = serverId || state.serverId;
   let bucket = state && typeof state === 'object' ? statsCache.get(state) : null;
   if (bucket && bucket[serverId]) return bucket[serverId];
-  let user = 0, market = 0, quote = 0, seed = 0, missing = 0;
+  let user = 0, fixed = 0, market = 0, quote = 0, seed = 0, missing = 0;
   state.items.forEach(function (i) {
-    const p = priceOf(state, i.id, serverId);
+    const p = priceForCalc(state, i.id, serverId);
     if (p.user) user++;
+    else if (p.fixed) fixed++;
     else if (p.market) market++;
     // 包内 serverPrices 是 JX3BOX 本服报价；不能再算成「示例价」。
     else if (p.quote) quote++;
@@ -510,8 +678,8 @@ export function statsOf(state, serverId) {
     else missing++;
   });
   const res = {
-    total: state.items.length, user: user, market: market, quote: quote,
-    quoted: market + quote, seed: seed, missing: missing,
+    total: state.items.length, user: user, fixed: fixed, market: market, quote: quote,
+    quoted: market + quote + fixed, seed: seed, missing: missing,
     calibrated: state.items.length ? user / state.items.length : 0
   };
   if (state && typeof state === 'object') {

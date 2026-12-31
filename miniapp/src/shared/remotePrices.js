@@ -10,8 +10,25 @@ import {
   CLOUD_ENV, PRICE_COLLECTION, PRICE_DOC_ID, PRICE_TTL_MS, isCloudConfigured
 } from './cloudConfig';
 
+const LAST_CHECK_KEY = 'jx3-mp-price-checked-at';
+
 let inited = false;
 let inflight = null;
+
+function readLastCheckedAt(currentState) {
+  const metaTs = Number(currentState && currentState.marketMeta && currentState.marketMeta.fetchedAt) || 0;
+  let storedTs = 0;
+  try {
+    storedTs = Number(Taro.getStorageSync(LAST_CHECK_KEY)) || 0;
+  } catch (e) { /* ignore */ }
+  return Math.max(metaTs, storedTs);
+}
+
+function writeLastCheckedAt(ts) {
+  try {
+    Taro.setStorageSync(LAST_CHECK_KEY, Number(ts) || Date.now());
+  } catch (e) { /* ignore */ }
+}
 
 function initCloud() {
   if (inited) return;
@@ -100,6 +117,7 @@ async function run(actions) {
   // 等下一次价格机器人写入更新的 priceUpdatedAt 后再自动生效。
   const catalogAt = Date.parse((DATA.meta && DATA.meta.priceUpdatedAt) || '');
   const stale = Number.isFinite(catalogAt) && catalogAt > 0 && priceAt < catalogAt;
+  writeLastCheckedAt(Date.now());
   if (stale) {
     return {
       ok: true,
@@ -136,8 +154,9 @@ export function syncRemotePrices(actions, force, currentState) {
   }
 
   const meta = currentState && currentState.marketMeta;
-  if (!force && meta && meta.fetchedAt && Date.now() - meta.fetchedAt < PRICE_TTL_MS) {
-    return Promise.resolve({ ok: true, cached: true, updatedAt: meta.priceUpdatedAt });
+  const lastChecked = readLastCheckedAt(currentState);
+  if (!force && lastChecked > 0 && Date.now() - lastChecked < PRICE_TTL_MS) {
+    return Promise.resolve({ ok: true, cached: true, updatedAt: meta && meta.priceUpdatedAt });
   }
   if (inflight) return inflight;
 

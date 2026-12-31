@@ -13,7 +13,7 @@ import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { findServer } from '../../shared/engine';
 import {
-  STONE_LEVELS, stonePrice, stoneSummary, stoneLevelInfo, stoneTaxRate
+  STONE_LEVELS, stonePrice, stoneSummary, stoneLevelInfo, stoneTaxRate, jackpotExpectedProfit
 } from '../../shared/stones';
 import { fmt, fmtInt, fmtPct } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
@@ -33,8 +33,8 @@ function Stones() {
   const [mode, setMode] = useState('profit');
   const [viewLvl, setViewLvl] = useState(Number.isInteger(initLvl) && initLvl >= 1 && initLvl <= 8 ? initLvl : 6);
   const [strikeMode, setStrikeMode] = useState('luck7');
-  const [simRate7, setSimRate7] = useState(48);
-  const [simRate8, setSimRate8] = useState(35);
+  const [dragRate7, setDragRate7] = useState(null);
+  const [dragRate8, setDragRate8] = useState(null);
   const [burstTick, setBurstTick] = useState(0);
   const [lastLog, setLastLog] = useState(null);
   const [sessionProfit, setSessionProfit] = useState(0);
@@ -67,18 +67,42 @@ function Stones() {
       const gold = summary.all.filter(function (r) { return r.method === '最低金币'; });
       return gold.length ? gold : [3, 4, 5, 6].map(function (l) { return summary.best[l]; }).filter(Boolean);
     }
+    if (mode === 'jackpot') {
+      return summary.all.filter(function (r) { return r.target >= 7; });
+    }
     return [3, 4, 5, 6].map(function (l) { return summary.best[l]; }).filter(Boolean);
   }, [summary, mode]);
 
+  const storedRate7 = useMemo(function () {
+    const ch = state.stoneChances && state.stoneChances.jack_7 && state.stoneChances.jack_7['7'];
+    if (ch != null && Number.isFinite(Number(ch))) return Math.max(10, Math.min(80, Math.round(Number(ch) * 100)));
+    if (summary.be7 && summary.be7.targetChance > 0) return Math.max(10, Math.min(80, Math.round(summary.be7.targetChance * 100)));
+    return 48;
+  }, [state.stoneChances, summary.be7]);
+  const storedRate8 = useMemo(function () {
+    const ch = state.stoneChances && state.stoneChances.jack_8 && state.stoneChances.jack_8['8'];
+    if (ch != null && Number.isFinite(Number(ch))) return Math.max(10, Math.min(80, Math.round(Number(ch) * 100)));
+    if (summary.be8 && summary.be8.targetChance > 0) return Math.max(10, Math.min(80, Math.round(summary.be8.targetChance * 100)));
+    return 35;
+  }, [state.stoneChances, summary.be8]);
+
+  const simRate7 = dragRate7 != null ? dragRate7 : storedRate7;
+  const simRate8 = dragRate8 != null ? dragRate8 : storedRate8;
+
   const be7p = summary.be7 && summary.be7.breakEven ? summary.be7.breakEven.p : null;
   const be8p = summary.be8 && summary.be8.breakEven ? summary.be8.breakEven.p : null;
+  const net6 = stonePrice(state, state.serverId, 6).v * (1 - tax);
   const net7 = (summary.be7 && summary.be7.targetNet) || stonePrice(state, state.serverId, 7).v * (1 - tax);
-  const cost7 = (summary.be7 && summary.be7.cost) || (stonePrice(state, state.serverId, 6).v * 6 + 1200);
+  const cost7 = (summary.be7 && summary.be7.cost) || (stonePrice(state, state.serverId, 6).v * 4);
   const net8 = (summary.be8 && summary.be8.targetNet) || stonePrice(state, state.serverId, 8).v * (1 - tax);
-  const cost8 = (summary.be8 && summary.be8.cost) || (stonePrice(state, state.serverId, 6).v * 18 + 3600);
+  const cost8 = (summary.be8 && summary.be8.cost) || (stonePrice(state, state.serverId, 6).v * 15);
 
-  const ev7 = (simRate7 / 100) * net7 - cost7;
-  const ev8 = (simRate8 / 100) * net8 - cost8;
+  const ev7 = summary.be7
+    ? jackpotExpectedProfit(state, state.serverId, summary.be7, simRate7 / 100)
+    : ((simRate7 / 100) * net7 + (1 - simRate7 / 100) * net6 - cost7);
+  const ev8 = summary.be8
+    ? jackpotExpectedProfit(state, state.serverId, summary.be8, simRate8 / 100)
+    : ((simRate8 / 100) * net8 + (1 - simRate8 / 100) * net6 - cost8);
 
   const be7Pos = be7p != null ? clampPct(((be7p * 100 - 10) / 70) * 100) : 45;
   const sim7Pos = clampPct(((simRate7 - 10) / 70) * 100);
@@ -99,14 +123,17 @@ function Stones() {
       text = '成功合成 ' + best.target + ' 级！净赚 +' + fmtInt(delta) + ' 金';
     } else {
       const is7 = strikeMode !== 'luck8';
+      const evRow = is7 ? summary.be7 : summary.be8;
       const rate = (is7 ? simRate7 : simRate8) / 100;
       const cost = is7 ? cost7 : cost8;
       const net = is7 ? net7 : net8;
+      const primaryNet = (evRow && evRow.primaryNet) || net6;
+      const primaryLvl = (evRow && evRow.primary) || 6;
       win = Math.random() < rate;
-      delta = win ? (net - cost) : -cost;
+      delta = win ? (net - cost) : (primaryNet - cost);
       text = win
-        ? '剥出' + (is7 ? '七' : '八') + '级五行石！净赚 +' + fmtInt(delta) + ' 金'
-        : '未出' + (is7 ? '七' : '八') + '级五行石 · 损耗 ' + fmtInt(cost) + ' 金';
+        ? '跳出' + (is7 ? '七' : '八') + '级五行石！净赚 ' + (delta >= 0 ? '+' : '') + fmtInt(delta) + ' 金'
+        : '未跳' + (is7 ? '七' : '八') + '级（保底' + primaryLvl + '级）· 净亏 ' + fmtInt(Math.abs(delta)) + ' 金';
     }
     vibrate(win ? 'heavy' : 'medium', hapticsOn);
     setSessionProfit(function (p) { return p + delta; });
@@ -125,7 +152,7 @@ function Stones() {
     const server = findServer(state, state.serverId) || { name: '本服' };
     const title = best
       ? '【' + server.name + '】五行石合 ' + best.target + ' 级最赚 · ' + fmt(best.perEnergyTarget, 2) + ' 金/精力'
-      : '【' + server.name + '】五行石精炼收益与 7/8 级装备剥离概率测算';
+      : '【' + server.name + '】五行石精炼收益与 7/8 级跳级概率测算';
     return {
       title: title,
       path: buildPath('/pages/stones/index', { server: state.serverId, lvl: viewLvl })
@@ -200,8 +227,8 @@ function Stones() {
             <View style={{ marginTop: '14rpx', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8rpx', flexWrap: 'wrap' }}>
               <View style={{ display: 'flex', alignItems: 'center', gap: '6rpx', flexWrap: 'wrap' }}>
                 {[
-                  { id: 'luck7', t: '剥7' },
-                  { id: 'luck8', t: '剥8' },
+                  { id: 'luck7', t: '跳7' },
+                  { id: 'luck8', t: '跳8' },
                   { id: 'merge', t: '合' + (best ? best.target : 6) }
                 ].map(function (m) {
                   const on = strikeMode === m.id;
@@ -273,14 +300,16 @@ function Stones() {
         })}
       </View>
 
-      {/* 7/8 级装备剥离盈亏模拟 */}
+      {/* 7/8 级跳级精炼盈亏模拟 */}
       <View className='v5-sec-h'>
-        <Text className='v5-sec-t'>7 / 8 级装备剥离盈亏线</Text>
+        <Text className='v5-sec-t'>7 / 8 级跳级精炼盈亏线</Text>
       </View>
       <View className='v5-card-featured'>
         <View>
           <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '25rpx', fontWeight: 800 }}>
-            <Text>剥离七级（保本 {be7p == null ? '—' : fmtPct(be7p, 1)}）</Text>
+            <Text onClick={function () { if (summary.be7) openFormula(summary.be7.recipe.id); }}>
+              跳级七级（保本 {be7p == null ? '—' : fmtPct(be7p, 1)}）
+            </Text>
             <Text className={'v5-num ' + (ev7 >= 0 ? 'v5-pos' : 'v5-neg')}>
               {simRate7}% → {ev7 >= 0 ? '+' : ''}{fmtInt(ev7)} 金
             </Text>
@@ -309,14 +338,20 @@ function Stones() {
             activeColor={meta.primary}
             backgroundColor={sliderTrackBg}
             blockSize={18}
-            onChanging={function (e) { setSimRate7(Number(e.detail.value)); }}
-            onChange={function (e) { setSimRate7(Number(e.detail.value)); }}
+            onChanging={function (e) { setDragRate7(Number(e.detail.value)); }}
+            onChange={function (e) {
+              const v = Number(e.detail.value);
+              setDragRate7(null);
+              actions.setStoneChance('jack_7', 7, v / 100);
+            }}
           />
         </View>
 
         <View style={{ marginTop: '14rpx' }}>
           <View style={{ display: 'flex', justifyContent: 'space-between', fontSize: '25rpx', fontWeight: 800 }}>
-            <Text>剥离八级（保本 {be8p == null ? '—' : fmtPct(be8p, 1)}）</Text>
+            <Text onClick={function () { if (summary.be8) openFormula(summary.be8.recipe.id); }}>
+              跳级八级（保本 {be8p == null ? '—' : fmtPct(be8p, 1)}）
+            </Text>
             <Text className={'v5-num ' + (ev8 >= 0 ? 'v5-pos' : 'v5-neg')}>
               {simRate8}% → {ev8 >= 0 ? '+' : ''}{fmtInt(ev8)} 金
             </Text>
@@ -345,8 +380,12 @@ function Stones() {
             activeColor={meta.primary}
             backgroundColor={sliderTrackBg}
             blockSize={18}
-            onChanging={function (e) { setSimRate8(Number(e.detail.value)); }}
-            onChange={function (e) { setSimRate8(Number(e.detail.value)); }}
+            onChanging={function (e) { setDragRate8(Number(e.detail.value)); }}
+            onChange={function (e) {
+              const v = Number(e.detail.value);
+              setDragRate8(null);
+              actions.setStoneChance('jack_8', 8, v / 100);
+            }}
           />
         </View>
       </View>
@@ -360,23 +399,30 @@ function Stones() {
         options={[
           { value: 'profit', label: '最赚精力' },
           { value: 'fast', label: '快速合成' },
-          { value: 'gold', label: '最低金币' }
+          { value: 'gold', label: '最低金币' },
+          { value: 'jackpot', label: '跳级精炼' }
         ]}
         onChange={setMode}
       />
       <View className='v5-card' style={{ marginTop: '14rpx', padding: '8rpx 22rpx' }}>
         {levels.map(function (r) {
           const info = stoneLevelInfo(r.target);
+          const hasRate = Number.isFinite(r.costPerTarget) && r.targetChance > 0;
+          const title = mode === 'jackpot' ? (r.recipe.name || (r.method + ' · ' + r.target + ' 级')) : (r.method + ' · ' + r.target + ' 级');
+          const desc = hasRate
+            ? ('成本 ' + fmt(r.costPerTarget, 2) + ' 金 · ' + fmtInt(r.energyPerTarget) + ' 精力' + (r.target >= 7 ? (' · 爆率 ' + fmtPct(r.targetChance, 0)) : ''))
+            : ('单次投入 ' + fmt(r.cost, 2) + ' 金 · 保本 ' + (r.breakEven && r.breakEven.valid ? fmtPct(r.breakEven.p, 1) : '—'));
+          const hasMetric = hasRate && r.perEnergyTarget != null && Number.isFinite(r.perEnergyTarget);
           return (
             <View className='v5-row v5-press' key={r.key || r.recipe.id} onClick={function () { openFormula(r.recipe.id); }}>
               <View className='v5-gem-hex v5-num' style={{ background: info.color, flexShrink: 0 }}>{r.target}</View>
               <View className='v5-row-main'>
-                <Text className='v5-row-nm'>{r.method} · {r.target} 级</Text>
-                <Text className='v5-row-ds'>成本 {fmt(r.costPerTarget, 2)} 金 · {fmtInt(r.energyPerTarget)} 精力</Text>
+                <Text className='v5-row-nm'>{title}</Text>
+                <Text className='v5-row-ds'>{desc}</Text>
               </View>
               <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx', flexShrink: 0 }}>
-                <Text className={'v5-num ' + (r.perEnergyTarget >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '28rpx', fontWeight: 900 }}>
-                  {fmt(r.perEnergyTarget, 2)}
+                <Text className={'v5-num ' + (!hasMetric ? '' : (r.perEnergyTarget >= 0 ? 'v5-pos' : 'v5-neg'))} style={{ fontSize: hasMetric ? '28rpx' : '24rpx', fontWeight: 900, color: hasMetric ? undefined : 'var(--ink-3)' }}>
+                  {hasMetric ? fmt(r.perEnergyTarget, 2) : '设概率'}
                 </Text>
                 <Text style={{ fontSize: '28rpx', fontWeight: 900, color: 'var(--primary-ink)' }}>›</Text>
               </View>

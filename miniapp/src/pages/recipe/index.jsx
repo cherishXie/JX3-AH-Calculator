@@ -12,7 +12,7 @@ import ItemPicker from '../../components/ItemPicker';
 import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, findItem, findRecipe, findServer, calcRecipe, priceOf, skillOf, tierOf } from '../../shared/engine';
-import { fmt, fmtInt, fmtPct, fmtSigned, compareZh } from '../../shared/format';
+import { fmt, fmtInt, fmtPct, fmtSigned, compareZh, round } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
@@ -26,8 +26,19 @@ function makeDraft(state, skillId, recipe) {
       id: recipe.id, kind: recipe.kind, skillId: recipe.skillId, name: recipe.name,
       level: recipe.level, tier: recipe.tier, energy: recipe.energy, fee: recipe.fee || 0,
       note: recipe.note || '',
-      outputs: recipe.outputs.map(function (o) { return { item: o.item, qty: o.qty, chance: o.chance == null ? 1 : o.chance, newName: '' }; }),
-      materials: (recipe.materials || []).map(function (m) { return { item: m.item, qty: m.qty, newName: '' }; }),
+      outputs: recipe.outputs.map(function (o) {
+        const c = o.chance == null ? 1 : Number(o.chance);
+        return {
+          item: o.item,
+          qty: String(o.qty),
+          origQty: Number(o.qty),
+          qtyMin: o.qtyMin,
+          qtyMax: o.qtyMax,
+          chancePct: String(round(c * 100, 2)),
+          newName: ''
+        };
+      }),
+      materials: (recipe.materials || []).map(function (m) { return { item: m.item, qty: String(m.qty), newName: '' }; }),
       custom: recipe.custom
     };
   }
@@ -37,8 +48,8 @@ function makeDraft(state, skillId, recipe) {
     level: 1, tier: 1,
     energy: sk.type === 'gather' ? state.settings.gatherEnergy : state.settings.craftEnergy,
     fee: 0, note: '',
-    outputs: [{ item: '', qty: 1, newName: '' }],
-    materials: sk.type === 'gather' ? [] : [{ item: '', qty: 1, newName: '' }],
+    outputs: [{ item: '', qty: '1', chancePct: '100', newName: '' }],
+    materials: sk.type === 'gather' ? [] : [{ item: '', qty: '1', newName: '' }],
     custom: true
   };
 }
@@ -151,6 +162,8 @@ function Recipe() {
       if (!o.item) errs.push('产物 ' + (i + 1) + ' 未选择物品');
       if (o.item === '__new__' && !String(o.newName || '').trim()) errs.push('产物 ' + (i + 1) + ' 需要新物品名');
       if (!(Number(o.qty) > 0)) errs.push('产物 ' + (i + 1) + ' 数量需大于 0');
+      const cp = o.chancePct === '' || o.chancePct == null ? 100 : Number(o.chancePct);
+      if (!Number.isFinite(cp) || cp <= 0 || cp > 100) errs.push('产物 ' + (i + 1) + ' 掉率需在 0–100% 之间');
     });
     if (d.kind === 'craft') {
       if (!d.materials.length) errs.push('制造配方至少需要一种材料');
@@ -186,7 +199,15 @@ function Recipe() {
       return;
     }
     const outputs = draft.outputs.map(function (o) {
-      return { item: resolveNew(o, 'product'), qty: Math.max(1, Math.round(Number(o.qty) || 1)), chance: o.chance == null ? 1 : Math.max(0, Math.min(1, Number(o.chance))) };
+      const numQty = round(Number(o.qty), 4);
+      const cp = o.chancePct === '' || o.chancePct == null ? 100 : Number(o.chancePct);
+      const chance = round(Math.max(0.0001, Math.min(1, cp / 100)), 6);
+      const out = { item: resolveNew(o, 'product'), qty: numQty, chance: chance };
+      if (o.qtyMin != null && o.qtyMax != null && Number.isFinite(o.origQty) && Math.abs(numQty - o.origQty) < 1e-6) {
+        out.qtyMin = o.qtyMin;
+        out.qtyMax = o.qtyMax;
+      }
+      return out;
     });
     const materials = draft.kind === 'craft' ? draft.materials.map(function (m) {
       return { item: resolveNew(m, 'material'), qty: Math.max(1, Math.round(Number(m.qty) || 1)) };
@@ -354,7 +375,7 @@ function Recipe() {
 
           <View className='v5-sec-h' style={{ margin: '20rpx 0 12rpx' }}>
             <Text className='v5-sec-t'>{draft.kind === 'gather' ? '单次产出' : '产物'}</Text>
-            <View className='v5-act-pill v5-press' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: 1, newName: '' }]) })); }}>
+            <View className='v5-act-pill v5-press' onClick={function () { setDraft(Object.assign({}, draft, { outputs: draft.outputs.concat([{ item: '', qty: '1', chancePct: '100', newName: '' }]) })); }}>
               <Text className='v5-unskew'>＋ 添加</Text>
             </View>
           </View>
@@ -372,8 +393,11 @@ function Recipe() {
                     placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { newName: e.detail.value }); }} />
                 ) : null}
                 <View className='item-line mt'>
-                  <Input className='input input-sm flex1' type='number' value={String(o.qty)} placeholder='数量'
+                  <Input className='input input-sm flex1' type='digit' value={String(o.qty)} placeholder='数量（支持小数）'
                     placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { qty: e.detail.value }); }} />
+                  <Input className='input input-sm ml' style={{ width: '150rpx' }} type='digit' value={String(o.chancePct == null ? '100' : o.chancePct)} placeholder='掉率%'
+                    placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateOutput(i, { chancePct: e.detail.value }); }} />
+                  <Text style={{ marginLeft: '6rpx', fontSize: '24rpx', fontWeight: 800, color: 'var(--ink-2)' }}>%</Text>
                   <View className='del v5-press' onClick={function () {
                     if (draft.outputs.length <= 1) { Taro.showToast({ title: '至少保留一个产物', icon: 'none' }); return; }
                     setDraft(Object.assign({}, draft, { outputs: draft.outputs.filter(function (_, j) { return j !== i; }) }));
@@ -632,10 +656,24 @@ function Recipe() {
         <Text className='v5-sec-t'>产物与挂单售价</Text>
       </View>
       <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
-        {calc.outputs.map(function (o) {
+        {calc.outputs.map(function (o, idx) {
           const starred = isFavorited(state, favKeyOf('item', o.itemId));
+          const hasRange = o.qtyMin != null && o.qtyMax != null && o.qtyMax > o.qtyMin;
+          const hasChance = o.chance != null && o.chance < 0.999;
+          const nominalBatch = o.qty * (hasChance ? o.chance : 1) * batch;
+          const titleQty = batch === 1 && hasRange
+            ? (o.qtyMin + '~' + o.qtyMax + '（均 ' + fmt(o.qty, 1) + '）')
+            : hasChance
+              ? (fmt(nominalBatch, o.chance < 0.1 ? 2 : 1) + '（掉率 ' + fmtPct(o.chance, o.chance < 0.1 ? 1 : 0) + '）')
+              : fmt(nominalBatch, Number.isInteger(nominalBatch) ? 0 : 1);
+          const subParts = [];
+          if (recipe.kind === 'craft' || hasChance) {
+            subParts.push('期望 ×' + fmt(o.expectedQty * batch, 2));
+          }
+          if (o.fixed) subParts.push('固定价');
+          subParts.push('扣 ' + fmtPct(state.settings.taxRate, 0) + ' 交易税');
           return (
-            <View className='v5-row' key={o.itemId}>
+            <View className='v5-row' key={o.itemId + idx}>
               <View
                 className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
                 onClick={function () { toggleItemStar(o.itemId, o.name); }}
@@ -645,8 +683,8 @@ function Recipe() {
                 </View>
               </View>
               <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', o.itemId)); }}>
-                <Text className='v5-row-nm'>{o.name} ×{fmt(o.qty * batch, 1)}</Text>
-                <Text className='v5-row-ds'>扣 {fmtPct(state.settings.taxRate, 0)} 交易税</Text>
+                <Text className='v5-row-nm'>{o.name} ×{titleQty}</Text>
+                <Text className='v5-row-ds'>{subParts.join(' · ')}</Text>
               </View>
               <View
                 className={'v5-price-pill v5-press' + (o.missing ? ' missing' : '')}
@@ -674,8 +712,16 @@ function Recipe() {
           </View>
           <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
             {calc.materials.map(function (m, i) {
-              const p = priceOf(state, m.itemId, state.serverId);
               const starred = isFavorited(state, favKeyOf('item', m.itemId));
+              const srcTag = m.fixed
+                ? ('固定·' + (m.fixedSource || '商店') + ' · ')
+                : m.vendor
+                  ? ((m.vendorSource || '商店') + ' · ')
+                  : m.token
+                    ? '代币商店 · '
+                    : m.source === 'craft'
+                      ? '自产成本 · '
+                      : '';
               return (
                 <View className='v5-row' key={m.itemId + i}>
                   <View
@@ -688,14 +734,14 @@ function Recipe() {
                   </View>
                   <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', m.itemId)); }}>
                     <Text className='v5-row-nm'>{m.name} ×{fmtInt(m.qty * batch)}</Text>
-                    <Text className='v5-row-ds'>小计 {fmt(m.sub * batch, 2)} 金 · 占 {Math.round((m.sub / totalParts) * 100)}%</Text>
+                    <Text className='v5-row-ds'>{srcTag}小计 {fmt(m.sub * batch, 2)} 金 · 占 {Math.round((m.sub / totalParts) * 100)}%</Text>
                   </View>
                   <View
-                    className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
+                    className={'v5-price-pill v5-press' + (m.missing ? ' missing' : '')}
                     onClick={function () { setKpTarget({ kind: 'item', id: m.itemId, name: m.name }); }}
                   >
                     <View className='v5-unskew'>
-                      <Text>{p.missing ? '缺价' : fmt(p.v, 2)}</Text>
+                      <Text>{m.missing ? '缺价' : fmt(m.unit, 2)}</Text>
                       <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
                     </View>
                   </View>

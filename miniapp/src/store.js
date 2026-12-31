@@ -2,7 +2,8 @@
 import Taro from '@tarojs/taro';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
-  DATA, seedState, normalize, priceOf, rowsOf, statsOf, simulate,
+  DATA, SCHEMA, seedState, normalize, priceOf, priceForCalc, fixedPriceOf,
+  shopPriceOf, defaultFixedPrices, cleanOriginPrefix, rowsOf, statsOf, simulate,
   median, avg, filterRows, sortRows, serverSpreads, findServer, findRecipe, findItem,
   clone
 } from './shared/engine';
@@ -70,6 +71,8 @@ function shallowCloneState(s) {
     checkedMats: Object.assign({}, s.checkedMats || {}),
     favorites: shallowCopyBuckets(s.favorites),
     prices: shallowCopyBuckets(s.prices),
+    fixedPrices: shallowCopyBuckets(s.fixedPrices),
+    recipeEdits: shallowCopyBuckets(s.recipeEdits),
     stonePrices: shallowCopyBuckets(s.stonePrices),
     stoneChances: shallowCopyBuckets(s.stoneChances),
     stoneRecipeEdits: Object.assign({}, s.stoneRecipeEdits || {}),
@@ -81,14 +84,13 @@ function shallowCloneState(s) {
 
 export function buildPersistedState(s) {
   if (!s || typeof s !== 'object') return s;
-  const hasCustomItems = Array.isArray(s.items) && s.items.some(function (i) { return i && i.custom; });
-  const hasEditedRecipes = Array.isArray(s.recipes) && s.recipes.some(function (r) {
-    return r && (r.custom || String(r.origin || '').indexOf('用户编辑') === 0);
-  });
-  if (hasCustomItems && hasEditedRecipes) return s;
   const copy = Object.assign({}, s);
-  if (!hasCustomItems) delete copy.items;
-  if (!hasEditedRecipes) delete copy.recipes;
+  const customItems = Array.isArray(s.items) ? s.items.filter(function (i) { return i && i.custom; }) : [];
+  const customRecipes = Array.isArray(s.recipes) ? s.recipes.filter(function (r) { return r && r.custom; }) : [];
+  if (customItems.length) copy.items = customItems;
+  else delete copy.items;
+  if (customRecipes.length) copy.recipes = customRecipes;
+  else delete copy.recipes;
   return copy;
 }
 
@@ -106,6 +108,18 @@ function writeStorageNow() {
   } catch (e) {
     // 小程序存储空间/权限异常时保持内存态
   }
+}
+
+export function flushPersist() {
+  if (!persistTimer) return false;
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  try {
+    Taro.setStorageSync(KEY, buildPersistedState(state));
+  } catch (e) {
+    // 小程序存储空间/权限异常时保持内存态
+  }
+  return true;
 }
 
 function persist() {
@@ -428,8 +442,66 @@ export const actions = {
     return !!on;
   },
 
+  setFixedPrice: function (itemId, value, source) {
+    if (!findItem(state, itemId)) return false;
+    const n = round(Number(value), 2);
+    if (!Number.isFinite(n) || !(n > 0)) return false;
+    commit(function (s) {
+      if (!s.fixedPrices || typeof s.fixedPrices !== 'object') s.fixedPrices = {};
+      s.fixedPrices[itemId] = {
+        v: n,
+        source: String(source || '手动'),
+        default: false,
+        updatedAt: Date.now()
+      };
+    });
+    return true;
+  },
+
+  removeFixedPrice: function (itemId) {
+    if (!state.fixedPrices || !state.fixedPrices[itemId]) return false;
+    commit(function (s) {
+      if (s.fixedPrices) delete s.fixedPrices[itemId];
+    });
+    return true;
+  },
+
+  toggleFixedPrice: function (itemId, enabled) {
+    if (!enabled) return actions.removeFixedPrice(itemId);
+    if (fixedPriceOf(state, itemId)) return true;
+    if (!findItem(state, itemId)) return false;
+    const p = priceOf(state, itemId, state.serverId);
+    const shop = p.user ? null : shopPriceOf(itemId, state);
+    const v = shop ? shop.value : p.v;
+    return actions.setFixedPrice(itemId, v, shop ? shop.source : '手动');
+  },
+
+  resetFixedPrices: function () {
+    commit(function (s) {
+      s.fixedPrices = defaultFixedPrices();
+    });
+    return true;
+  },
+
+  restoreItemPrice: function (itemId, serverId) {
+    serverId = serverId || state.serverId;
+    const defaults = defaultFixedPrices();
+    commit(function (s) {
+      if (s.prices && s.prices[serverId]) delete s.prices[serverId][itemId];
+      if (!s.fixedPrices || typeof s.fixedPrices !== 'object') s.fixedPrices = {};
+      if (defaults[itemId]) s.fixedPrices[itemId] = Object.assign({}, defaults[itemId]);
+      else delete s.fixedPrices[itemId];
+    });
+    return true;
+  },
+
   setPrice: function (itemId, value, serverId) {
     serverId = serverId || state.serverId;
+    // 固定价物品的手动校正写回固定价表，不动本服行情价。
+    if (fixedPriceOf(state, itemId)) {
+      if (value === '' || value == null) return actions.removeFixedPrice(itemId);
+      return actions.setFixedPrice(itemId, value, '手动');
+    }
     if (value === '' || value == null) {
       commit(function (s) {
         if (s.prices[serverId]) delete s.prices[serverId][itemId];
@@ -447,6 +519,10 @@ export const actions = {
 
   clearPrice: function (itemId, serverId) {
     serverId = serverId || state.serverId;
+    if (fixedPriceOf(state, itemId)) {
+      actions.removeFixedPrice(itemId);
+      return;
+    }
     commit(function (s) {
       if (s.prices[serverId]) delete s.prices[serverId][itemId];
     });
@@ -624,12 +700,21 @@ export const actions = {
       const idx = recipe.id ? s.recipes.findIndex(function (r) { return r.id === recipe.id; }) : -1;
       if (idx >= 0) {
         const old = s.recipes[idx];
+        const canon = !old.custom ? DATA_RECIPES.find(function (r) { return r.id === old.id; }) : null;
+        const origin = old.custom
+          ? (old.origin || '自定义配方')
+          : cleanOriginPrefix(old.origin, canon && canon.origin);
         saved = Object.assign({}, recipe, {
-          custom: old.custom,
+          id: old.id,
+          custom: !!old.custom,
           verified: false,
-          origin: '用户编辑 · 原：' + (old.origin || '示例')
+          origin: origin
         });
         s.recipes[idx] = saved;
+        if (!old.custom) {
+          if (!s.recipeEdits || typeof s.recipeEdits !== 'object') s.recipeEdits = {};
+          s.recipeEdits[saved.id] = clone(saved);
+        }
       } else {
         const id = 'c_recipe_' + (s.seq.recipe++);
         saved = Object.assign({}, recipe, {
@@ -649,6 +734,7 @@ export const actions = {
     if (!r || !r.custom) return false;
     commit(function (s) {
       s.recipes = s.recipes.filter(function (x) { return x.id !== id; });
+      if (s.basket) delete s.basket[id];
       const used = new Set();
       s.recipes.forEach(function (x) {
         x.outputs.forEach(function (o) { used.add(o.item); });
@@ -665,6 +751,7 @@ export const actions = {
     commit(function (s) {
       const idx = s.recipes.findIndex(function (r) { return r.id === id; });
       if (idx >= 0) s.recipes[idx] = clone(original);
+      if (s.recipeEdits) delete s.recipeEdits[id];
     }, true);
     return true;
   },
@@ -673,6 +760,14 @@ export const actions = {
     commit(function (s) {
       s.items = clone(DATA_ITEMS);
       s.recipes = clone(DATA_RECIPES);
+      s.recipeEdits = {};
+      if (s.basket) {
+        const validIds = Object.create(null);
+        DATA_RECIPES.forEach(function (r) { validIds[r.id] = true; });
+        Object.keys(s.basket).forEach(function (rid) {
+          if (!validIds[rid]) delete s.basket[rid];
+        });
+      }
     }, true);
   },
 
@@ -729,23 +824,157 @@ export const actions = {
   },
 
   exportJSON: function () {
-    return JSON.stringify({ app: 'JX3-Ledger-Mini', exportedAt: new Date().toISOString(), state: state }, null, 2);
+    return JSON.stringify({
+      app: 'JX3-Ledger-Mini',
+      format: 2,
+      exportedAt: new Date().toISOString(),
+      seedVersion: DATA.meta && DATA.meta.seedVersion,
+      diff: {
+        schema: state.schema,
+        serverId: state.serverId,
+        settings: state.settings,
+        prices: state.prices,
+        fixedPrices: state.fixedPrices,
+        stonePrices: state.stonePrices,
+        stoneChances: state.stoneChances,
+        stoneRecipeEdits: state.stoneRecipeEdits,
+        stoneCustomRecipes: state.stoneCustomRecipes,
+        favorites: state.favorites,
+        basket: state.basket,
+        checkedMats: state.checkedMats,
+        customServers: (state.servers || []).filter(function (sv) { return sv && sv.custom; }),
+        customItems: (state.items || []).filter(function (it) { return it && it.custom; }),
+        customRecipes: (state.recipes || []).filter(function (r) { return r && r.custom; }),
+        recipeEdits: state.recipeEdits || {},
+        seq: state.seq
+      }
+    });
   },
 
   importJSON: function (text) {
-    const parsed = JSON.parse(text);
-    const incoming = parsed && parsed.state ? parsed.state : parsed;
-    if (!incoming || !Array.isArray(incoming.items) || !Array.isArray(incoming.recipes)) {
-      throw new Error('备份格式不正确');
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (err) {
+      throw new Error('JSON 解析失败：' + (err && err.message ? err.message : '格式无效'));
     }
-    state = normalize(incoming);
-    persist();
+
+    function mergeServers(customList) {
+      const seen = Object.create(null);
+      const out = [];
+      (DATA.servers || []).forEach(function (sv) {
+        if (!sv || !sv.id || seen[sv.id]) return;
+        seen[sv.id] = true;
+        out.push(Object.assign({}, sv));
+      });
+      (Array.isArray(customList) ? customList : []).forEach(function (sv) {
+        if (!sv || !sv.id || !sv.name || seen[sv.id]) return;
+        seen[sv.id] = true;
+        out.push(Object.assign({}, sv, { custom: true }));
+      });
+      return out;
+    }
+
+    let hydrated = null;
+    if (parsed && parsed.format === 2 && parsed.diff && typeof parsed.diff === 'object') {
+      const d = parsed.diff;
+      hydrated = {
+        schema: SCHEMA,
+        seedVersion: DATA.meta && DATA.meta.seedVersion,
+        serverId: d.serverId,
+        servers: mergeServers(d.customServers),
+        items: Array.isArray(d.customItems) ? d.customItems : [],
+        recipes: Array.isArray(d.customRecipes) ? d.customRecipes : [],
+        recipeEdits: d.recipeEdits && typeof d.recipeEdits === 'object' ? d.recipeEdits : {},
+        prices: d.prices,
+        fixedPrices: d.fixedPrices,
+        stonePrices: d.stonePrices,
+        stoneChances: d.stoneChances,
+        stoneRecipeEdits: d.stoneRecipeEdits,
+        stoneCustomRecipes: d.stoneCustomRecipes,
+        favorites: d.favorites,
+        basket: d.basket,
+        checkedMats: d.checkedMats,
+        settings: d.settings,
+        seq: d.seq
+      };
+    } else {
+      const incoming = parsed && parsed.state ? parsed.state : parsed;
+      if (!incoming || !Array.isArray(incoming.items) || !Array.isArray(incoming.recipes)) {
+        throw new Error('备份格式不正确');
+      }
+      const builtInServerIds = Object.create(null);
+      (DATA.servers || []).forEach(function (sv) { builtInServerIds[sv.id] = true; });
+      const customServers = Array.isArray(incoming.servers)
+        ? incoming.servers.filter(function (sv) { return sv && sv.id && (sv.custom || !builtInServerIds[sv.id]); })
+        : [];
+      const customItems = incoming.items.filter(function (it) { return it && it.custom; });
+      const customRecipes = incoming.recipes.filter(function (r) { return r && r.custom; });
+      const recipeEdits = incoming.recipeEdits && typeof incoming.recipeEdits === 'object'
+        ? clone(incoming.recipeEdits)
+        : {};
+      const canonById = Object.create(null);
+      DATA_RECIPES.forEach(function (r) { canonById[r.id] = r; });
+      const sameBaseSeed = String(incoming.seedVersion || '').replace(/-core$/, '') ===
+        String((DATA.meta && DATA.meta.seedVersion) || '').replace(/-core$/, '');
+      const sig = function (r) {
+        return JSON.stringify({
+          name: r.name,
+          kind: r.kind || 'craft',
+          skillId: r.skillId,
+          level: Number(r.level) || 1,
+          tier: Number(r.tier) || 1,
+          energy: Number(r.energy) || 1,
+          fee: Number(r.fee) || 0,
+          outputs: (r.outputs || []).map(function (o) {
+            return { item: o.item, qty: Number(o.qty), qtyMin: o.qtyMin, qtyMax: o.qtyMax, chance: o.chance == null ? 1 : Number(o.chance) };
+          }),
+          materials: (r.materials || []).map(function (m) {
+            return { item: m.item, qty: Number(m.qty) };
+          })
+        });
+      };
+      incoming.recipes.forEach(function (r) {
+        if (!r || !r.id || r.custom || recipeEdits[r.id]) return;
+        const canon = canonById[r.id];
+        if (!canon) return;
+        if (String(r.origin || '').indexOf('用户编辑') === 0 || (sameBaseSeed && sig(r) !== sig(canon))) {
+          recipeEdits[r.id] = clone(r);
+        }
+      });
+      hydrated = {
+        schema: SCHEMA,
+        seedVersion: DATA.meta && DATA.meta.seedVersion,
+        serverId: incoming.serverId,
+        servers: mergeServers(customServers),
+        items: customItems,
+        recipes: customRecipes,
+        recipeEdits: recipeEdits,
+        prices: incoming.prices,
+        fixedPrices: incoming.fixedPrices,
+        stonePrices: incoming.stonePrices,
+        stoneChances: incoming.stoneChances,
+        stoneRecipeEdits: incoming.stoneRecipeEdits,
+        stoneCustomRecipes: incoming.stoneCustomRecipes,
+        favorites: incoming.favorites,
+        basket: incoming.basket,
+        checkedMats: incoming.checkedMats,
+        settings: incoming.settings,
+        seq: incoming.seq
+      };
+    }
+
+    state = normalize(hydrated);
+    clearTimeout(persistTimer);
+    persistTimer = null;
+    writeStorageNow();
     emit();
     emitUi();
   }
 };
 
 export {
-  priceOf, rowsOf, statsOf, simulate, median, avg, filterRows, sortRows,
+  priceOf, priceForCalc, fixedPriceOf, shopPriceOf, defaultFixedPrices,
+  rowsOf, statsOf, simulate, median, avg, filterRows, sortRows,
   serverSpreads, findServer, findRecipe, findItem, num, round
 };
