@@ -1,0 +1,12 @@
+<scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="nht-scroll">
+  <view class="nht-table {{wide ? 'is-wide' : ''}} {{skill ? 'is-skill' : ''}}">
+    <view class="nht-row">
+      <view class="nht-name">区服</view>
+      <view wx:for="{{columns}}" wx:key="index" class="nht-head {{item.h ? 'hide' : ''}}">{{item.t}}</view>
+    </view>
+    <view wx:for="{{rows}}" wx:for-item="row" wx:key="index" class="nht-row">
+      <view class="nht-name">{{row.n}}</view>
+      <view wx:for="{{row.c}}" wx:key="index" class="nht-cell {{item.k}}">{{item.t}}</view>
+    </view>
+  </view>
+</scroll-view>

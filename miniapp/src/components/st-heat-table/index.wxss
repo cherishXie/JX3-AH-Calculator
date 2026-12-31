@@ -1,0 +1,116 @@
+.nht-scroll {
+  width: 100%;
+}
+
+.nht-table {
+  display: inline-block;
+  padding: 6rpx 0 4rpx;
+  contain: layout style;
+}
+
+.nht-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 2rpx dashed var(--line, rgba(92, 79, 106, 0.24));
+  contain: layout style;
+}
+
+.nht-row:last-child {
+  border-bottom: 0;
+}
+
+.nht-name {
+  width: 152rpx;
+  flex-shrink: 0;
+  padding: 12rpx 8rpx;
+  font-size: 23rpx;
+  font-weight: 800;
+  color: var(--ink, #3a2a3d);
+  background: var(--surface, #ffffff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+}
+
+.nht-head {
+  width: 118rpx;
+  flex-shrink: 0;
+  padding: 10rpx 0;
+  text-align: center;
+  font-size: 21rpx;
+  font-weight: 800;
+  color: var(--ink-2, #564059);
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.nht-cell {
+  width: 118rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 21rpx;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border-left: 2rpx solid var(--line, rgba(92, 79, 106, 0.24));
+  box-sizing: border-box;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.is-wide .nht-head,
+.is-wide .nht-cell {
+  width: 142rpx;
+}
+
+.is-skill .nht-head,
+.is-skill .nht-cell {
+  width: 108rpx;
+}
+
+.hide {
+  display: none !important;
+}
+
+.m,
+.z {
+  color: var(--ink-3, #684f6c);
+  background: transparent;
+}
+
+.p1,
+.p2,
+.p3,
+.p4,
+.p5,
+.p6 {
+  color: var(--ok-ink, #12664e);
+}
+
+.p1 { background: rgba(16, 185, 129, 0.08); }
+.p2 { background: rgba(16, 185, 129, 0.12); }
+.p3 { background: rgba(16, 185, 129, 0.16); }
+.p4 { background: rgba(16, 185, 129, 0.20); }
+.p5 { background: rgba(16, 185, 129, 0.24); }
+.p6 { background: rgba(16, 185, 129, 0.28); }
+
+.n1,
+.n2,
+.n3,
+.n4,
+.n5,
+.n6 {
+  color: var(--danger-ink, #b52b46);
+}
+
+.n1 { background: rgba(225, 29, 72, 0.08); }
+.n2 { background: rgba(225, 29, 72, 0.12); }
+.n3 { background: rgba(225, 29, 72, 0.16); }
+.n4 { background: rgba(225, 29, 72, 0.20); }
+.n5 { background: rgba(225, 29, 72, 0.24); }
+.n6 { background: rgba(225, 29, 72, 0.28); }

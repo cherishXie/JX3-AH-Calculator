@@ -7,14 +7,16 @@ import Seg from '../../components/Seg';
 import Empty from '../../components/Empty';
 import DataNote from '../../components/DataNote';
 import { useStore } from '../../store';
-import { loadTrendData, getTrendData, getTrendMeta, subscribeTrends, prewarmQuoteDays } from '../../shared/trends';
-import { buildServerTrends, buildItemTrends, serverItems } from '../../shared/serverTrends';
+import { loadTrendData, getTrendData, getTrendMeta, subscribeTrends } from '../../shared/trends';
+import { buildServerTrends, buildItemTrends, serverItems, prewarmServerTrends } from '../../shared/serverTrends';
 import { isFavorited } from '../../shared/watchlist';
 import { fmt, fmtPct } from '../../shared/format';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri } from '../../shared/icons';
 import { usePageShare, buildPath } from '../../shared/share';
 import withTheme from '../../components/withTheme';
+
+const IS_WEAPP = process.env.TARO_ENV === 'weapp';
 
 const RANGE_OPTIONS = [
   { value: 'today', label: '今日' },
@@ -101,12 +103,13 @@ function ServerTrends() {
       setTrendData(getTrendData());
       setMeta(getTrendMeta());
     });
-    setLoading(true);
+    const hasWarm = !!(getTrendData() && getTrendData().days && getTrendData().days.length);
+    if (!hasWarm) setLoading(true);
     loadTrendData(false).then(function () {
       if (!alive) return;
       setTrendData(getTrendData());
       setMeta(getTrendMeta());
-      setLoading(false);
+      if (!hasWarm) setLoading(false);
     });
     return function () { alive = false; unsub(); };
   }, []);
@@ -139,12 +142,11 @@ function ServerTrends() {
     return buildServerTrends(serversStateView, trendData, selectedIds, range);
   }, [serversStateView, trendData, selectedIds, range]);
 
-  // 首屏「今日」渲染后，在空闲帧分批预热其余历史日 _q 缓存，点击 3 日 / 7 日直接命中
+  // 首屏「今日」渲染后，空闲分帧预编译历史日并预算 3 日 / 7 日结果（含原生热力图矩阵）
   useEffect(function () {
     if (!trendData || !trendData.days || trendData.days.length <= 1) return function () {};
-    const ids = (state.servers || []).map(function (s) { return s.id; });
-    return prewarmQuoteDays(ids, trendData);
-  }, [trendData, state.servers]);
+    return prewarmServerTrends(serversStateView, trendData, selectedIds);
+  }, [trendData, serversStateView, selectedIds]);
 
   const itemCtx = useMemo(function () {
     if (view !== 'item') return null;
@@ -290,29 +292,38 @@ function ServerTrends() {
             </Text>
           </View>
           <View className='v5-card' style={{ padding: '14rpx 18rpx' }}>
-            <ScrollView scrollX className='st-heat-scroll' showScrollbar={false}>
-              <View className='st-heat-table'>
-                <View className='st-heat-row'>
-                  <Text className='st-heat-name'>区服</Text>
-                  {serverCtx.columns.map(function (at) {
-                    return <Text className='st-heat-head' style={heatColStyle} key={at}>{timeText(at, multiDay)}</Text>;
+            {IS_WEAPP ? (
+              <st-heat-table
+                wide={serverCtx.heatTable.wide}
+                skill={false}
+                columns={serverCtx.heatTable.columns}
+                rows={serverCtx.heatTable.rows}
+              />
+            ) : (
+              <ScrollView scrollX className='st-heat-scroll' showScrollbar={false}>
+                <View className='st-heat-table'>
+                  <View className='st-heat-row'>
+                    <Text className='st-heat-name'>区服</Text>
+                    {serverCtx.columns.map(function (at, idx) {
+                      return <Text className='st-heat-head' style={heatColStyle} key={idx}>{timeText(at, multiDay)}</Text>;
+                    })}
+                  </View>
+                  {serverCtx.servers.map(function (s, rIdx) {
+                    return (
+                      <View className='st-heat-row' key={rIdx}>
+                        <Text className='st-heat-name'>{s.name}</Text>
+                        {s.heat.map(function (v, i) {
+                          const cellStyle = multiDay
+                            ? { width: '142rpx', background: heatColor(v) }
+                            : { background: heatColor(v) };
+                          return <View className='st-heat-cell' key={i} style={cellStyle}><Text className={'st-heat-val ' + toneClass(v)}>{v == null ? '—' : pct(v)}</Text></View>;
+                        })}
+                      </View>
+                    );
                   })}
                 </View>
-                {serverCtx.servers.map(function (s) {
-                  return (
-                    <View className='st-heat-row' key={s.id}>
-                      <Text className='st-heat-name'>{s.name}</Text>
-                      {s.heat.map(function (v, i) {
-                        const cellStyle = multiDay
-                          ? { width: '142rpx', background: heatColor(v) }
-                          : { background: heatColor(v) };
-                        return <View className='st-heat-cell' key={i} style={cellStyle}><Text className={'st-heat-val ' + toneClass(v)}>{v == null ? '—' : pct(v)}</Text></View>;
-                      })}
-                    </View>
-                  );
-                })}
-              </View>
-            </ScrollView>
+              </ScrollView>
+            )}
           </View>
 
           <View className='v5-sec-h'>
@@ -320,24 +331,33 @@ function ServerTrends() {
             <Text className='v5-sec-s'>制造 / 采集</Text>
           </View>
           <View className='v5-card' style={{ padding: '14rpx 18rpx' }}>
-            <ScrollView scrollX className='st-heat-scroll' showScrollbar={false}>
-              <View className='st-heat-table'>
-                <View className='st-heat-row'>
-                  <Text className='st-heat-name'>区服</Text>
-                  {serverCtx.skills.map(function (sk) { return <Text className='st-heat-head st-skill-head' key={sk.id}>{sk.name}</Text>; })}
+            {IS_WEAPP ? (
+              <st-heat-table
+                wide={false}
+                skill={true}
+                columns={serverCtx.skillTable.columns}
+                rows={serverCtx.skillTable.rows}
+              />
+            ) : (
+              <ScrollView scrollX className='st-heat-scroll' showScrollbar={false}>
+                <View className='st-heat-table'>
+                  <View className='st-heat-row'>
+                    <Text className='st-heat-name'>区服</Text>
+                    {serverCtx.skills.map(function (sk, idx) { return <Text className='st-heat-head st-skill-head' key={idx}>{sk.name}</Text>; })}
+                  </View>
+                  {serverCtx.servers.map(function (s, rIdx) {
+                    return (
+                      <View className='st-heat-row' key={rIdx}>
+                        <Text className='st-heat-name'>{s.name}</Text>
+                        {(s.skills || []).map(function (sk, kIdx) {
+                          return <View className='st-heat-cell st-skill-cell' key={kIdx} style={{ background: heatColor(sk.net) }}><Text className={'st-heat-val ' + toneClass(sk.net)}>{sk.net == null ? '—' : pct(sk.net)}</Text></View>;
+                        })}
+                      </View>
+                    );
+                  })}
                 </View>
-                {serverCtx.servers.map(function (s) {
-                  return (
-                    <View className='st-heat-row' key={s.id}>
-                      <Text className='st-heat-name'>{s.name}</Text>
-                      {(s.skills || []).map(function (sk) {
-                        return <View className='st-heat-cell st-skill-cell' key={sk.id} style={{ background: heatColor(sk.net) }}><Text className={'st-heat-val ' + toneClass(sk.net)}>{sk.net == null ? '—' : pct(sk.net)}</Text></View>;
-                      })}
-                    </View>
-                  );
-                })}
-              </View>
-            </ScrollView>
+              </ScrollView>
+            )}
           </View>
 
           <View className='v5-sec-h'>
@@ -347,7 +367,7 @@ function ServerTrends() {
           <View className='v5-card' style={{ padding: '8rpx 20rpx' }}>
             {serverCtx.rank.map(function (s, i) {
               return (
-                <View className={'st-rank-row' + (selectedServer && selectedServer.id === s.id ? ' active' : '')} key={s.id} onClick={function () { setSelectedServerId(s.id); }}>
+                <View className={'st-rank-row' + (selectedServer && selectedServer.id === s.id ? ' active' : '')} key={i} onClick={function () { setSelectedServerId(s.id); }}>
                   <Text className='st-rank-index'>{i + 1}</Text>
                   <View className='main'>
                     <Text className='nm'>{s.name}<Text className='v2-tiny' style={{ display: 'inline', marginLeft: '8rpx' }}>{s.region}</Text></Text>
@@ -451,11 +471,11 @@ function ServerTrends() {
                     <Text className='v5-unskew'>{isFavorited(state, itemCtx.item.key) ? '★ 已关注' : '☆ 关注'}</Text>
                   </View>
                 </View>
-                {itemCtx.stats.rows.map(function (row) {
+                {itemCtx.stats.rows.map(function (row, idx) {
                   const ret = row.row ? row.row.ret : null;
                   const width = ret == null ? 0 : Math.min(100, Math.abs(ret) * 100);
                   return (
-                    <View className='st-dist-row' key={row.server.id}>
+                    <View className='st-dist-row' key={idx}>
                       <Text className='st-dist-name'>{row.server.name}</Text>
                       <View className='st-dist-track'>
                         <View className={'st-dist-bar ' + (ret == null ? 'missing' : ret >= 0 ? 'pos' : 'neg')} style={{ width: width + '%' }} />
@@ -474,9 +494,9 @@ function ServerTrends() {
                 <Text className='v5-sec-s'>按上涨服数</Text>
               </View>
               <View className='v5-card' style={{ padding: '8rpx 20rpx' }}>
-                {itemCtx.ranking.slice(0, 18).map(function (r) {
+                {itemCtx.ranking.slice(0, 18).map(function (r, idx) {
                   return (
-                    <View className={'st-rank-row' + (r.item.key === itemCtx.item.key ? ' active' : '')} key={r.item.key} onClick={function () { chooseItem(r.item.key); }}>
+                    <View className={'st-rank-row' + (r.item.key === itemCtx.item.key ? ' active' : '')} key={idx} onClick={function () { chooseItem(r.item.key); }}>
                       <View className='main'><Text className='nm'>{r.item.name}</Text><Text className='ds'>涨 {r.up} · 跌 {r.down} · 覆盖 {r.comparable}/{itemCtx.selectedServers.length}</Text></View>
                       <Text className={'st-rank-value ' + toneClass(r.median)}>{pct(r.median)}</Text>
                     </View>
@@ -489,9 +509,9 @@ function ServerTrends() {
                 <Text className='v5-sec-s'>起始 / 当前 / 涨跌</Text>
               </View>
               <View className='v5-card' style={{ padding: '8rpx 20rpx' }}>
-                {itemCtx.stats.rows.map(function (row) {
+                {itemCtx.stats.rows.map(function (row, idx) {
                   return (
-                    <View className='st-detail-row' key={row.server.id}>
+                    <View className='st-detail-row' key={idx}>
                       <Text className='st-detail-name'>{row.server.name}</Text>
                       <Text className='st-detail-num'>{row.row ? fmt(row.row.p0, 2) : '—'}</Text>
                       <Text className='st-detail-num'>{row.row ? fmt(row.row.p1, 2) : '—'}</Text>

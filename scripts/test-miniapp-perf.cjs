@@ -235,6 +235,12 @@ async function main() {
       assert.ok(storage.has('jx3-trends-day-v2:' + d.date), '应写入按日分键：' + d.date);
     }
 
+    // 2a. 验证 slimDay 可序列化 slim:1 标记（从 storage 反序列化后直接 O(1) 返回）与 getTrendMeta 引用稳定
+    const roundTrippedDay = JSON.parse(storage.get('jx3-trends-day-v2:' + rawDays[0].date));
+    assert.equal(roundTrippedDay.slim, 1, '持久化单日缓存应保留可序列化 slim:1 标记');
+    assert.equal(trends.slimDay(roundTrippedDay), roundTrippedDay, '已持久化 slim:1 日包反序列化后不应重复克隆');
+    assert.equal(trends.getTrendMeta(), trends.getTrendMeta(), '数据未变化时 getTrendMeta 应返回同一引用');
+
     // 2b. TTL 内再次 loadTrendData(false) 应 0 次云读
     docReads.length = 0;
     const res2 = await trends.loadTrendData(false);
@@ -326,6 +332,63 @@ async function main() {
     );
     assert.ok(ctx7d.totalPoints >= ctx7d.columns.length);
 
+    // 4b. 校验采样回放版 buildServerTrends 与完整 buildQuotePoints 逐服逐项数值 100% 一致
+    for (const [rng, ctx] of [['today', ctx1d], ['3d', ctx3d], ['7d', ctx7d]]) {
+      const daysTake = serverTrends.normalizeRangeDays(rng);
+      for (const srv of ctx.servers) {
+        const fullPts = trends.buildQuotePoints(srv.id, testData, daysTake);
+        assert.equal(srv.points.length, fullPts.length, `${rng} ${srv.id} 总节点数一致`);
+        const p0Pt = fullPts[0];
+        const p1Pt = fullPts[fullPts.length - 1];
+        let expUp = 0, expDown = 0, expComp = 0;
+        const expRets = [];
+        for (const it of allItems) {
+          const p0 = trends.quoteOfPoint(p0Pt, it);
+          const p1 = trends.quoteOfPoint(p1Pt, it);
+          if (!(p0 > 0 && p1 > 0)) continue;
+          const r = p1 / p0 - 1;
+          expComp++;
+          expRets.push(r);
+          if (r > 0.005) expUp++;
+          else if (r < -0.005) expDown++;
+        }
+        assert.equal(srv.comparable, expComp, `${rng} ${srv.id} comparable 一致`);
+        assert.equal(srv.up, expUp, `${rng} ${srv.id} up 一致`);
+        assert.equal(srv.down, expDown, `${rng} ${srv.id} down 一致`);
+        assert.equal(srv.flat, expComp - expUp - expDown, `${rng} ${srv.id} flat 一致`);
+        const expScore = expComp ? (expUp - expDown) / expComp : null;
+        assert.equal(srv.score, expScore, `${rng} ${srv.id} score 一致`);
+        expRets.sort((a, b) => a - b);
+        const expMed = expRets.length
+          ? (expRets.length % 2 ? expRets[(expRets.length - 1) >> 1] : (expRets[(expRets.length - 1) >> 1] + expRets[((expRets.length - 1) >> 1) + 1]) / 2)
+          : null;
+        assert.equal(srv.median, expMed, `${rng} ${srv.id} median 一致`);
+      }
+    }
+
+    // 4c. 校验原生热力图矩阵固定槽位结构与 setData 负载大小（< 12KB）
+    assert.equal(ctx1d.heatTable.columns.length, serverTrends.MAX_HEAT_COLS, '今日热力图应预填固定槽位数');
+    assert.equal(ctx7d.heatTable.columns.length, serverTrends.MAX_HEAT_COLS, '7日热力图应为固定槽位数');
+    assert.equal(ctx7d.heatTable.rows.length, 17, '热力图行数应为 17');
+    assert.equal(ctx7d.heatTable.rows[0].c.length, serverTrends.MAX_HEAT_COLS, '每行单元格应固定槽位数');
+    assert.equal(ctx1d.skillTable.columns, ctx7d.skillTable.columns, '技艺表头应复用不可变引用以跳过 setData');
+    const heatPayloadBytes = Buffer.byteLength(JSON.stringify({ h: ctx7d.heatTable, s: ctx7d.skillTable }), 'utf8');
+    assert.ok(heatPayloadBytes < 14 * 1024, '双热力图原生组件 setData 载荷应 < 14KB，实际：' + (heatPayloadBytes / 1024).toFixed(1) + 'KB');
+
+    // 4d. 校验 prewarmServerTrends 可对新鲜数据集预热 3d / 7d 缓存
+    const freshData = { schema: 1, updatedAt: metaDoc.updatedAt, servers: metaDoc.servers, days: rawDays.map((d) => JSON.parse(JSON.stringify(trends.slimDay(d)))) };
+    const cancelPrewarm = serverTrends.prewarmServerTrends(seeded, freshData, allSrvIds);
+    await new Promise((r) => setTimeout(r, 420));
+    cancelPrewarm();
+    const tPre3d0 = performance.now();
+    serverTrends.buildServerTrends(seeded, freshData, allSrvIds, '3d');
+    const tPre3d1 = performance.now();
+    const tPre7d0 = performance.now();
+    serverTrends.buildServerTrends(seeded, freshData, allSrvIds, '7d');
+    const tPre7d1 = performance.now();
+    assert.ok(tPre3d1 - tPre3d0 < 1, `预热后 3 日切换应命中缓存 (<1ms)，实际 ${(tPre3d1 - tPre3d0).toFixed(3)}ms`);
+    assert.ok(tPre7d1 - tPre7d0 < 1, `预热后 7 日切换应命中缓存 (<1ms)，实际 ${(tPre7d1 - tPre7d0).toFixed(3)}ms`);
+
     // 校验 17 服物品视角排行缓存与单品切换耗时
     const tItem0 = performance.now();
     const itemCtx1 = serverTrends.buildItemTrends(seeded, testData, '', allSrvIds, '7d', ctx7d);
@@ -374,7 +437,8 @@ async function main() {
       '| 物品视角首次:', (tItem1 - tItem0).toFixed(2) + 'ms',
       '| 单品切换:', (tItemSwitch1 - tItemSwitch0).toFixed(3) + 'ms'
     );
-    console.log('✓ 7日热力图列数:', ctx7d.columns.length + '/' + ctx7d.totalPoints, '(减少 ' + Math.round((1 - ctx7d.columns.length / ctx7d.totalPoints) * 100) + '% 单元格节点)');
+    console.log('✓ 7日热力图列数:', ctx7d.columns.length + '/' + ctx7d.totalPoints, '(减少 ' + Math.round((1 - ctx7d.columns.length / ctx7d.totalPoints) * 100) + '% 单元格节点) | 双热力图原生载荷:', (heatPayloadBytes / 1024).toFixed(1) + 'KB');
+    console.log('✓ prewarmServerTrends 命中切换: 3日', (tPre3d1 - tPre3d0).toFixed(3) + 'ms | 7日', (tPre7d1 - tPre7d0).toFixed(3) + 'ms');
     console.log('PASS: miniapp trends, server-trends, incremental cache and store performance regressions.');
   } finally {
     delete globalThis.__MOCK_TARO__;

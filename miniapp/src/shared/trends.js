@@ -90,9 +90,15 @@ const skillOrder = Object.create(null);
 const tierMap = Object.create(null);
 (catalog.tiers || []).forEach(function (t) { tierMap[t.id] = t; });
 
+const knownServerIds = [];
+const serverIdToIdx = Object.create(null);
 const knownServerSet = Object.create(null);
 (catalog.servers || []).forEach(function (s) {
-  if (s && s.id) knownServerSet[s.id] = true;
+  if (s && s.id && serverIdToIdx[s.id] === undefined) {
+    serverIdToIdx[s.id] = knownServerIds.length;
+    knownServerIds.push(s.id);
+    knownServerSet[s.id] = true;
+  }
 });
 
 /* 材料可能被多个技艺使用；走势筛选按「使用它的技艺」归类。 */
@@ -208,7 +214,7 @@ function slimServerBuckets(buckets, indexMap) {
 /** 裁剪单日历史：只保留小程序核心目录与五行石，剔除 556 项非核心目录与无用日志字段。 */
 export function slimDay(day) {
   if (!day || !day.base) return null;
-  if (day._slim) return day;
+  if (day.slim === 1 || day._slim) return day;
   const base = day.base;
   const nextBase = {
     at: base.at,
@@ -240,19 +246,19 @@ export function slimDay(day) {
     nextSamples[i] = ns;
   }
 
-  const out = {
+  return {
+    slim: 1,
     date: day.date,
     itemCount: N_CORE,
     base: nextBase,
     samples: nextSamples.filter(Boolean)
   };
-  Object.defineProperty(out, '_slim', { value: true, enumerable: false });
-  return out;
 }
 
 const dayTimeCache = new WeakMap();
 const dayFullCache = new WeakMap();
 const dayQuoteCache = new WeakMap();
+const dayCompiledQuoteCache = new WeakMap();
 const fullPointsCache = new WeakMap();
 const quotePointsCache = new WeakMap();
 const filterPointsCache = new WeakMap();
@@ -550,6 +556,229 @@ export function buildQuotePoints(serverId, data, maxDays) {
     map[cacheKey] = points;
   }
   return points;
+}
+
+/**
+ * 将单日历史编译为按服索引的 TypedArray 基准与紧凑增量（按 day 对象 WeakMap 缓存）。
+ * 今日增量刷新时，前 6 天历史编译结果永久复用，零重复字符串哈希查找。
+ */
+export function compileQuoteDay(day) {
+  if (!day || !day.base) return null;
+  let cached = dayCompiledQuoteCache.get(day);
+  if (cached) return cached;
+
+  const d = slimDay(day);
+  if (d && d !== day) {
+    cached = dayCompiledQuoteCache.get(d);
+    if (cached) {
+      dayCompiledQuoteCache.set(day, cached);
+      return cached;
+    }
+  }
+  const src = d || day;
+  const nSrv = knownServerIds.length;
+  const baseVecs = new Array(nSrv);
+  const bpAll = (src.base && src.base.prices) || {};
+  const bsAll = (src.base && src.base.stones) || {};
+
+  for (let s = 0; s < nSrv; s++) {
+    const sid = knownServerIds[s];
+    const vec = new Float64Array(TREND_ITEM_COUNT);
+    const bp = bpAll[sid];
+    if (bp) {
+      for (const id in bp) {
+        const ix = coreIdToIdx[id];
+        const v = bp[id];
+        if (ix !== undefined && isPrice(v)) vec[ix] = v;
+      }
+    }
+    const bs = bsAll[sid];
+    if (bs) {
+      for (const lv in bs) {
+        const ix = stoneLvToIdx[lv];
+        const v = bs[lv];
+        if (ix !== undefined && isPrice(v)) vec[ix] = v;
+      }
+    }
+    baseVecs[s] = vec;
+  }
+
+  const samples = Array.isArray(src.samples) ? src.samples : [];
+  const pointRefs = new Array(1 + samples.length);
+  pointRefs[0] = { at: src.base.at, date: src.date };
+  const sampleDeltas = new Array(samples.length);
+
+  for (let si = 0; si < samples.length; si++) {
+    const smp = samples[si];
+    pointRefs[si + 1] = { at: smp.at, date: src.date };
+    const perSrv = new Array(nSrv);
+    const spAll = smp.prices || null;
+    const ssAll = smp.stones || null;
+    for (let s = 0; s < nSrv; s++) {
+      const sid = knownServerIds[s];
+      const sp = spAll ? spAll[sid] : null;
+      const ss = ssAll ? ssAll[sid] : null;
+      if (!sp && !ss) {
+        perSrv[s] = null;
+        continue;
+      }
+      const idxs = [];
+      const vals = [];
+      if (sp) {
+        for (const id in sp) {
+          const ix = coreIdToIdx[id];
+          if (ix === undefined) continue;
+          const v = sp[id];
+          if (v === null) {
+            idxs.push(ix);
+            vals.push(0);
+          } else if (isPrice(v)) {
+            idxs.push(ix);
+            vals.push(v);
+          }
+        }
+      }
+      if (ss) {
+        for (const lv in ss) {
+          const ix = stoneLvToIdx[lv];
+          if (ix === undefined) continue;
+          const v = ss[lv];
+          if (v === null) {
+            idxs.push(ix);
+            vals.push(0);
+          } else if (isPrice(v)) {
+            idxs.push(ix);
+            vals.push(v);
+          }
+        }
+      }
+      perSrv[s] = idxs.length ? { idx: new Uint16Array(idxs), val: new Float64Array(vals) } : null;
+    }
+    sampleDeltas[si] = { at: smp.at, perSrv: perSrv };
+  }
+
+  cached = {
+    date: src.date,
+    baseAt: src.base.at,
+    pointsCount: 1 + samples.length,
+    pointRefs: pointRefs,
+    baseVecs: baseVecs,
+    sampleDeltas: sampleDeltas
+  };
+  dayCompiledQuoteCache.set(day, cached);
+  if (d && d !== day) dayCompiledQuoteCache.set(d, cached);
+  return cached;
+}
+
+/**
+ * 17 服跨服趋势专用采样回放：只克隆最多 maxCols（含严格首尾）个采样节点向量，
+ * 跳过不含采样点的整天与尾段样本，减少 91%+ Float64Array 分配。
+ */
+export function buildSampledQuoteMatrix(serverIds, data, maxDays, maxCols) {
+  const src = data || active;
+  const allDays = (src && src.days) || [];
+  if (!allDays.length) {
+    return { totalPoints: 0, pointRefs: [], heatPointRefs: [], columns: [], firstDate: '', lastDate: '', byServer: Object.create(null) };
+  }
+  const take = maxDays > 0 && maxDays < allDays.length ? maxDays : allDays.length;
+  const slice = take < allDays.length ? allDays.slice(-take) : allDays;
+
+  const compiledDays = [];
+  let totalPoints = 0;
+  for (let i = 0; i < slice.length; i++) {
+    const cd = compileQuoteDay(slice[i]);
+    if (!cd) continue;
+    compiledDays.push(cd);
+    totalPoints += cd.pointsCount;
+  }
+  if (!totalPoints) {
+    return { totalPoints: 0, pointRefs: [], heatPointRefs: [], columns: [], firstDate: '', lastDate: '', byServer: Object.create(null) };
+  }
+
+  const pointRefs = new Array(totalPoints);
+  let pPos = 0;
+  for (let i = 0; i < compiledDays.length; i++) {
+    const refs = compiledDays[i].pointRefs;
+    for (let j = 0; j < refs.length; j++) pointRefs[pPos++] = refs[j];
+  }
+
+  const colCount = maxCols > 0 && totalPoints > maxCols ? maxCols : totalPoints;
+  const wanted = new Int32Array(colCount);
+  const last = totalPoints - 1;
+  const denom = Math.max(1, colCount - 1);
+  for (let c = 0; c < colCount; c++) {
+    wanted[c] = colCount <= 1 ? 0 : Math.round((c * last) / denom);
+  }
+
+  const columns = new Array(colCount);
+  const heatPointRefs = new Array(colCount);
+  for (let c = 0; c < colCount; c++) {
+    const ref = pointRefs[wanted[c]];
+    heatPointRefs[c] = ref;
+    columns[c] = ref.at;
+  }
+
+  const byServer = Object.create(null);
+  const scratch = new Float64Array(TREND_ITEM_COUNT);
+  let emptyZeroVec = null;
+  const ids = Array.isArray(serverIds) ? serverIds : [];
+
+  for (let i = 0; i < ids.length; i++) {
+    const sid = ids[i];
+    if (!sid || byServer[sid]) continue;
+    const sIdx = serverIdToIdx[sid];
+    if (sIdx === undefined) {
+      if (!emptyZeroVec) emptyZeroVec = new Float64Array(TREND_ITEM_COUNT);
+      const emptySnaps = new Array(colCount);
+      for (let c = 0; c < colCount; c++) emptySnaps[c] = emptyZeroVec;
+      byServer[sid] = emptySnaps;
+      continue;
+    }
+
+    const snaps = new Array(colCount);
+    let gIdx = 0;
+    let wPtr = 0;
+    for (let di = 0; di < compiledDays.length && wPtr < colCount; di++) {
+      const cd = compiledDays[di];
+      const dayEnd = gIdx + cd.pointsCount;
+      if (wanted[wPtr] >= dayEnd) {
+        gIdx = dayEnd;
+        continue;
+      }
+      scratch.set(cd.baseVecs[sIdx]);
+      while (wPtr < colCount && wanted[wPtr] === gIdx) {
+        snaps[wPtr] = scratch.slice();
+        wPtr++;
+      }
+      gIdx++;
+      const deltas = cd.sampleDeltas;
+      for (let si = 0; si < deltas.length && wPtr < colCount && wanted[wPtr] < dayEnd; si++) {
+        const dl = deltas[si].perSrv[sIdx];
+        if (dl) {
+          const ix = dl.idx;
+          const vl = dl.val;
+          for (let k = 0; k < ix.length; k++) scratch[ix[k]] = vl[k];
+        }
+        while (wPtr < colCount && wanted[wPtr] === gIdx) {
+          snaps[wPtr] = scratch.slice();
+          wPtr++;
+        }
+        gIdx++;
+      }
+      gIdx = dayEnd;
+    }
+    byServer[sid] = snaps;
+  }
+
+  return {
+    totalPoints: totalPoints,
+    pointRefs: pointRefs,
+    heatPointRefs: heatPointRefs,
+    columns: columns,
+    firstDate: compiledDays[0].date || '',
+    lastDate: compiledDays[compiledDays.length - 1].date || '',
+    byServer: byServer
+  };
 }
 
 /** 分帧空闲预热各日 _q 缓存，避免点击 3 日 / 7 日时冷计算阻塞。 */
@@ -861,14 +1090,16 @@ function metaOf(data, kind) {
   };
 }
 
-export const TREND_META = metaOf(active, 'bundled');
+let activeMeta = metaOf(active, 'bundled');
+
+export const TREND_META = Object.assign({}, activeMeta);
 
 export function getTrendData() {
   return active;
 }
 
 export function getTrendMeta() {
-  return metaOf(active, activeKind);
+  return activeMeta;
 }
 
 export function applyTrendData(data, kind) {
@@ -893,7 +1124,8 @@ export function applyTrendData(data, kind) {
     days: days
   };
   activeKind = kind === 'cloud' ? 'cloud' : 'bundled';
-  Object.assign(TREND_META, metaOf(active, activeKind));
+  activeMeta = metaOf(active, activeKind);
+  Object.assign(TREND_META, activeMeta);
   notifyTrends();
   return true;
 }
