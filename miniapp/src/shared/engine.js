@@ -263,10 +263,10 @@ export function hash(str) {
 export function seedPrice(serverId, item) {
   if (!item) return 0;
   const canonical = (!item.custom && CANON[item.id]) ? CANON[item.id] : item;
-  if (!(canonical.base > 0)) return 0;
-  const bucket = DATA.serverPrices && DATA.serverPrices[serverId];
+  const bucket = !item.custom && DATA.serverPrices && DATA.serverPrices[serverId];
   const actual = bucket && Number(bucket[canonical.id]);
   if (actual > 0) return round(actual, 2);
+  if (!(canonical.base > 0)) return 0;
   const known = DATA.servers.some(function (s) { return s.id === serverId; });
   if (serverId === 's_mengjiangnan' || known) return round(canonical.base, 2);
   const h = hash(serverId + '|' + canonical.id);

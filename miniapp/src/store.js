@@ -683,13 +683,18 @@ export const actions = {
     emitUi();
   },
 
-  importPrices: function (text, serverId) {
+  importPrices: function (text, serverId, extraItems) {
     serverId = serverId || state.serverId;
     const result = { applied: 0, unmatched: [], invalid: [] };
     const nameMap = {};
     state.items.forEach(function (i) { nameMap[i.name] = i.id; });
     const idMap = {};
     state.items.forEach(function (i) { idMap[i.id] = i.id; });
+    (extraItems || []).forEach(function (i) {
+      if (!i || !i.id) return;
+      if (i.name && !nameMap[i.name]) nameMap[i.name] = i.id;
+      if (!idMap[i.id]) idMap[i.id] = i.id;
+    });
     const updates = {};
     String(text || '').split(/\r?\n/).forEach(function (raw, lineIdx) {
       const line = raw.trim();

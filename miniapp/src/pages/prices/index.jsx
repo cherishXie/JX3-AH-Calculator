@@ -16,6 +16,7 @@ import { DATA, priceOf, statsOf, serverSpreads, skillOf, isMarketFresh, rowsOf, 
 import { syncRemotePrices } from '../../shared/remotePrices';
 import { isCloudConfigured } from '../../shared/cloudConfig';
 import { getTrendData, loadTrendData, subscribeTrends } from '../../shared/trends';
+import { getMarketCatalog, subscribeMarketCatalog, ensureMarketCatalog, dirPriceOf, dirMetaOf, dirTierName } from '../../shared/marketCatalog';
 import { buildWatchlist, favKeyOf, fmtCompact, isFavorited } from '../../shared/watchlist';
 import { fmt, fmtPct, fmtTime, compareZh } from '../../shared/format';
 import { vibrate } from '../../shared/haptics';
@@ -40,6 +41,7 @@ function Prices() {
     return 'all';
   });
   const [q, setQ] = useState('');
+  const [scope, setScope] = useState(''); // '' | 'core' | 'dir'
   const [category, setCategory] = useState('');
   const [kind, setKind] = useState('');
   const [skillId, setSkillId] = useState('');
@@ -51,6 +53,7 @@ function Prices() {
   const [syncing, setSyncing] = useState(false);
   const [kpTarget, setKpTarget] = useState(null);
   const [dominoMsg, setDominoMsg] = useState('');
+  const [marketCat, setMarketCat] = useState(getMarketCatalog);
 
   // 自选看板状态
   const [trendData, setTrendData] = useState(getTrendData);
@@ -70,9 +73,7 @@ function Prices() {
   const categories = [{ id: '', name: '全部' }].concat(DATA.meta.categories || []);
   const skillNames = ['全部技艺'].concat(DATA.skills.map(function (s) { return s.name; }));
   const skillIdx = skillId ? DATA.skills.findIndex(function (s) { return s.id === skillId; }) + 1 : 0;
-  const filterCount = (category ? 1 : 0) + (kind ? 1 : 0) + (skillId ? 1 : 0) + (onlyMissing ? 1 : 0);
-  const coveragePct = stats.total ? Math.round(((stats.total - stats.missing) / stats.total) * 1000) / 10 : 100;
-  const coverageBarPct = Math.max(4, Math.min(98, Math.round(coveragePct)));
+  const filterCount = (scope ? 1 : 0) + (category ? 1 : 0) + (kind ? 1 : 0) + (skillId ? 1 : 0) + (onlyMissing ? 1 : 0);
 
   const shareIcon = useMemo(function () { return getIconUri('share', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
   const refreshIcon = useMemo(function () { return getIconUri('refresh', meta.ink, meta.iconStroke); }, [meta.ink, meta.iconStroke]);
@@ -111,6 +112,12 @@ function Prices() {
     return unsub;
   }, []);
 
+  useEffect(function () {
+    const unsub = subscribeMarketCatalog(function (c) { setMarketCat(c); });
+    ensureMarketCatalog().then(function (c) { setMarketCat(c); });
+    return unsub;
+  }, []);
+
   useDidShow(function () {
     const ui = getUiState();
     if (ui.pricesSubTab === 'fav') setSubTab('fav');
@@ -128,7 +135,7 @@ function Prices() {
     }, 350);
   });
 
-  useEffect(function () { setLimit(PAGE_SIZE); }, [q, category, kind, skillId, onlyMissing]);
+  useEffect(function () { setLimit(PAGE_SIZE); }, [q, category, kind, skillId, onlyMissing, scope]);
 
   const watchlist = useMemo(function () {
     return buildWatchlist(state, trendData, meta);
@@ -179,33 +186,80 @@ function Prices() {
   }, [state.items]);
 
   const sortedItems = useMemo(function () {
+    const coreIds = Object.create(null);
     const list = state.items.map(function (it) {
+      coreIds[it.id] = true;
       const skName = skillOf(it.skillId).name;
+      const catName = categoryName(it.category);
       return {
         it: it,
+        isDir: false,
         p: priceOf(state, it.id, state.serverId),
         skName: skName,
-        searchKey: (it.name + ' ' + skName).toLowerCase()
+        tierLabel: '',
+        searchKey: (it.name + ' ' + skName + ' ' + catName).toLowerCase()
       };
     });
+    const dirItems = (marketCat && marketCat.items) || [];
+    for (let i = 0; i < dirItems.length; i++) {
+      const it = dirItems[i];
+      if (!it || !it.id || coreIds[it.id]) continue;
+      const catName = categoryName(it.category);
+      const tierLabel = dirTierName(it.tier, marketCat);
+      list.push({
+        it: it,
+        isDir: true,
+        p: dirPriceOf(state, it, state.serverId, marketCat),
+        skName: '行情目录',
+        tierLabel: tierLabel,
+        searchKey: (it.name + ' ' + catName + ' ' + (it.source || '')).toLowerCase()
+      });
+    }
     list.sort(function (a, b) {
-      if (a.p.missing !== b.p.missing) return a.p.missing ? -1 : 1;
+      if (a.p.missing !== b.p.missing) return a.p.missing ? 1 : -1;
       return compareZh(a.it.name, b.it.name);
     });
     return list;
-  }, [state.items, state.serverId, state.prices, state.marketPrices, state.marketMeta]);
+  }, [state.items, state.serverId, state.prices, state.marketPrices, state.marketMeta, marketCat]);
+
+  const allStats = useMemo(function () {
+    let user = 0, market = 0, quote = 0, seed = 0, missing = 0;
+    for (let i = 0; i < sortedItems.length; i++) {
+      const p = sortedItems[i].p;
+      if (p.user) user++;
+      else if (p.market) market++;
+      else if (p.quote) quote++;
+      else if (p.v > 0) seed++;
+      else missing++;
+    }
+    return {
+      total: sortedItems.length,
+      user: user,
+      market: market,
+      quote: quote,
+      quoted: market + quote,
+      seed: seed,
+      missing: missing
+    };
+  }, [sortedItems]);
+
+  const coveragePct = allStats.total ? Math.round(((allStats.total - allStats.missing) / allStats.total) * 1000) / 10 : 100;
+  const coverageBarPct = Math.max(4, Math.min(98, Math.round(coveragePct)));
+  const dirCount = Math.max(0, sortedItems.length - state.items.length);
 
   const items = useMemo(function () {
     const needle = q ? q.toLowerCase() : '';
     return sortedItems.filter(function (x) {
+      if (scope === 'core' && x.isDir) return false;
+      if (scope === 'dir' && !x.isDir) return false;
       if (category && x.it.category !== category) return false;
       if (kind && x.it.kind !== kind) return false;
-      if (skillId && x.it.skillId !== skillId) return false;
+      if (skillId && (x.isDir || x.it.skillId !== skillId)) return false;
       if (onlyMissing && !x.p.missing) return false;
       if (needle && x.searchKey.indexOf(needle) === -1) return false;
       return true;
     });
-  }, [sortedItems, q, category, kind, skillId, onlyMissing]);
+  }, [sortedItems, q, category, kind, skillId, onlyMissing, scope]);
 
   const visible = items.slice(0, limit);
 
@@ -220,10 +274,28 @@ function Prices() {
     actions.setPricesSubTab(next);
   }
 
-  function toggleItemStar(itemId) {
+  function toggleRowStar(x) {
     vibrate('light', hapticsOn);
-    const added = actions.toggleFavorite(favKeyOf('item', itemId));
+    const key = favKeyOf(x.isDir ? 'dir' : 'item', x.it.id);
+    const added = x.isDir
+      ? actions.toggleFavorite(key, dirMetaOf(x.it, state.serverId, marketCat))
+      : actions.toggleFavorite(key);
     Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
+  }
+
+  function openRowKeypad(x) {
+    if (x.isDir) {
+      const m = dirMetaOf(x.it, state.serverId, marketCat);
+      setKpTarget({
+        kind: 'dir',
+        id: x.it.id,
+        name: x.it.name,
+        base: x.p.v || m.quote || m.base || 10,
+        meta: m
+      });
+      return;
+    }
+    setKpTarget({ kind: 'item', id: x.it.id, name: x.it.name });
   }
 
   function cycleWatchSort() {
@@ -267,7 +339,7 @@ function Prices() {
   }
 
   function applyBulk() {
-    const res = actions.importPrices(bulk, state.serverId);
+    const res = actions.importPrices(bulk, state.serverId, marketCat && marketCat.items);
     if (!res.applied && !res.unmatched.length && !res.invalid.length) {
       Taro.showToast({ title: '没有可导入的内容', icon: 'none' });
       return;
@@ -285,7 +357,7 @@ function Prices() {
     items.forEach(function (x) {
       const p = x.p;
       const source = p.missing ? '缺价' : p.user ? '已校准' : p.market ? '云端' : p.quote ? '本服报价' : '示例';
-      lines.push([x.it.name, p.missing ? '' : p.v, source, categoryName(x.it.category), skillOf(x.it.skillId).name].join(','));
+      lines.push([x.it.name, p.missing ? '' : p.v, source, categoryName(x.it.category), x.skName].join(','));
     });
     Taro.setClipboardData({ data: lines.join('\n') });
     Taro.showToast({ title: '已复制 ' + items.length + ' 行 CSV', icon: 'none' });
@@ -299,13 +371,13 @@ function Prices() {
     return { text: '示例', cls: 'warn' };
   }
 
-  function resetFilter() { setCategory(''); setKind(''); setSkillId(''); setOnlyMissing(false); }
+  function resetFilter() { setScope(''); setCategory(''); setKind(''); setSkillId(''); setOnlyMissing(false); }
 
   usePageShare(function () {
     if (subTab === 'fav') return buildWatchlistSharePayload(state);
     const server = findServer(state, state.serverId) || { name: '本服' };
     return {
-      title: '【' + server.name + '】苍生铸世实时物价行情 · ' + state.items.length + ' 项核心物品',
+      title: '【' + server.name + '】苍生铸世实时物价行情 · ' + sortedItems.length + (dirCount > 0 ? ' 项全目录物品' : ' 项核心物品'),
       path: buildPath('/pages/prices/index', { server: state.serverId })
     };
   });
@@ -338,7 +410,7 @@ function Prices() {
       {/* 方案 A 核心双栏切换：全部物价 | ★ 自选收藏 */}
       <View className='v5-seg' style={{ marginBottom: '18rpx' }}>
         <View className={'v5-seg-it' + (subTab === 'all' ? ' on' : '')} onClick={function () { switchSubTab('all'); }}>
-          全部物价 ({state.items.length})
+          全部物价 ({sortedItems.length})
         </View>
         <View
           className={'v5-seg-it' + (subTab === 'fav' ? ' on' : '')}
@@ -579,14 +651,14 @@ function Prices() {
                   覆盖率 {coveragePct}%
                 </Text>
                 <Text className='v5-muted v5-num' style={{ display: 'block', marginTop: '4rpx' }}>
-                  已核 {stats.user} · 报价 {stats.quote} · 缺价 {stats.missing} · {fmtTime(priceStamp)}
+                  已核 {allStats.user} · 报价 {allStats.quoted} · 缺价 {allStats.missing} · {fmtTime(priceStamp)}
                 </Text>
               </View>
               <View
-                className={'v5-chip v5-press' + (onlyMissing ? ' on' : stats.missing ? ' danger' : '')}
+                className={'v5-chip v5-press' + (onlyMissing ? ' on' : allStats.missing ? ' danger' : '')}
                 onClick={function () { vibrate('light', hapticsOn); setOnlyMissing(!onlyMissing); }}
               >
-                <Text className='v5-unskew'>{onlyMissing ? '只看缺价' : '缺价 ' + stats.missing}</Text>
+                <Text className='v5-unskew'>{onlyMissing ? '只看缺价' : '缺价 ' + allStats.missing}</Text>
               </View>
             </View>
 
@@ -639,12 +711,12 @@ function Prices() {
             {visible.map(function (x) {
               const p = x.p;
               const badge = sourceBadge(p);
-              const starred = isFavorited(state, favKeyOf('item', x.it.id));
+              const starred = isFavorited(state, favKeyOf(x.isDir ? 'dir' : 'item', x.it.id));
               return (
-                <View className='v5-row' key={x.it.id}>
+                <View className='v5-row' key={(x.isDir ? 'dir:' : 'item:') + x.it.id}>
                   <View
                     className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
-                    onClick={function () { toggleItemStar(x.it.id); }}
+                    onClick={function () { toggleRowStar(x); }}
                   >
                     <View className='v5-unskew'>
                       <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
@@ -655,11 +727,15 @@ function Prices() {
                       <Text className='v5-row-nm'>{x.it.name}</Text>
                       <Text className={'v5-pill ' + badge.cls}><Text className='v5-unskew'>{badge.text}</Text></Text>
                     </View>
-                    <Text className='v5-row-ds'>{categoryName(x.it.category)} · {skillOf(x.it.skillId).name} · {x.it.kind === 'product' ? '成品' : '材料'}</Text>
+                    <Text className='v5-row-ds'>
+                      {x.isDir
+                        ? (categoryName(x.it.category) + (x.tierLabel ? ' · ' + x.tierLabel : '') + ' · ' + (x.it.source || '行情目录') + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))
+                        : (categoryName(x.it.category) + ' · ' + x.skName + ' · ' + (x.it.kind === 'product' ? '成品' : '材料'))}
+                    </Text>
                   </View>
                   <View
                     className={'v5-price-pill v5-press' + (p.missing ? ' missing' : '')}
-                    onClick={function () { setKpTarget({ kind: 'item', id: x.it.id, name: x.it.name }); }}
+                    onClick={function () { openRowKeypad(x); }}
                   >
                     <View className='v5-unskew'>
                       <Text>{p.missing ? '补报价' : fmt(p.v, 2)}</Text>
@@ -725,6 +801,24 @@ function Prices() {
         onClose={function () { setShowFilter(false); }}
         footer={<View className='v5-btn v5-btn-block' onClick={function () { setShowFilter(false); }}><Text className='v5-unskew-lg'>查看 {items.length} 项</Text></View>}
       >
+        {dirCount > 0 ? (
+          <View>
+            <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>范围</View>
+            <View className='v5-chip-row' style={{ marginBottom: '18rpx' }}>
+              {[
+                { v: '', t: '全部 (' + sortedItems.length + ')' },
+                { v: 'core', t: '生活技艺 (' + state.items.length + ')' },
+                { v: 'dir', t: '扩展目录 (' + dirCount + ')' }
+              ].map(function (sc) {
+                return (
+                  <View key={sc.v || 'all'} className={'v5-chip' + (scope === sc.v ? ' on' : '')} onClick={function () { setScope(sc.v); }}>
+                    <Text className='v5-unskew'>{sc.t}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
         <View className='v2-tiny' style={{ marginBottom: '10rpx' }}>分类</View>
         <View className='v5-chip-row'>
           {categories.map(function (c) {

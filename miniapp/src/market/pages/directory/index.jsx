@@ -128,8 +128,14 @@ function Directory() {
       if (keyword && entry.hay.indexOf(keyword) === -1) continue;
       out.push(item);
     }
+    out.sort(function (a, b) {
+      const am = sourceOf(state, serverId, a).v == null;
+      const bm = sourceOf(state, serverId, b).v == null;
+      if (am !== bm) return am ? 1 : -1;
+      return 0;
+    });
     return out;
-  }, [q, category, state.favorites]);
+  }, [q, category, serverId, state.favorites, state.prices]);
 
   const visible = filtered.slice(0, limit);
   const userCount = useMemo(function () {

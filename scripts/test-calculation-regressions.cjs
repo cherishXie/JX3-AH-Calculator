@@ -19,13 +19,13 @@ const craft = makeRecipe('craft', [
 ], [{ item: 'mid', qty: 3 }], 1);
 const gather = { ...makeRecipe('gather', [{ item: 'bonus', qty: 2, qtyMin: 2, qtyMax: 4, chance: 0.25 }], [], 0), kind: 'gather' };
 const quotesA = { raw: 5, mid: 20, main: 30, bonus: 10 };
-const quotesB = { raw: 6, mid: 24, main: 40, bonus: 12 };
+const quotesB = { raw: 6, mid: 24, main: 40, bonus: 12, regional: 88 };
 const catalog = {
   meta: { seedVersion: 'test', priceUpdatedAt: '2026-12-05T12:00:00+08:00' },
   skills: [{ id: 'pengren', name: '烹饪', type: 'craft' }],
   tiers: [{ id: 1, name: '凡品' }],
   servers: [{ id: 'a', name: '甲服' }, { id: 'b', name: '乙服' }],
-  items: ['raw', 'mid', 'main', 'bonus', 'never'].map((id) => ({
+  items: ['raw', 'mid', 'main', 'bonus', 'never', 'regional'].map((id) => ({
     id, name: id, base: quotesA[id] || 0, kind: ['main', 'bonus', 'never'].includes(id) ? 'product' : 'material',
     skillId: 'pengren', tier: 1
   })),
@@ -68,6 +68,11 @@ for (const base of ['assets', 'minitool/assets']) {
   near(current().outputValueGross, 50, '行情双产物产值');
   near(current('min').materialCost, 24, '自产材料按期望产量分摊');
   assert.equal(current().missingOutputs, 0, '零掉率物品缺价不阻塞');
+  assert.equal(Store.price('a', 'regional').v, 0, '无基准价且无本服报价应为 0');
+  assert.equal(Store.price('a', 'regional').missing, true, '无基准价且无本服报价应标为缺价');
+  assert.equal(Store.price('b', 'regional').v, 88, '基准价为 0 但本服有拍卖报价应直接采用本服报价');
+  assert.equal(Store.price('b', 'regional').missing, false, '基准价为 0 但本服有报价不应判为缺价');
+  assert.equal(Store.price('b', 'regional').quote, true, '本服拍卖报价应保留 quote 标记');
   near(Profit.evaluate('main', pointA, 0.1).gross, 50, '制作收益与生活技艺的产值一致');
   assert.equal(Profit.skillTop('pengren', pointA, 0.1).length, 1, '同一配方的两个产物只占一个榜位');
 
@@ -171,6 +176,16 @@ near(row.calc.materialCost, 24, '小程序自制成本按期望产量');
 near(row.calc.profit, 20, '小程序利润与 Web 一致');
 near(row.calc.realProfit, 17.75, '小程序实战口径计入滑点折算');
 assert.equal(row.calc.missingOutputs, 0);
+assert.equal(Engine.priceOf(mini, 'regional', 'a').v, 0, '小程序无基准价且无本服报价应为 0');
+assert.equal(Engine.priceOf(mini, 'regional', 'a').missing, true, '小程序无基准价且无本服报价应为缺价');
+assert.equal(Engine.priceOf(mini, 'regional', 'b').v, 88, '小程序基准价为 0 但本服有报价应采用本服报价');
+assert.equal(Engine.priceOf(mini, 'regional', 'b').missing, false, '小程序基准价为 0 但本服有报价不应判为缺价');
+assert.equal(Engine.priceOf(mini, 'regional', 'b').quote, true, '小程序本服拍卖报价应保留 quote 标记');
+assert.equal(
+  Engine.statsOf(mini, 'b').missing,
+  mini.items.filter((it) => Engine.priceOf(mini, it.id, 'b').missing).length,
+  '小程序 statsOf.missing 应与 priceOf.missing 逐项计数完全一致'
+);
 near(Engine.simulate([row], 25).profit, 40, '小程序精力组合');
 mini.stonePrices = stonePrices;
 checkStone(miniModule('stones.js').evalStoneRecipe(mini, 'a', stoneRecipe));

@@ -339,11 +339,11 @@
       // 价格数据单独热更新时，state.items 里的 base 可能还是旧的；
       // 内置物品统一用当前 DATA 里的基准价，自定义物品才用自身 base。
       const canonical = (!item.custom && CANON[item.id]) ? CANON[item.id] : item;
-      if (!(canonical.base > 0)) return 0;
-      // 优先使用 JX3BOX 该服的拍卖样本；各服统一由 scripts/update-jx3-prices.mjs 写入。
-      const bucket = DATA.serverPrices && DATA.serverPrices[serverId];
+      // 优先使用 JX3BOX 该服的拍卖样本；即便梦江南基准价 base 为 0，本服有实价也应生效。
+      const bucket = !item.custom && DATA.serverPrices && DATA.serverPrices[serverId];
       const actual = bucket && Number(bucket[canonical.id]);
       if (actual > 0) return U.round(actual, 2);
+      if (!(canonical.base > 0)) return 0;
       // 已知服务器无该物品报价时回退到梦江南样本；自定义服务器保留确定性价差。
       const known = DATA.servers.some(function (s) { return s.id === serverId; });
       if (serverId === 's_mengjiangnan' || known) return U.round(canonical.base, 2);
