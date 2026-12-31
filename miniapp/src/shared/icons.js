@@ -79,8 +79,8 @@ const ICON_BODY = {
 const iconCache = Object.create(null);
 
 export function getIconUri(name, color, strokeWidth) {
-  const c = color || '#3a2a3d';
-  const sw = strokeWidth || 2.1;
+  const c = color || '#3f2e2b';
+  const sw = strokeWidth || 2.0;
   const key = name + '|' + c + '|' + sw;
   if (iconCache[key]) return iconCache[key];
   const body = ICON_BODY[name] || ICON_BODY.sparkle;
@@ -94,9 +94,9 @@ export function getIconUri(name, color, strokeWidth) {
 }
 
 export function getStarIconUri(filled, fillColor, strokeColor, strokeWidth) {
-  const fill = filled ? (fillColor || '#352638') : 'none';
-  const stroke = strokeColor || '#5c4f6a';
-  const sw = strokeWidth || 2;
+  const fill = filled ? (fillColor || '#3f2e2b') : 'none';
+  const stroke = strokeColor || '#8e6252';
+  const sw = strokeWidth || 1.85;
   const key = 'star2|' + fill + '|' + stroke + '|' + sw;
   if (iconCache[key]) return iconCache[key];
   const svg =

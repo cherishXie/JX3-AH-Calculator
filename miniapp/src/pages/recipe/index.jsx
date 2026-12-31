@@ -541,7 +541,7 @@ function Recipe() {
 
         {recipe.kind === 'craft' ? (
           <View style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14rpx' }}>
-            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--surface-muted)' : 'var(--mint-bg)', border: realizableMode ? '2rpx solid var(--line)' : '3rpx solid var(--line-strong)' }}>
+            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--surface-muted)' : 'var(--mint-bg)', border: realizableMode ? '2rpx solid var(--line)' : '2.5rpx solid var(--line-strong)' }}>
               <Text className='v2-tiny'>账面税后（未扣压价 · ×{batch}）</Text>
               <Text className={'v5-num ' + (calc.paperProfit >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '6rpx' }}>
                 {fmtSigned(calc.paperProfit * batch, 0)} 金
@@ -550,7 +550,7 @@ function Recipe() {
                 {fmtSigned(calc.paperPerEnergy, 2)} 金/精
               </Text>
             </View>
-            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--mint-bg)' : 'var(--surface-muted)', border: realizableMode ? '3rpx solid var(--line-strong)' : '2rpx solid var(--line)' }}>
+            <View style={{ padding: '16rpx', borderRadius: '20rpx', background: realizableMode ? 'var(--mint-bg)' : 'var(--surface-muted)', border: realizableMode ? '2.5rpx solid var(--line-strong)' : '2rpx solid var(--line)' }}>
               <Text className='v2-tiny'>实战到手（扣压价 {fmt(calc.slipRate * 100, 1)}% · ×{batch}）</Text>
               <Text className={'v5-num ' + (calc.realProfit >= 0 ? 'v5-pos' : 'v5-neg')} style={{ display: 'block', fontSize: '28rpx', fontWeight: 900, marginTop: '6rpx' }}>
                 {fmtSigned(calc.realProfit * batch, 0)} 金

@@ -274,7 +274,7 @@ function Analysis() {
               );
             })}
 
-            <View style={{ marginTop: '18rpx', padding: '14rpx 16rpx', borderRadius: '20rpx', background: 'var(--mint-bg)', border: '2.5rpx solid var(--line-strong)', color: 'var(--ok-ink)', textAlign: 'center', fontSize: '24rpx', fontWeight: 900 }}>
+            <View style={{ marginTop: '18rpx', padding: '14rpx 16rpx', borderRadius: '20rpx', background: 'var(--mint-bg)', border: 'var(--border-pill)', color: 'var(--ok-ink)', textAlign: 'center', fontSize: '24rpx', fontWeight: 900 }}>
               胜出差值：{rA.calc.perEnergy >= rB.calc.perEnergy ? rA.recipe.name : rB.recipe.name} 每点多赚 +{fmt(Math.abs((rA.calc.perEnergy || 0) - (rB.calc.perEnergy || 0)), 2)} 金
             </View>
           </View>

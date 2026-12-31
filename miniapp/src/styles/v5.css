@@ -53,28 +53,28 @@ page {
 }
 
 /* ==========================================================================
-   1. 暖杏奶桃（默认 · 奶油蜜桃波点 + 暖紫棕描边 #5c4f6a + 糖豆贴纸）
+   1. 暖杏奶桃（默认 · 轻绘本分阶描边 · 烤奶可可棕 #8e6252 + 浅杏柔线 + 果冻底影）
    ========================================================================== */
 .theme-root.theme-peach {
   --bg: #ffefc2;
   --surface: #ffffff;
-  --surface-muted: #fff8ea;
-  --surface-2: #fcead6;
+  --surface-muted: #fff8f0;
+  --surface-2: #fcecd9;
   --cover-bg: linear-gradient(135deg, #ffefc2 0%, #ffe4d4 52%, #fbd4e2 100%);
-  --ink: #3a2a3d;
-  --ink-2: #564059;
-  --ink-3: #684f6c;
-  --line: rgba(92, 79, 106, 0.24);
-  --line-mid: rgba(92, 79, 106, 0.48);
-  --line-strong: #5c4f6a;
+  --ink: #3f2e2b;
+  --ink-2: #6e524b;
+  --ink-3: #8c6d64;
+  --line: rgba(198, 146, 124, 0.30);
+  --line-mid: rgba(182, 128, 106, 0.44);
+  --line-strong: #8e6252;
   --primary: #ffb592;
   --primary-ink: #9c3c1a;
-  --on-primary: #34202b;
+  --on-primary: #3f2e2b;
   --crimson: #fcb5a8;
   --danger-ink: #b52b46;
-  --on-crimson: #3b1b22;
+  --on-crimson: #3f2e2b;
   --star: #fee487;
-  --on-star: #352638;
+  --on-star: #3f2e2b;
   --mint: #a6eed7;
   --on-mint: #1b332c;
   --mint-bg: #e5fbf2;
@@ -86,7 +86,7 @@ page {
   --up: #bf2e49;
   --down: #136b52;
   --gold: #87580c;
-  --mask: rgba(54, 38, 56, 0.48);
+  --mask: rgba(63, 46, 43, 0.44);
   --skew-btn: none;
   --unskew-btn: none;
   --skew-lg: none;
@@ -102,31 +102,31 @@ page {
   --r-bar: 999rpx;
   --r-key: 28rpx;
   --r-sheet: 42rpx;
-  --border-card: 4rpx solid #5c4f6a;
-  --border-featured: 4.5rpx solid #5c4f6a;
-  --border-ctl: 4rpx solid #5c4f6a;
-  --border-primary-ctl: 4rpx solid #5c4f6a;
-  --border-chip: 3.5rpx solid #5c4f6a;
-  --border-chip-on: 4rpx solid #5c4f6a;
-  --border-pill: 3rpx solid #5c4f6a;
-  --border-sheet: 4.5rpx solid #5c4f6a;
-  --shadow-card: 0 7rpx 0 rgba(92, 79, 106, 0.19);
-  --shadow-featured: 0 8rpx 0 rgba(92, 79, 106, 0.24), 0 14rpx 24rpx rgba(92, 79, 106, 0.10);
-  --shadow-ctl: 0 5rpx 0 rgba(92, 79, 106, 0.20);
-  --shadow-btn-primary: 0 6rpx 0 #5c4f6a;
-  --shadow-chip: 0 4rpx 0 rgba(92, 79, 106, 0.16);
-  --shadow-chip-on: 0 5rpx 0 #5c4f6a;
-  --hero-ink: #38283b;
+  --border-card: 2rpx solid #edd3c4;
+  --border-featured: 2.5rpx solid #8e6252;
+  --border-ctl: 2rpx solid #e8cab9;
+  --border-primary-ctl: 2.5rpx solid #8e6252;
+  --border-chip: 2rpx solid #edd3c4;
+  --border-chip-on: 2.5rpx solid #8e6252;
+  --border-pill: 2rpx solid rgba(142, 98, 82, 0.30);
+  --border-sheet: 2.5rpx solid rgba(142, 98, 82, 0.36);
+  --shadow-card: 0 6rpx 0 rgba(235, 178, 154, 0.30), 0 10rpx 22rpx rgba(168, 108, 86, 0.07);
+  --shadow-featured: 0 6rpx 0 rgba(224, 162, 132, 0.36), 0 12rpx 24rpx rgba(142, 98, 82, 0.10);
+  --shadow-ctl: 0 4rpx 0 rgba(230, 174, 150, 0.28);
+  --shadow-btn-primary: 0 5rpx 0 rgba(166, 102, 78, 0.30);
+  --shadow-chip: 0 3rpx 0 rgba(232, 178, 154, 0.24);
+  --shadow-chip-on: 0 4rpx 0 rgba(142, 98, 82, 0.26);
+  --hero-ink: #3f2e2b;
   --hero-kpi-bg: rgba(255, 255, 255, 0.94);
-  --hero-kpi-ink: #38283b;
-  --hero-kpi-border: 3.5rpx solid #5c4f6a;
+  --hero-kpi-ink: #3f2e2b;
+  --hero-kpi-border: 2rpx solid rgba(232, 188, 166, 0.78);
   --goal-fill-ok: linear-gradient(90deg, #a6eed7 0%, #72c8f7 100%);
   --goal-fill-warn: linear-gradient(90deg, #ffc890 0%, #ff7f7a 100%);
   --goal-base: #f6dfb6;
   --basket-bg: #fee487;
-  --basket-ink: #352638;
-  --basket-border: 4rpx solid #5c4f6a;
-  --basket-shadow: 0 6rpx 0 rgba(92, 79, 106, 0.22);
+  --basket-ink: #3f2e2b;
+  --basket-border: 2.5rpx solid #8e6252;
+  --basket-shadow: 0 6rpx 0 rgba(168, 114, 86, 0.24), 0 10rpx 22rpx rgba(142, 98, 82, 0.10);
   --heat-p1: rgba(24, 155, 116, 0.08);
   --heat-p2: rgba(24, 155, 116, 0.12);
   --heat-p3: rgba(24, 155, 116, 0.16);
@@ -147,7 +147,7 @@ page {
   --sheet-bg-pos: 0 0, 28rpx 28rpx, 0 0;
   background-color: #ffefc2;
   background-image:
-    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 750 420'%3E%3Cg fill='%23ffffff' fill-opacity='0.9'%3E%3Cpath d='M292 78a34 34 0 0 1 65-12 26 26 0 0 1 40 22H280a20 20 0 0 1 12-10z'/%3E%3Cpath d='M-12 288a42 42 0 0 1 78-16 32 32 0 0 1 48 26H-20z'/%3E%3Cpath d='M618 296a44 44 0 0 1 82-18 30 30 0 0 1 56 22H606z'/%3E%3C/g%3E%3Cpath d='M22 290q3 13 16 16-13 3-16 16-3-13-16-16 13-3 16-16z' fill='%23ffffff' stroke='%235c4f6a' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M456 172l4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1z' fill='%23fee487' stroke='%235c4f6a' stroke-width='2.8' stroke-linejoin='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 750 420'%3E%3Cg fill='%23ffffff' fill-opacity='0.9'%3E%3Cpath d='M292 78a34 34 0 0 1 65-12 26 26 0 0 1 40 22H280a20 20 0 0 1 12-10z'/%3E%3Cpath d='M-12 288a42 42 0 0 1 78-16 32 32 0 0 1 48 26H-20z'/%3E%3Cpath d='M618 296a44 44 0 0 1 82-18 30 30 0 0 1 56 22H606z'/%3E%3C/g%3E%3Cpath d='M22 290q3 13 16 16-13 3-16 16-3-13-16-16 13-3 16-16z' fill='%23ffffff' stroke='%238e6252' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M456 172l4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1z' fill='%23fee487' stroke='%238e6252' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E"),
     radial-gradient(circle, rgba(255, 255, 255, 0.82) 7.5rpx, transparent 8.2rpx),
     radial-gradient(circle, rgba(255, 255, 255, 0.82) 7.5rpx, transparent 8.2rpx),
     linear-gradient(180deg, #ffefc2 0%, #ffe6ce 38%, #ffdedb 72%, #fbd4e2 100%);
@@ -157,28 +157,28 @@ page {
 }
 
 /* ==========================================================================
-   2. 萌贴晴空（晴空绘本 · 晴空星紫波点 + 紫灰描边 #5a4e67 + 晴空贴纸）
+   2. 萌贴晴空（晴空绘本 · 轻绘本分阶描边 · 星云灰蓝紫 #64749e + 晴空柔线 + 果冻底影）
    ========================================================================== */
 .theme-root.theme-sticker {
   --bg: #dceeff;
   --surface: #ffffff;
-  --surface-muted: #f2f5ff;
-  --surface-2: #e6e4fd;
+  --surface-muted: #f4f7ff;
+  --surface-2: #e8ecfe;
   --cover-bg: linear-gradient(135deg, #dceeff 0%, #dee6ff 52%, #e7d9ff 100%);
-  --ink: #342946;
-  --ink-2: #504264;
-  --ink-3: #605076;
-  --line: rgba(90, 78, 103, 0.24);
-  --line-mid: rgba(90, 78, 103, 0.48);
-  --line-strong: #5a4e67;
+  --ink: #2f354a;
+  --ink-2: #525c7a;
+  --ink-3: #6c7696;
+  --line: rgba(142, 162, 212, 0.30);
+  --line-mid: rgba(122, 144, 198, 0.44);
+  --line-strong: #64749e;
   --primary: #82cef9;
   --primary-ink: #1b5994;
-  --on-primary: #2b213a;
+  --on-primary: #2f354a;
   --crimson: #fcb5a8;
   --danger-ink: #b52d49;
-  --on-crimson: #3b1c22;
+  --on-crimson: #2f354a;
   --star: #fee487;
-  --on-star: #332742;
+  --on-star: #2f354a;
   --mint: #a6eed7;
   --on-mint: #1b332c;
   --mint-bg: #e5fbf2;
@@ -190,7 +190,7 @@ page {
   --up: #c23050;
   --down: #136b52;
   --gold: #87580c;
-  --mask: rgba(46, 36, 62, 0.50);
+  --mask: rgba(47, 53, 74, 0.44);
   --skew-btn: none;
   --unskew-btn: none;
   --skew-lg: none;
@@ -206,31 +206,31 @@ page {
   --r-bar: 999rpx;
   --r-key: 28rpx;
   --r-sheet: 42rpx;
-  --border-card: 4rpx solid #5a4e67;
-  --border-featured: 4.5rpx solid #5a4e67;
-  --border-ctl: 4rpx solid #5a4e67;
-  --border-primary-ctl: 4rpx solid #5a4e67;
-  --border-chip: 3.5rpx solid #5a4e67;
-  --border-chip-on: 4rpx solid #5a4e67;
-  --border-pill: 3rpx solid #5a4e67;
-  --border-sheet: 4.5rpx solid #5a4e67;
-  --shadow-card: 0 7rpx 0 rgba(90, 78, 103, 0.19);
-  --shadow-featured: 0 8rpx 0 rgba(90, 78, 103, 0.24), 0 14rpx 24rpx rgba(90, 78, 103, 0.10);
-  --shadow-ctl: 0 5rpx 0 rgba(90, 78, 103, 0.20);
-  --shadow-btn-primary: 0 6rpx 0 #5a4e67;
-  --shadow-chip: 0 4rpx 0 rgba(90, 78, 103, 0.16);
-  --shadow-chip-on: 0 5rpx 0 #5a4e67;
-  --hero-ink: #312542;
+  --border-card: 2rpx solid #d3def5;
+  --border-featured: 2.5rpx solid #64749e;
+  --border-ctl: 2rpx solid #cbd8f3;
+  --border-primary-ctl: 2.5rpx solid #64749e;
+  --border-chip: 2rpx solid #d3def5;
+  --border-chip-on: 2.5rpx solid #64749e;
+  --border-pill: 2rpx solid rgba(100, 116, 158, 0.30);
+  --border-sheet: 2.5rpx solid rgba(100, 116, 158, 0.36);
+  --shadow-card: 0 6rpx 0 rgba(166, 184, 232, 0.32), 0 10rpx 22rpx rgba(100, 116, 158, 0.07);
+  --shadow-featured: 0 6rpx 0 rgba(152, 172, 224, 0.38), 0 12rpx 24rpx rgba(100, 116, 158, 0.10);
+  --shadow-ctl: 0 4rpx 0 rgba(166, 184, 232, 0.28);
+  --shadow-btn-primary: 0 5rpx 0 rgba(88, 116, 168, 0.30);
+  --shadow-chip: 0 3rpx 0 rgba(168, 186, 232, 0.24);
+  --shadow-chip-on: 0 4rpx 0 rgba(100, 116, 158, 0.26);
+  --hero-ink: #2f354a;
   --hero-kpi-bg: rgba(255, 255, 255, 0.94);
-  --hero-kpi-ink: #312542;
-  --hero-kpi-border: 3.5rpx solid #5a4e67;
+  --hero-kpi-ink: #2f354a;
+  --hero-kpi-border: 2rpx solid rgba(196, 210, 242, 0.82);
   --goal-fill-ok: linear-gradient(90deg, #a6eed7 0%, #72c8f7 100%);
   --goal-fill-warn: linear-gradient(90deg, #ffc890 0%, #ff7f7a 100%);
   --goal-base: #d6e6ff;
   --basket-bg: #dfd6fe;
-  --basket-ink: #2b213a;
-  --basket-border: 4rpx solid #5a4e67;
-  --basket-shadow: 0 6rpx 0 rgba(90, 78, 103, 0.22);
+  --basket-ink: #2f354a;
+  --basket-border: 2.5rpx solid #64749e;
+  --basket-shadow: 0 6rpx 0 rgba(132, 148, 204, 0.26), 0 10rpx 22rpx rgba(100, 116, 158, 0.10);
   --heat-p1: rgba(24, 155, 116, 0.08);
   --heat-p2: rgba(24, 155, 116, 0.12);
   --heat-p3: rgba(24, 155, 116, 0.16);
@@ -251,7 +251,7 @@ page {
   --sheet-bg-pos: 0 0, 28rpx 28rpx, 0 0;
   background-color: #dceeff;
   background-image:
-    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 750 420'%3E%3Cg fill='%23ffffff' fill-opacity='0.9'%3E%3Cpath d='M292 78a34 34 0 0 1 65-12 26 26 0 0 1 40 22H280a20 20 0 0 1 12-10z'/%3E%3Cpath d='M-12 288a42 42 0 0 1 78-16 32 32 0 0 1 48 26H-20z'/%3E%3Cpath d='M618 296a44 44 0 0 1 82-18 30 30 0 0 1 56 22H606z'/%3E%3C/g%3E%3Cpath d='M22 290q3 13 16 16-13 3-16 16-3-13-16-16 13-3 16-16z' fill='%23ffffff' stroke='%235a4e67' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M456 172l4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1z' fill='%23fee487' stroke='%235a4e67' stroke-width='2.8' stroke-linejoin='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 750 420'%3E%3Cg fill='%23ffffff' fill-opacity='0.9'%3E%3Cpath d='M292 78a34 34 0 0 1 65-12 26 26 0 0 1 40 22H280a20 20 0 0 1 12-10z'/%3E%3Cpath d='M-12 288a42 42 0 0 1 78-16 32 32 0 0 1 48 26H-20z'/%3E%3Cpath d='M618 296a44 44 0 0 1 82-18 30 30 0 0 1 56 22H606z'/%3E%3C/g%3E%3Cpath d='M22 290q3 13 16 16-13 3-16 16-3-13-16-16 13-3 16-16z' fill='%23ffffff' stroke='%2364749e' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M456 172l4 10 11 1-8 7 2 11-9-6-9 6 2-11-8-7 11-1z' fill='%23fee487' stroke='%2364749e' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E"),
     radial-gradient(circle, rgba(255, 255, 255, 0.82) 7.5rpx, transparent 8.2rpx),
     radial-gradient(circle, rgba(255, 255, 255, 0.82) 7.5rpx, transparent 8.2rpx),
     linear-gradient(180deg, #dceeff 0%, #dee6ff 46%, #e4dffe 76%, #e7d9ff 100%);
@@ -272,9 +272,9 @@ page {
   --ink: #11131a;
   --ink-2: #464d61;
   --ink-3: #59627a;
-  --line: rgba(17, 19, 26, 0.16);
-  --line-mid: rgba(17, 19, 26, 0.42);
-  --line-strong: #11131a;
+  --line: rgba(44, 58, 94, 0.16);
+  --line-mid: rgba(44, 58, 94, 0.30);
+  --line-strong: #2c3a5e;
   --primary: #2457f5;
   --primary-ink: #1d49d8;
   --on-primary: #ffffff;
@@ -310,31 +310,31 @@ page {
   --r-bar: 6rpx;
   --r-key: 8rpx;
   --r-sheet: 32rpx;
-  --border-card: 2.5rpx solid rgba(17, 19, 26, 0.18);
-  --border-featured: 5rpx solid #11131a;
-  --border-ctl: 3.5rpx solid #11131a;
-  --border-primary-ctl: 4rpx solid #11131a;
-  --border-chip: 2.5rpx solid rgba(17, 19, 26, 0.26);
-  --border-chip-on: 4rpx solid #11131a;
-  --border-pill: 2.5rpx solid #11131a;
-  --border-sheet: 5rpx solid #11131a;
-  --shadow-card: 0 4rpx 14rpx rgba(17, 19, 26, 0.05);
-  --shadow-featured: 6rpx 6rpx 0 #11131a;
-  --shadow-ctl: 3rpx 3rpx 0 #11131a;
-  --shadow-btn-primary: 6rpx 6rpx 0 #11131a;
-  --shadow-chip: none;
-  --shadow-chip-on: 4rpx 4rpx 0 #11131a;
+  --border-card: 2rpx solid #d2dcf2;
+  --border-featured: 2.5rpx solid #2c3a5e;
+  --border-ctl: 2rpx solid #c4d1ee;
+  --border-primary-ctl: 2.5rpx solid #1e3a8a;
+  --border-chip: 2rpx solid #d2dcf2;
+  --border-chip-on: 2.5rpx solid #1e3a8a;
+  --border-pill: 2rpx solid rgba(44, 58, 94, 0.30);
+  --border-sheet: 2.5rpx solid #2c3a5e;
+  --shadow-card: 4rpx 4rpx 0 rgba(36, 87, 245, 0.10);
+  --shadow-featured: 5rpx 5rpx 0 rgba(36, 87, 245, 0.20);
+  --shadow-ctl: 3rpx 3rpx 0 rgba(44, 58, 94, 0.13);
+  --shadow-btn-primary: 4rpx 4rpx 0 rgba(29, 73, 216, 0.28);
+  --shadow-chip: 2rpx 2rpx 0 rgba(36, 87, 245, 0.08);
+  --shadow-chip-on: 3rpx 3rpx 0 rgba(29, 73, 216, 0.26);
   --hero-ink: #ffffff;
   --hero-kpi-bg: rgba(255, 255, 255, 0.96);
   --hero-kpi-ink: #11131a;
-  --hero-kpi-border: 4rpx solid #11131a;
+  --hero-kpi-border: 2rpx solid rgba(44, 58, 94, 0.22);
   --goal-fill-ok: linear-gradient(90deg, #00a870 0%, #2457f5 100%);
   --goal-fill-warn: linear-gradient(90deg, #ffb800 0%, #d91642 100%);
   --goal-base: #e3ebff;
   --basket-bg: #141724;
   --basket-ink: #ffffff;
-  --basket-border: 4rpx solid #ffb800;
-  --basket-shadow: 6rpx 6rpx 0 #11131a;
+  --basket-border: 2.5rpx solid #ffb800;
+  --basket-shadow: 4rpx 4rpx 0 rgba(29, 73, 216, 0.24);
   --heat-p1: rgba(15, 138, 95, 0.10);
   --heat-p2: rgba(15, 138, 95, 0.14);
   --heat-p3: rgba(15, 138, 95, 0.18);
@@ -417,30 +417,30 @@ page {
   --r-bar: 999rpx;
   --r-key: 999rpx;
   --r-sheet: 42rpx;
-  --border-card: 3rpx solid #f6cedd;
-  --border-featured: 4rpx solid #f1adc6;
-  --border-ctl: 3rpx solid #f3bed2;
-  --border-primary-ctl: 3rpx solid #a31b53;
-  --border-chip: 3rpx solid #f4c6d7;
-  --border-chip-on: 3rpx solid #d12b6e;
-  --border-pill: 2.5rpx solid #f3bed2;
-  --border-sheet: 4rpx solid #f3bed2;
-  --shadow-card: 0 8rpx 20rpx rgba(255, 130, 172, 0.10);
-  --shadow-featured: 0 8rpx 0 #f4bfd3, 0 14rpx 28rpx rgba(255, 114, 162, 0.14);
-  --shadow-ctl: 0 5rpx 0 #f4c4d6;
-  --shadow-btn-primary: inset 0 3rpx 0 rgba(255, 255, 255, 0.36), 0 6rpx 0 #a31b53, 0 10rpx 20rpx rgba(209, 43, 110, 0.24);
-  --shadow-chip: 0 4rpx 0 #f6d3e0;
-  --shadow-chip-on: 0 5rpx 0 #a31b53;
+  --border-card: 2rpx solid #f6cedd;
+  --border-featured: 2.5rpx solid #e589ad;
+  --border-ctl: 2rpx solid #f4c6d7;
+  --border-primary-ctl: 2.5rpx solid #b81f5d;
+  --border-chip: 2rpx solid #f5cbd9;
+  --border-chip-on: 2.5rpx solid #c82566;
+  --border-pill: 2rpx solid #f3bed2;
+  --border-sheet: 2.5rpx solid #eea3c0;
+  --shadow-card: 0 6rpx 0 rgba(246, 196, 216, 0.46), 0 10rpx 20rpx rgba(255, 130, 172, 0.08);
+  --shadow-featured: 0 6rpx 0 rgba(242, 178, 204, 0.54), 0 12rpx 26rpx rgba(255, 114, 162, 0.12);
+  --shadow-ctl: 0 4rpx 0 rgba(244, 196, 214, 0.50);
+  --shadow-btn-primary: inset 0 2rpx 0 rgba(255, 255, 255, 0.36), 0 5rpx 0 rgba(184, 31, 93, 0.32);
+  --shadow-chip: 0 3rpx 0 rgba(246, 206, 221, 0.46);
+  --shadow-chip-on: 0 4rpx 0 rgba(184, 31, 93, 0.28);
   --hero-ink: #462c36;
   --hero-kpi-bg: rgba(255, 255, 255, 0.95);
   --hero-kpi-ink: #462c36;
-  --hero-kpi-border: 3rpx solid #f4bfd3;
+  --hero-kpi-border: 2rpx solid #f4bfd3;
   --goal-fill-ok: linear-gradient(90deg, #56d6b8 0%, #0e7d67 100%);
   --goal-fill-warn: linear-gradient(90deg, #ff99be 0%, #d12b6e 100%);
   --goal-base: #ffe6f0;
   --basket-bg: linear-gradient(135deg, #563241 0%, #704055 100%);
   --basket-ink: #fff6f9;
-  --basket-border: 3.5rpx solid #f3bed2;
+  --basket-border: 2.5rpx solid #f3bed2;
   --basket-shadow: 0 8rpx 24rpx rgba(86, 50, 65, 0.26);
   --sheet-bg-image: radial-gradient(rgba(255, 168, 200, 0.36) 3rpx, transparent 3rpx);
   --sheet-bg-size: 32rpx 32rpx;
@@ -554,7 +554,7 @@ page {
   height: 64rpx;
   padding: 0 22rpx;
   background: var(--surface);
-  border: var(--border-chip);
+  border: var(--border-featured);
   border-radius: var(--r-chip);
   box-shadow: var(--shadow-chip);
   transform: var(--skew-btn);
@@ -727,24 +727,24 @@ page {
   background: #d91642;
   color: #ffffff;
   transform: skewX(-10deg) rotate(-1deg);
-  border: 4rpx solid #11131a;
-  box-shadow: 5rpx 5rpx 0 #11131a;
+  border: 2.5rpx solid #2c3a5e;
+  box-shadow: 4rpx 4rpx 0 rgba(44, 58, 94, 0.22);
 }
 
 .theme-kawaii .v5-brand-tag {
   background: rgba(255, 255, 255, 0.94);
   color: #b81f5d;
-  border: 3rpx solid #f4bfd3;
+  border: 2rpx solid #f4bfd3;
   border-radius: 999rpx;
   transform: rotate(-1.5deg);
-  box-shadow: 0 4rpx 0 #f4bfd3;
+  box-shadow: 0 4rpx 0 rgba(244, 191, 211, 0.52);
 }
 
 .theme-peach .v5-brand-tag,
 .theme-sticker .v5-brand-tag {
   background: var(--surface);
   color: var(--ink);
-  border: 3.5rpx solid var(--line-strong);
+  border: 2.5rpx solid var(--line-strong);
 }
 
 /* 3 格白底高对比 KPI */
@@ -811,8 +811,8 @@ page {
   position: relative;
   width: 100%;
   height: 100%;
-  background: var(--surface);
-  border: var(--border-pill);
+  background: var(--surface-muted);
+  border: 2rpx solid var(--line);
   border-radius: var(--r-bar);
   overflow: hidden;
   box-sizing: border-box;
@@ -847,7 +847,7 @@ page {
   top: 0;
   bottom: 0;
   z-index: 3;
-  border-left: 3.5rpx dashed var(--line-strong);
+  border-left: 2.5rpx dashed var(--line-strong);
   pointer-events: none;
 }
 
@@ -864,23 +864,23 @@ page {
   position: absolute;
   top: 6rpx;
   bottom: 0;
-  left: -3rpx;
-  width: 6rpx;
+  left: -2rpx;
+  width: 4rpx;
   border-radius: 999rpx;
   background: var(--line-strong);
-  border: 1.5rpx solid var(--surface);
+  border: 0;
   box-sizing: border-box;
 }
 
 .v5-caliper-pin-head {
   position: absolute;
-  top: -2rpx;
-  left: -8rpx;
-  width: 16rpx;
-  height: 16rpx;
+  top: 0;
+  left: -6rpx;
+  width: 12rpx;
+  height: 12rpx;
   border-radius: 999rpx;
-  background: var(--star);
-  border: 3rpx solid var(--line-strong);
+  background: var(--surface);
+  border: 2.5rpx solid var(--line-strong);
   box-sizing: border-box;
 }
 
@@ -1096,7 +1096,7 @@ page {
 .v5-pill.gold, .v4-seal.gold { background: var(--star-bg); color: var(--warn-ink); border-color: var(--star); }
 .v5-pill.stamp, .v4-seal.stamp { background: var(--mint-bg); color: var(--ok-ink); border-color: var(--mint); }
 
-/* 绘本贴纸主题微倾实心印签 */
+/* 轻绘本分阶描边印签（2rpx 温润勾线，干净水平排布） */
 .theme-peach .v5-pill.pos,
 .theme-sticker .v5-pill.pos,
 .theme-peach .v4-seal.pos,
@@ -1105,9 +1105,9 @@ page {
 .theme-sticker .v5-pill.stamp {
   background: var(--mint);
   color: var(--on-mint);
-  border: 3rpx solid var(--line-strong);
-  transform: rotate(-2.5deg);
-  box-shadow: 0 3rpx 0 rgba(90, 78, 103, 0.18);
+  border: 2rpx solid var(--line-strong);
+  transform: none;
+  box-shadow: 0 3rpx 0 rgba(142, 98, 82, 0.12);
 }
 
 .theme-peach .v5-pill.warn,
@@ -1118,8 +1118,9 @@ page {
 .theme-sticker .v5-pill.gold {
   background: var(--star);
   color: var(--on-star);
-  border: 3rpx solid var(--line-strong);
-  transform: rotate(2deg);
+  border: 2rpx solid var(--line-strong);
+  transform: none;
+  box-shadow: 0 3rpx 0 rgba(142, 98, 82, 0.12);
 }
 
 .theme-peach .v5-pill.neg,
@@ -1128,8 +1129,9 @@ page {
 .theme-sticker .v4-seal.neg {
   background: var(--crimson);
   color: var(--on-crimson);
-  border: 3rpx solid var(--line-strong);
-  transform: rotate(2.5deg);
+  border: 2rpx solid var(--line-strong);
+  transform: none;
+  box-shadow: 0 3rpx 0 rgba(142, 98, 82, 0.12);
 }
 
 .theme-peach .v5-pill.info,
@@ -1138,10 +1140,11 @@ page {
 .theme-sticker .v4-seal.info {
   background: var(--blue-bg);
   color: var(--primary-ink);
-  border: 3rpx solid var(--line-strong);
+  border: 2rpx solid var(--line-mid);
+  transform: none;
 }
 
-/* ---------- 5 色马卡龙糖果圆章图标（显式类名，WXSS 安全） ---------- */
+/* ---------- 5 色马卡龙糖果圆章图标（纯白圈 + 柔光底影，选中态 2.5rpx 焦点勾线） ---------- */
 .v5-candy {
   width: 68rpx;
   height: 68rpx;
@@ -1151,7 +1154,7 @@ page {
   justify-content: center;
   flex-shrink: 0;
   background: var(--surface-muted);
-  border: var(--border-pill);
+  border: 3rpx solid #ffffff;
   color: var(--ink);
   font-size: 26rpx;
   font-weight: 900;
@@ -1164,11 +1167,16 @@ page {
   font-size: 24rpx;
 }
 
-.theme-peach .v5-candy,
+.theme-peach .v5-candy {
+  border-radius: 999rpx;
+  border: 3.5rpx solid #ffffff;
+  box-shadow: 0 4rpx 10rpx rgba(142, 98, 82, 0.14);
+}
+
 .theme-sticker .v5-candy {
   border-radius: 999rpx;
-  border: 3.5rpx solid var(--line-strong);
-  box-shadow: inset 0 5rpx 0 rgba(255, 255, 255, 0.72), 0 3rpx 0 rgba(90, 78, 103, 0.16);
+  border: 3.5rpx solid #ffffff;
+  box-shadow: 0 4rpx 10rpx rgba(100, 116, 158, 0.15);
 }
 
 .theme-peach .v5-candy-1, .theme-sticker .v5-candy-1 { background: #fff0b5; }
@@ -1180,22 +1188,23 @@ page {
 .theme-kawaii .v5-candy {
   border-radius: 999rpx;
   background: #ffeef5;
-  border: 3rpx solid #f4bfd3;
+  border: 3.5rpx solid #ffffff;
+  box-shadow: 0 4rpx 10rpx rgba(214, 98, 142, 0.14);
 }
 
-.theme-kawaii .v5-candy-1 { background: #fff3c4; border-color: #f2d479; }
-.theme-kawaii .v5-candy-2 { background: #ffe2ee; border-color: #f4b4cd; }
-.theme-kawaii .v5-candy-3 { background: #dff2ff; border-color: #a9d5f5; }
-.theme-kawaii .v5-candy-4 { background: #ddf8ee; border-color: #9de0c9; }
-.theme-kawaii .v5-candy-5 { background: #eee4ff; border-color: #cbb5f5; }
+.theme-kawaii .v5-candy-1 { background: #fff3c4; }
+.theme-kawaii .v5-candy-2 { background: #ffe2ee; }
+.theme-kawaii .v5-candy-3 { background: #dff2ff; }
+.theme-kawaii .v5-candy-4 { background: #ddf8ee; }
+.theme-kawaii .v5-candy-5 { background: #eee4ff; }
 
 .theme-parchment .v5-candy {
   border-radius: 8rpx;
   transform: var(--skew-btn);
   --press-cur: var(--press-btn);
   background: #e9f0ff;
-  border: 3.5rpx solid #11131a;
-  box-shadow: 3rpx 3rpx 0 #11131a;
+  border: 2.5rpx solid #ffffff;
+  box-shadow: 2rpx 3rpx 0 rgba(44, 58, 94, 0.16);
 }
 
 .theme-parchment .v5-candy-1 { background: #fff1b8; }
@@ -1207,8 +1216,8 @@ page {
 .v5-candy.on {
   background: var(--primary) !important;
   color: var(--on-primary) !important;
-  border: var(--border-featured) !important;
-  box-shadow: var(--shadow-ctl) !important;
+  border: var(--border-chip-on) !important;
+  box-shadow: var(--shadow-chip-on) !important;
 }
 
 /* ---------- 区块头 & 列表行 ---------- */
@@ -1486,8 +1495,9 @@ page {
   padding: 0 12rpx;
   border-radius: 999rpx;
   background: #ffffff;
-  border: 3.5rpx solid var(--line-strong);
-  color: #1c1926;
+  border: 3rpx solid #ffffff;
+  box-shadow: var(--shadow-chip);
+  color: var(--ink);
   font-size: 26rpx;
   font-weight: 900;
   display: inline-flex;
@@ -1499,7 +1509,7 @@ page {
 
 .theme-parchment .v5-basket-badge {
   background: #ffb800;
-  border-color: #11131a;
+  border: 2.5rpx solid #2c3a5e;
   border-radius: 12rpx;
 }
 
@@ -1702,7 +1712,8 @@ page {
   width: 52rpx;
   height: 52rpx;
   border-radius: 16rpx;
-  border: 3rpx solid var(--line-strong);
+  border: 2.5rpx solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.14);
   color: #ffffff;
   font-size: 24rpx;
   font-weight: 900;
@@ -1768,7 +1779,7 @@ page {
   width: 60rpx;
   height: 20rpx;
   border-radius: 999rpx;
-  border: 2rpx solid rgba(0, 0, 0, 0.25);
+  border: 2rpx solid rgba(142, 98, 82, 0.32);
 }
 
 .v5-tg-pill-skew {
@@ -1777,7 +1788,7 @@ page {
 }
 
 .v5-tg-pill-sticker {
-  border: 2rpx solid rgba(90, 78, 103, 0.85);
+  border: 2rpx solid rgba(142, 98, 82, 0.45);
   transform: rotate(-3deg);
 }
 
@@ -1790,7 +1801,7 @@ page {
   width: 18rpx;
   height: 18rpx;
   border-radius: 999rpx;
-  border: 2rpx solid rgba(0, 0, 0, 0.26);
+  border: 2rpx solid rgba(142, 98, 82, 0.28);
 }
 
 .v5-theme-entry-right {
@@ -1829,7 +1840,7 @@ page {
   height: 12rpx;
   border-radius: 999rpx;
   background: #ffffff;
-  border: 2rpx solid #463a55;
+  border: 2rpx solid rgba(142, 98, 82, 0.42);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -1846,7 +1857,7 @@ page {
   height: 16rpx;
   border-radius: 999rpx;
   background: #8fe3c8;
-  border: 2rpx solid #463a55;
+  border: 2rpx solid rgba(142, 98, 82, 0.42);
   transform: rotate(-4deg);
   flex-shrink: 0;
 }
@@ -2002,7 +2013,8 @@ page {
   height: 58rpx;
   border-radius: 999rpx;
   background: var(--surface);
-  border: var(--border-pill);
+  border: 3rpx solid #ffffff;
+  box-shadow: var(--shadow-chip);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2207,7 +2219,8 @@ page {
   width: 56rpx;
   height: 56rpx;
   border-radius: 999rpx;
-  border: var(--border-pill);
+  border: 3rpx solid #ffffff;
+  box-shadow: var(--shadow-chip);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2289,7 +2302,7 @@ page {
   padding: 12rpx 14rpx;
   border-radius: 18rpx;
   background: var(--crimson-bg);
-  border: 2rpx solid var(--line-strong);
+  border: var(--border-pill);
   font-size: 24rpx;
   font-weight: 800;
   color: var(--danger-ink);
@@ -2305,7 +2318,7 @@ page {
   margin-top: 10rpx;
   border-radius: 18rpx;
   background: var(--surface);
-  border: 2rpx solid var(--line-mid);
+  border: var(--border-chip);
 }
 
 .v5-ec-hub-wrap {
@@ -2313,7 +2326,7 @@ page {
   padding: 12rpx 14rpx;
   border-radius: 18rpx;
   background: var(--star-bg);
-  border: 2rpx solid var(--line-strong);
+  border: var(--border-pill);
 }
 
 .v5-ec-hub-row {
@@ -2358,7 +2371,7 @@ page {
 }
 
 .v5-matrix-row.head {
-  border-bottom: 3rpx solid var(--line-strong);
+  border-bottom: 2rpx solid var(--line-mid);
   color: var(--ink-3);
   font-weight: 800;
 }
@@ -2378,7 +2391,7 @@ page {
 
 .v5-diag-box {
   background: var(--surface-muted);
-  border: 2rpx solid var(--line-strong);
+  border: var(--border-chip);
   border-radius: 20rpx;
   padding: 12rpx 14rpx;
   box-sizing: border-box;
@@ -2389,7 +2402,7 @@ page {
   padding: 14rpx 16rpx;
   border-radius: 20rpx;
   background: var(--star-bg);
-  border: 2.5rpx solid var(--line-strong);
+  border: var(--border-pill);
   font-size: 24rpx;
   line-height: 1.45;
   color: var(--ink);
@@ -2475,13 +2488,13 @@ page {
 
 .v2-switch-thumb {
   position: absolute;
-  top: 3rpx;
+  top: 4rpx;
   left: 4rpx;
   width: 34rpx;
   height: 34rpx;
   border-radius: 999rpx;
   background: var(--surface);
-  border: 2.5rpx solid var(--line-strong);
+  border: 2rpx solid var(--line-strong);
   transition: left 150ms ease;
   box-sizing: border-box;
 }
@@ -2620,7 +2633,7 @@ page {
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
   background: var(--surface);
-  border: 3.5rpx solid var(--line-strong);
+  border: 2.5rpx solid var(--line-strong);
   box-shadow: var(--shadow-chip);
   transform: rotate(-6deg);
   font-size: 24rpx;
@@ -2642,7 +2655,7 @@ page {
   height: 14rpx;
   border-radius: 4rpx;
   background: var(--star);
-  border: 2.5rpx solid var(--line-strong);
+  border: 2rpx solid var(--line-strong);
   z-index: 3;
   pointer-events: none;
   animation: v21QixiuTwinkle 2.8s ease-in-out infinite;
@@ -2690,7 +2703,7 @@ page {
   height: 118rpx;
   border-radius: 999rpx;
   background: var(--star);
-  border: 4rpx solid var(--line-strong);
+  border: 2.5rpx solid var(--line-strong);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2714,7 +2727,7 @@ page {
 
 .v21-qx-particle {
   position: absolute;
-  border: 2.5rpx solid var(--line-strong);
+  border: 2rpx solid var(--line-strong);
   box-sizing: border-box;
 }
 
@@ -3392,8 +3405,8 @@ button.v4-share-btn.v5-share-hover {
   position: relative;
   height: 360rpx;
   background: var(--surface-muted);
-  border-left: 3rpx solid var(--line-strong);
-  border-bottom: 3rpx solid var(--line-strong);
+  border-left: 2.5rpx solid var(--line-mid);
+  border-bottom: 2.5rpx solid var(--line-mid);
   border-radius: 0 18rpx 0 0;
 }
 
@@ -3410,18 +3423,19 @@ button.v4-share-btn.v5-share-hover {
   border-radius: 50%;
   transform: translate(-50%, 50%);
   background: var(--primary);
-  opacity: 0.78;
-  border: 3rpx solid var(--line-strong);
-  box-shadow: 0 3rpx 0 rgba(0, 0, 0, 0.14);
+  opacity: 0.84;
+  border: 2.5rpx solid #ffffff;
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.14);
 }
 
 .v2-bubble.top {
   background: var(--mint);
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .v2-bubble.sel {
   background: var(--star);
+  border: 2.5rpx solid var(--line-strong);
   opacity: 1;
   z-index: 5;
   box-shadow: var(--shadow-chip-on);

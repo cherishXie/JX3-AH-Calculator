@@ -33,9 +33,9 @@ const TYPE_OPTIONS = [
   { value: 'stone', label: '五行石' }
 ];
 const CHART_THEMES = {
-  peach: { grid: 'rgba(92, 79, 106, 0.16)', label: '#6e5f7d', line: '#e86f8c', fillTop: 'rgba(255, 143, 171, 0.34)', fillBot: 'rgba(255, 143, 171, 0.02)', stroke: '#FFFFFF' },
-  sticker: { grid: 'rgba(116, 128, 178, 0.18)', label: '#6B7490', line: '#2E7CC8', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
-  parchment: { grid: 'rgba(17, 19, 26, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
+  peach: { grid: 'rgba(142, 98, 82, 0.15)', label: '#8c6d64', line: '#e87a64', fillTop: 'rgba(255, 181, 146, 0.36)', fillBot: 'rgba(255, 181, 146, 0.02)', stroke: '#FFFFFF' },
+  sticker: { grid: 'rgba(100, 116, 158, 0.16)', label: '#6c7696', line: '#4a90d9', fillTop: 'rgba(125, 198, 255, 0.34)', fillBot: 'rgba(125, 198, 255, 0.02)', stroke: '#FFFFFF' },
+  parchment: { grid: 'rgba(44, 58, 94, 0.14)', label: '#555A6B', line: '#2458E6', fillTop: 'rgba(36, 88, 230, 0.22)', fillBot: 'rgba(36, 88, 230, 0.02)', stroke: '#FFFFFF' },
   kawaii: { grid: 'rgba(196, 118, 148, 0.18)', label: '#9C5C78', line: '#D62872', fillTop: 'rgba(214, 40, 114, 0.22)', fillBot: 'rgba(214, 40, 114, 0.02)', stroke: '#FFFFFF' }
 };
 const RANK_PAGE = 20;
