@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "timezone": "Asia/Shanghai",
-  "generatedAt": "2027-01-01T18:07:41+08:00",
-  "sourceUpdatedAt": "2027-01-01T18:07:41+08:00",
+  "generatedAt": "2027-01-01T18:38:05+08:00",
+  "sourceUpdatedAt": "2027-01-01T18:38:05+08:00",
   "catalogVersion": "v3.11-recipe-output",
   "itemCount": 1117,
   "maxDays": 7,
@@ -162,12 +162,12 @@
     },
     {
       "date": "2027-01-01",
-      "points": 23,
+      "points": 24,
       "baseAt": "2027-01-01T00:08:06+08:00",
-      "lastAt": "2027-01-01T18:07:41+08:00",
-      "hash": "ee882d2089389869",
-      "bytes": 323659,
-      "serverBytes": 49528,
+      "lastAt": "2027-01-01T18:38:05+08:00",
+      "hash": "86f65b11c42f46b9",
+      "bytes": 335546,
+      "serverBytes": 51046,
       "dayFile": "days/2027-01-01.json",
       "serverFile": "servers/{server}/2027-01-01.json"
     }
