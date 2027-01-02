@@ -3736,6 +3736,13 @@ button.v4-share-btn.v5-share-hover {
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+.v2-stat-v.v5-pos, .v2-stat-v.v4-pos { color: var(--ok-ink); }
+.v2-stat-v.v5-neg, .v2-stat-v.v4-neg { color: var(--danger-ink); }
+.v2-stat-v.v5-up { color: var(--danger-ink); }
+.v2-stat-v.v5-down { color: var(--ok-ink); }
+.v2-stat-v.v5-warn, .v2-stat-v.v4-warn { color: var(--warn-ink); }
+.v2-stat-v.v5-gold, .v2-stat-v.v4-gold { color: var(--primary-ink); }
+.v2-stat-v.v5-muted, .v2-stat-v.v4-muted { color: var(--ink-3); }
 
 .v2-stat-v .u {
   font-size: 24rpx;

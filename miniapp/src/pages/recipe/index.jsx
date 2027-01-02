@@ -13,6 +13,7 @@ import ShareButton from '../../components/ShareButton';
 import { useStore } from '../../store';
 import { DATA, findItem, findRecipe, findServer, calcRecipe, skillOf, tierOf, itemDisambigTag } from '../../shared/engine';
 import { fmt, fmtInt, fmtPct, fmtSigned, compareZh, round } from '../../shared/format';
+import { fmtQty } from '../../shared/basket';
 import { vibrate } from '../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../shared/icons';
@@ -717,7 +718,7 @@ function Recipe() {
                 onClick={function () { setDetailKey(favKeyOf('item', a.itemId)); }}
               >
                 <Text style={{ fontWeight: 800, color: 'var(--ink)' }}>
-                  {a.name} ×{fmtInt(a.qty)}
+                  {a.name} ×{fmtQty(a.qty)}
                 </Text>
                 <Text className={'v5-num ' + (up ? 'v5-neg' : 'v5-pos')} style={{ fontWeight: 800 }}>
                   24h {up ? '+' : ''}{fmt(a.changePct, 1)}%（成本 {fmtSigned(a.costDelta, 1)} 金）›
@@ -811,7 +812,7 @@ function Recipe() {
                     </View>
                   </View>
                   <View className='v5-row-main' onClick={function () { setDetailKey(favKeyOf('item', m.itemId)); }}>
-                    <Text className='v5-row-nm'>{m.name} ×{fmtInt(m.qty * batch)}</Text>
+                    <Text className='v5-row-nm'>{m.name} ×{fmtQty(m.qty * batch)}</Text>
                     <Text className='v5-row-ds'>{srcTag}小计 {fmt(m.sub * batch, 2)} 金 · 占 {Math.round((m.sub / totalParts) * 100)}%</Text>
                   </View>
                   <View

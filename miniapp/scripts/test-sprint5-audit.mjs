@@ -538,4 +538,44 @@ function createHarness(opts = {}) {
   console.log('✓ Round 2 audit fixes: 0 fake rankItems/watchlist swings, BasketBar copy flush, PosterSheet craftList, fmtQty & DirectoryRow memo');
 }
 
+// =========================================================================
+// 7. E2E 实测发现的 3 处缺陷回归守卫：StatGrid 涨跌配色优先级、带参路由识别、PosterSheet Canvas 兜底
+// =========================================================================
+{
+  const h = createHarness();
+  const theme = h.load('shared/theme.js');
+
+  // 7a. tabIndexOfRoute 必须剥离 ?query 与 #hash（兼容 H5 ?stamp= 与微信分享带参路由）
+  assert.equal(theme.tabIndexOfRoute('/pages/overview/index?stamp=12345'), 0, '带 ?stamp 参数的 overview 路由应识别为 Tab 0');
+  assert.equal(theme.tabIndexOfRoute('/pages/prices/index?tab=fav&server=s_mengjiangnan'), 2, '带分享参数的 prices 路由应识别为 Tab 2');
+  assert.equal(theme.tabIndexOfRoute('pages/settings/index#top'), 4, '带 hash 的 settings 路由应识别为 Tab 4');
+  assert.equal(theme.tabIndexOfRoute('/analytics/pages/trends/index?range=7d'), -1, '非 Tab 路由应返回 -1');
+
+  // 7b. v5.css .v2-stat-v 之后必须存在更高特异性的涨跌/盈亏覆写，防止覆盖 StatGrid tone
+  const v5Css = fs.readFileSync(path.join(MINI_ROOT, 'src/styles/v5.css'), 'utf8');
+  const statVPos = v5Css.indexOf('.v2-stat-v {');
+  assert.ok(statVPos > 0);
+  assert.ok(v5Css.indexOf('.v2-stat-v.v5-up { color: var(--danger-ink); }') > statVPos, '.v2-stat-v.v5-up 必须在 .v2-stat-v 之后定义');
+  assert.ok(v5Css.indexOf('.v2-stat-v.v5-down { color: var(--ok-ink); }') > statVPos, '.v2-stat-v.v5-down 必须在 .v2-stat-v 之后定义');
+  assert.ok(v5Css.indexOf('.v2-stat-v.v5-pos, .v2-stat-v.v4-pos { color: var(--ok-ink); }') > statVPos, '.v2-stat-v.v5-pos 必须在 .v2-stat-v 之后定义');
+  assert.ok(v5Css.indexOf('.v2-stat-v.v5-neg, .v2-stat-v.v4-neg { color: var(--danger-ink); }') > statVPos, '.v2-stat-v.v5-neg 必须在 .v2-stat-v 之后定义');
+
+  // 7c. PosterSheet 异步 exec 回调必须有 try/catch、ctx.measureText 守卫且所有 clipText 调用均传入 ctx
+  const posterSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/components/PosterSheet.jsx'), 'utf8');
+  assert.ok(posterSrc.includes("typeof ctx.measureText !== 'function'"), 'PosterSheet 应检查 ctx.measureText 能力避免异常');
+  const execIdx = posterSrc.indexOf('.exec(function (res)');
+  assert.ok(execIdx > 0 && posterSrc.slice(execIdx, execIdx + 400).includes('try {'), 'PosterSheet 异步 exec 回调内部必须包裹 try/catch');
+  const clipCalls = posterSrc.match(/(?<!function\s)clipText\([^)]*\)/g) || [];
+  assert.ok(clipCalls.length >= 3, `PosterSheet 应存在 clipText 调用，实际 ${clipCalls.length}`);
+  for (const call of clipCalls) {
+    assert.ok(call.startsWith('clipText(ctx,'), `PosterSheet clipText 调用必须以 ctx 作为首个参数，发现: ${call}`);
+  }
+
+  // 7d. recipe 详情页材料与异动数量必须使用 fmtQty 避免小数取整
+  const recipeViewSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/pages/recipe/index.jsx'), 'utf8');
+  assert.ok(recipeViewSrc.includes('fmtQty(m.qty * batch)') && recipeViewSrc.includes('fmtQty(a.qty)'), 'recipe 详情页材料与异动数量应使用 fmtQty');
+
+  console.log('✓ E2E fixes regression: StatGrid tone cascade, query-stripped tabIndexOfRoute, PosterSheet async Canvas guard & recipe fmtQty');
+}
+
 console.log('\nPASS: all Sprint 5 audit regressions passed');

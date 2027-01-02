@@ -82,7 +82,7 @@ export default function withTheme(Page) {
     const routerRef = useRef(router);
     routerRef.current = router;
 
-    const routePath = (router && router.path) || currentRoute();
+    const routePath = String((router && router.path) || currentRoute() || '').replace(/^\//, '').split('?')[0].split('#')[0];
     const tabIdx = tabIndexOfRoute(routePath);
 
     useShareAppMessage(function (res) {

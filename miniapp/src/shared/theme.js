@@ -323,14 +323,14 @@ export function currentRoute() {
     const pages = Taro.getCurrentPages ? Taro.getCurrentPages() : [];
     const current = pages && pages[pages.length - 1];
     const route = current && (current.route || current.__route__);
-    return route ? String(route).replace(/^\//, '') : '';
+    return route ? String(route).replace(/^\//, '').split('?')[0].split('#')[0] : '';
   } catch (e) {
     return '';
   }
 }
 
 export function tabIndexOfRoute(route) {
-  const clean = String(route || '').replace(/^\//, '');
+  const clean = String(route || '').replace(/^\//, '').split('?')[0].split('#')[0];
   const list = WEAPP || process.env.TARO_ENV === 'h5' ? WEAPP_TAB_ROUTES : XHS_TAB_ROUTES;
   return list.indexOf(clean);
 }

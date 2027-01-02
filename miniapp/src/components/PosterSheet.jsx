@@ -90,7 +90,7 @@ function drawPoster(ctx, W, H, opts) {
   ctx.fillStyle = muted;
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(clipText(opts.serverName || '本服', 220), inX + inW, y + 15);
+  ctx.fillText(clipText(ctx, opts.serverName || '本服', 220), inX + inW, y + 15);
   y += 48;
 
   ctx.fillStyle = ink;
@@ -140,7 +140,7 @@ function drawPoster(ctx, W, H, opts) {
 
       ctx.fillStyle = muted;
       ctx.font = '15px sans-serif';
-      ctx.fillText(clipText(item.sub || '', 210), inX + 128, y + 6);
+      ctx.fillText(clipText(ctx, item.sub || '', 210), inX + 128, y + 6);
 
       ctx.fillStyle = isNeg ? negInk : (idx === 0 ? posInk : ink);
       ctx.font = 'bold 20px sans-serif';
@@ -220,7 +220,7 @@ function drawPoster(ctx, W, H, opts) {
         ctx.font = 'bold 18px sans-serif';
         ctx.textAlign = 'left';
         const tag = m.channel === 'craft' ? ' [自产成本]' : (m.vendorSource ? (' [' + m.vendorSource + ']') : '');
-        ctx.fillText(clipText(m.name + tag, inW - 190), inX, y + 6);
+        ctx.fillText(clipText(ctx, m.name + tag, inW - 190), inX, y + 6);
         ctx.fillStyle = m.needQty <= 0 && m.usedStockQty > 0 ? posInk : ink2;
         ctx.font = '17px sans-serif';
         ctx.textAlign = 'right';
@@ -297,50 +297,70 @@ export default function PosterSheet(props) {
         const query = Taro.createSelectorQuery();
         query.select('#' + canvasId).fields({ node: true, size: true }).exec(function (res) {
           if (cancelled) return;
-          const hit = res && res[0];
-          const node = hit && hit.node;
-          if (!node || typeof node.getContext !== 'function') {
-            setBusy(false);
-            setErrMsg('当前环境不支持 Canvas 2D 海报生成，请使用复制文本分享。');
-            return;
-          }
-          let dpr = 2;
           try {
-            const sys = Taro.getWindowInfo ? Taro.getWindowInfo() : Taro.getSystemInfoSync();
-            dpr = Math.min(2, Math.max(1, Number(sys && sys.pixelRatio) || 2));
-          } catch (e) {}
-
-          node.width = posterW * dpr;
-          node.height = posterH * dpr;
-          const ctx = node.getContext('2d');
-          ctx.scale(dpr, dpr);
-          drawPoster(ctx, posterW, posterH, {
-            mode: mode,
-            meta: meta,
-            serverName: props.serverName,
-            budget: props.budget,
-            critPct: props.critPct,
-            realizableMode: props.realizableMode,
-            overview: props.overview,
-            basket: props.basket
-          });
-
-          Taro.canvasToTempFilePath({
-            canvas: node,
-            destWidth: posterW * dpr,
-            destHeight: posterH * dpr,
-            fileType: 'png',
-            success: function (out) {
-              if (cancelled) return;
-              setImgPath(out && out.tempFilePath ? out.tempFilePath : '');
-              setBusy(false);
-            },
-            fail: function () {
-              if (cancelled) return;
-              setBusy(false);
-              setErrMsg('海报导出失败，请重试或使用复制文本分享。');
+            const hit = res && res[0];
+            let node = hit && hit.node;
+            if (node && typeof node.querySelector === 'function') {
+              const inner = node.querySelector('canvas');
+              if (inner) node = inner;
             }
-          });
+            const ctx = node && typeof node.getContext === 'function' ? node.getContext('2d') : null;
+            if (!ctx || typeof ctx.measureText !== 'function') {
+              setBusy(false);
+              setErrMsg('当前环境不支持 Canvas 2D 海报生成，请使用复制文本分享。');
+              return;
+            }
+            let dpr = 2;
+            try {
+              const sys = Taro.getWindowInfo ? Taro.getWindowInfo() : Taro.getSystemInfoSync();
+              dpr = Math.min(2, Math.max(1, Number(sys && sys.pixelRatio) || 2));
+            } catch (e) {}
+
+            node.width = posterW * dpr;
+            node.height = posterH * dpr;
+            ctx.scale(dpr, dpr);
+            drawPoster(ctx, posterW, posterH, {
+              mode: mode,
+              meta: meta,
+              serverName: props.serverName,
+              budget: props.budget,
+              critPct: props.critPct,
+              realizableMode: props.realizableMode,
+              overview: props.overview,
+              basket: props.basket
+            });
+
+            if (process.env.TARO_ENV === 'h5' && typeof node.toDataURL === 'function') {
+              const dataUrl = node.toDataURL('image/png');
+              if (!cancelled) {
+                setImgPath(dataUrl);
+                setBusy(false);
+              }
+              return;
+            }
+
+            Taro.canvasToTempFilePath({
+              canvas: node,
+              destWidth: posterW * dpr,
+              destHeight: posterH * dpr,
+              fileType: 'png',
+              success: function (out) {
+                if (cancelled) return;
+                setImgPath(out && out.tempFilePath ? out.tempFilePath : '');
+                setBusy(false);
+              },
+              fail: function () {
+                if (cancelled) return;
+                setBusy(false);
+                setErrMsg('海报导出失败，请重试或使用复制文本分享。');
+              }
+            });
+          } catch (e) {
+            if (!cancelled) {
+              setBusy(false);
+              setErrMsg('海报生成异常，请重试。');
+            }
+          }
         });
       } catch (e) {
         if (!cancelled) {
