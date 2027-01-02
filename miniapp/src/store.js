@@ -951,6 +951,7 @@ export const actions = {
 
   resetAll: function () {
     state = normalize(seedState());
+    try { Taro.removeStorageSync('jx3-mp-price-checked-at'); } catch (e) { /* ignore */ }
     persist();
     emit();
     emitUi();

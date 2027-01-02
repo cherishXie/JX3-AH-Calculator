@@ -13,6 +13,8 @@ import PosterSheet from './PosterSheet';
 import Seg from './Seg';
 import ShareButton from './ShareButton';
 
+let basketSheetSeq = 0;
+
 /**
  * V5 全局悬浮左圆章通栏「今日备料单」胶囊 + 「分渠道采购清单 & 已有库存抵扣」半屏抽屉。
  */
@@ -22,18 +24,24 @@ export default function BasketBar() {
   const [tab, setTab] = useState('shopping');
   const [kpTarget, setKpTarget] = useState(null);
   const [showPoster, setShowPoster] = useState(false);
+  const [stockDrafts, setStockDrafts] = useState({});
+  const stockDraftsRef = useRef({});
   const routeRef = useRef('');
+  const sheetKeyRef = useRef('basket_bar_' + (++basketSheetSeq));
 
   useEffect(function () {
     if (open) routeRef.current = currentRoute();
     const r = routeRef.current;
-    actions.setSheetOpen('basket_bar', open, r);
-    return function () { actions.setSheetOpen('basket_bar', false, r); };
+    actions.setSheetOpen(sheetKeyRef.current, open, r);
+    return function () { actions.setSheetOpen(sheetKeyRef.current, false, r); };
   }, [open]);
 
   const summary = useMemo(function () {
     return computeBasket(state);
-  }, [state]);
+  }, [
+    state.basket, state.checkedMats, state.stockMats, state.serverId, state.settings,
+    state.prices, state.fixedPrices, state.marketPrices, state.marketMeta, state.items, state.recipes
+  ]);
 
   const count = summary.entries.length;
   if (!count && !open) return null;
@@ -64,13 +72,42 @@ export default function BasketBar() {
     });
   }
 
+  function commitStockDraft(itemId, rawVal) {
+    const val = rawVal != null ? rawVal : stockDraftsRef.current[itemId];
+    if (val === undefined) return;
+    actions.setStockMat(itemId, val);
+    if (Object.prototype.hasOwnProperty.call(stockDraftsRef.current, itemId)) {
+      const next = Object.assign({}, stockDraftsRef.current);
+      delete next[itemId];
+      stockDraftsRef.current = next;
+      setStockDrafts(next);
+    }
+  }
+
+  function flushStockDrafts() {
+    const pending = stockDraftsRef.current;
+    const keys = Object.keys(pending);
+    if (!keys.length) return;
+    keys.forEach(function (id) { actions.setStockMat(id, pending[id]); });
+    stockDraftsRef.current = {};
+    setStockDrafts({});
+  }
+
+  function closeDrawer() {
+    flushStockDrafts();
+    setOpen(false);
+  }
+
   function clearStock() {
     vibrate('light', hapticsOn);
+    stockDraftsRef.current = {};
+    setStockDrafts({});
     actions.clearStockMats();
     Taro.showToast({ title: '已清空已有库存', icon: 'none' });
   }
 
   function copyList() {
+    flushStockDrafts();
     if (!summary.shoppingList.length) {
       Taro.showToast({ title: '采购清单为空', icon: 'none' });
       return;
@@ -89,7 +126,11 @@ export default function BasketBar() {
     const checked = !!(state.checkedMats && state.checkedMats[m.itemId]);
     const fullyStocked = m.usedStockQty > 0 && m.needQty <= 0;
     const candyCls = 'v5-candy v5-candy-sm v5-candy-' + ((idx % 5) + 1);
-    const sourceText = m.vendorSource ? (' · ' + m.vendorSource) : (m.token ? ' · 代币商店' : '');
+    const sourceText = m.channel === 'craft'
+      ? ' · 自产成本'
+      : (m.vendorSource ? (' · ' + m.vendorSource) : (m.token ? ' · 代币商店' : ''));
+    const hasDraft = Object.prototype.hasOwnProperty.call(stockDrafts, m.itemId);
+    const inputVal = hasDraft ? stockDrafts[m.itemId] : (m.ownedQty > 0 ? String(m.ownedQty) : '');
     return (
       <View
         key={m.itemId}
@@ -146,11 +187,20 @@ export default function BasketBar() {
           <Text className='v5-stock-lbl'>仓库已有</Text>
           <Input
             className='v5-stock-input v5-num'
-            type='digit'
+            type='number'
             placeholder='0'
-            value={m.ownedQty > 0 ? String(m.ownedQty) : ''}
+            value={inputVal}
             onInput={function (e) {
-              actions.setStockMat(m.itemId, e && e.detail ? e.detail.value : '');
+              const v = e && e.detail ? e.detail.value : '';
+              const next = Object.assign({}, stockDraftsRef.current, { [m.itemId]: v });
+              stockDraftsRef.current = next;
+              setStockDrafts(next);
+            }}
+            onBlur={function (e) {
+              commitStockDraft(m.itemId, e && e.detail ? e.detail.value : stockDraftsRef.current[m.itemId]);
+            }}
+            onConfirm={function (e) {
+              commitStockDraft(m.itemId, e && e.detail ? e.detail.value : stockDraftsRef.current[m.itemId]);
             }}
           />
           {m.usedStockQty > 0 ? (
@@ -195,7 +245,7 @@ export default function BasketBar() {
 
       {open ? (
         <View>
-          <View className='v2-mask' catchMove onClick={function () { setOpen(false); }} />
+          <View className='v2-mask' catchMove onClick={closeDrawer} />
           <View className='v2-sheet' onClick={function (e) { e.stopPropagation(); }}>
             <View className='v2-sheet-grip' catchMove />
             <View className='v2-sheet-head' catchMove>
@@ -217,7 +267,7 @@ export default function BasketBar() {
                   <Text className='v5-unskew'>清空</Text>
                 </View>
               ) : null}
-              <View className='v2-sheet-x v5-press' onClick={function () { setOpen(false); }}><Text className='v5-unskew'>✕</Text></View>
+              <View className='v2-sheet-x v5-press' onClick={closeDrawer}><Text className='v5-unskew'>✕</Text></View>
             </View>
 
             <View catchMove>
@@ -233,6 +283,12 @@ export default function BasketBar() {
             </View>
 
             <ScrollView scrollY className='v2-sheet-body'>
+              {summary.missingRecipeCount > 0 ? (
+                <View className='notice' style={{ marginBottom: '14rpx' }}>
+                  <Text className='ic'>!</Text>
+                  <Text>含 {summary.missingRecipeCount} 项缺价配方，预估盈亏仅供参考，点缺价项补齐后自动重算。</Text>
+                </View>
+              ) : null}
               {tab === 'shopping' ? (
                 summary.shoppingList.length ? (
                   <View>
@@ -252,6 +308,15 @@ export default function BasketBar() {
                           <Text className='v5-basket-group-sub v5-num'>直购约 {fmt(summary.vendorNeedCost, 0)} 金</Text>
                         </View>
                         {summary.vendorList.map(function (m, idx) { return renderMatRow(m, idx + summary.ahList.length); })}
+                      </View>
+                    ) : null}
+                    {summary.craftList && summary.craftList.length ? (
+                      <View style={{ marginBottom: '8rpx' }}>
+                        <View className='v5-basket-group-hd'>
+                          <Text className='v5-basket-group-t'>自产半成品（{summary.craftList.length} 项）</Text>
+                          <Text className='v5-basket-group-sub v5-num'>成本约 {fmt(summary.craftNeedCost, 0)} 金</Text>
+                        </View>
+                        {summary.craftList.map(function (m, idx) { return renderMatRow(m, idx + summary.ahList.length + summary.vendorList.length); })}
                       </View>
                     ) : null}
                   </View>
@@ -308,6 +373,7 @@ export default function BasketBar() {
               <View
                 className='v5-btn v5-btn-soft v5-press'
                 onClick={function () {
+                  flushStockDrafts();
                   vibrate('light', hapticsOn);
                   setShowPoster(true);
                 }}

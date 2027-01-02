@@ -67,10 +67,19 @@ function createBreakthrough(BT, catalog, getState) {
   // 用户价格：固定价（用户明确「固定」）> 手动校准价 > 本服脚本报价 > 突破快照。
   // 与核心 Store.priceForCalc 口径一致，避免同一物品在突破页与行情页取价不同。
   // 固定价表存 {v,source,updatedAt}，手动价存 {v,t}；兼容直接存数字的旧状态。
+  const STALE_SNAPSHOT_MS = 7 * 24 * 3600 * 1000;
+  const catalogAtMs = Date.parse((catalog && catalog.meta && catalog.meta.priceUpdatedAt) || '');
+  const btAtMs = Date.parse(META.priceUpdatedAt || '');
+  const snapshotStale = Number.isFinite(catalogAtMs) && Number.isFinite(btAtMs) && (catalogAtMs - btAtMs) > STALE_SNAPSHOT_MS;
   function priceValue(raw) {
     if (raw == null) return 0;
     const v = Number(typeof raw === 'object' ? raw.v : raw);
     return Number.isFinite(v) && v > 0 ? v : 0;
+  }
+  function manualPriceValue(raw) {
+    if (raw == null || raw === '') return null;
+    const v = Number(typeof raw === 'object' ? raw.v : raw);
+    return Number.isFinite(v) && v >= 0 ? v : null;
   }
   function userPriceOfItem(itemId, serverId) {
     const state = getState && getState();
@@ -81,8 +90,8 @@ function createBreakthrough(BT, catalog, getState) {
     if (fixedV > 0) return { v: fixedV, src: 'fixed', fixed: true, at: Number(fixed.updatedAt) || null };
     const bucket = state.prices && state.prices[serverId];
     const manual = bucket && bucket[itemId];
-    const manualV = priceValue(manual);
-    if (manualV > 0) return { v: manualV, src: 'manual', fixed: false, at: Number(manual.t) || null };
+    const manualV = manualPriceValue(manual);
+    if (manualV != null) return { v: manualV, src: 'manual', fixed: false, at: (manual && typeof manual === 'object' ? Number(manual.t) || null : null) };
     return null;
   }
   function isCloudMarketFresh(state) {
@@ -122,6 +131,7 @@ function createBreakthrough(BT, catalog, getState) {
     if (v > 0) return { v: v, src: 'catalog-jx3box', at: catalog.meta.priceUpdatedAt };
     const snap = (BT.prices[serverId] || [])[idx];
     if (snap > 0) return { v: snap, src: 'breakthrough-jx3box', at: META.priceUpdatedAt };
+    if (canon && !canon.token && Number(canon.shopPrice) > 0) return { v: Number(canon.shopPrice), src: 'vendor', at: null };
     return { v: null, src: 'missing', at: null };
   }
   function gatherPrice(id, serverId) {
@@ -134,7 +144,7 @@ function createBreakthrough(BT, catalog, getState) {
     const idx = it && indexByKey[catalogKeyOf(it) || QUOTE_KEYS[it.name]];
     if (idx != null) {
       const hit = priceOfIndex(idx, serverId);
-      if (hit.v > 0) return hit;
+      if (hit.v != null) return hit;
     }
     // 突破报价表缺这个道具时，回退目录行情（含示例价），否则采集点收益会是 null
     const p = catalog.serverPrices && catalog.serverPrices[serverId];
@@ -171,7 +181,8 @@ function createBreakthrough(BT, catalog, getState) {
     const profit = matCost == null || netValue == null ? null : netValue - matCost;
     const energy = num(r.e);
     const exp = energy > 0 ? energy * CRAFT_EXP_PER_ENERGY : 0;
-    return { mats: mats, outs: outs, matCost: matCost, gross: gross, netValue: netValue, profit: profit, exp: exp, energy: energy, missing: profit == null, profitPerExp: profit == null || !(exp > 0) ? null : profit / exp };
+    const staleOutput = snapshotStale && outs.some(function (o) { return o.src === 'breakthrough-jx3box'; });
+    return { mats: mats, outs: outs, matCost: matCost, gross: gross, netValue: netValue, profit: profit, exp: exp, energy: energy, missing: profit == null, staleOutput: staleOutput, profitPerExp: profit == null || !(exp > 0) ? null : profit / exp };
   }
   const expModel = META.expModel || { base: 500, step: 25 };
   const observations = (expModel.observations || []).slice().sort(function (a, b) { return a.level - b.level; });
@@ -243,7 +254,7 @@ function createBreakthrough(BT, catalog, getState) {
     });
   }
   function aggregate(rows, gates) {
-    const t = { exp: 0, energy: 0, crafts: 0, matCost: 0, outValue: 0, profit: 0, gateCost: 0, gateMarket: 0, knownGateCost: 0, missingLevels: 0, missingGates: 0, missingPriceLevels: 0 };
+    const t = { exp: 0, energy: 0, crafts: 0, matCost: 0, outValue: 0, profit: 0, gateCost: 0, gateMarket: 0, knownGateCost: 0, missingLevels: 0, missingGates: 0, missingPriceLevels: 0, staleSnapshotLevels: 0 };
     let bandValue = 0, bandEnergy = 0;
     rows.forEach(function (r) {
       t.exp += r.need;
@@ -251,6 +262,7 @@ function createBreakthrough(BT, catalog, getState) {
       t.energy += r.totalEnergy; t.crafts += r.count;
       if (r.band && r.band.mean != null) { bandValue += r.band.mean * r.totalEnergy; bandEnergy += r.totalEnergy; }
       if (r.profit == null) t.missingPriceLevels++;
+      if (r.econ && r.econ.staleOutput) t.staleSnapshotLevels++;
       ['matCost', 'outValue', 'profit'].forEach(function (k) { t[k] = t[k] == null || r[k] == null ? null : t[k] + r[k]; });
     });
     gates.forEach(function (g) { t.knownGateCost += g.knownCost; if (g.missing) t.missingGates++; else t.gateCost += g.cost; });
@@ -286,10 +298,16 @@ function createBreakthrough(BT, catalog, getState) {
     const candidates = pool.map(function (r) {
       return { r: r, e: gather ? gatherEcon(r) : recipeEcon(r, serverId, table, taxRate, 'mid') };
     });
+    const synthCache = Object.create(null);
+    const getSynthNode = function (name, energy, level, sid) {
+      const key = sid + ':' + name + ':' + (num(energy) || 40) + ':' + (num(level) || 1);
+      if (!synthCache[key]) synthCache[key] = synthGatherNode(name, energy, level, sid);
+      return synthCache[key];
+    };
     // 目录缺失的采集点（例如采金·银矿）按实测等级与 40 精力合成，只用于算精力
     if (gather) {
       (GATHER_EXTRAS[skillId] || []).forEach(function (pt) {
-        const node = synthGatherNode(pt.name, pt.energy, pt.level || 1, skillId);
+        const node = getSynthNode(pt.name, pt.energy, pt.level || 1, skillId);
         candidates.push({ r: node, e: gatherEcon(node) });
       });
     }
@@ -308,13 +326,18 @@ function createBreakthrough(BT, catalog, getState) {
         const hit = candidates.find(function (c) { return String((c.r && (c.r.n || c.r.name)) || '').indexOf(pt.name) !== -1; });
         if (hit) return hit;
         // 目录里没有这个采集点：按实测比例合成（经验 = 精力×3.2），收益标为缺价
-        const node = synthGatherNode(pt.name, pt.energy, pt.level || 1, skillId);
+        const node = getSynthNode(pt.name, pt.energy, pt.level || 1, skillId);
         return { r: node, e: gatherEcon(node) };
       }).filter(function (c) { return c.e.exp > 0 && c.e.energy > 0; }) : null;
       const eligible = planPool || usable;
       const priced = strategy === 'gold' ? eligible.filter(function (c) { return !c.e.missing; }) : eligible;
-      // 采集缺价时仍提供刷点和次数，收益留空。
-      const available = gather && !priced.length ? eligible : priced;
+      const livePriced = (!gather && strategy === 'gold' && snapshotStale)
+        ? priced.filter(function (c) { return !c.e.staleOutput; })
+        : priced;
+      // 采集缺价时仍提供刷点和次数，收益留空；制造优先采用当日行情产物，无当日报价时再回退突破快照。
+      const available = gather && !priced.length
+        ? eligible
+        : (livePriced.length ? livePriced : priced);
       const expPerAction = function (e) { return gather ? e.energy * gatherExpPerEnergyAt(xp.from) : e.exp; };
       const actions = function (e) { return Math.ceil(xp.need / expPerAction(e)); };
       function score(e) {
@@ -349,7 +372,11 @@ function createBreakthrough(BT, catalog, getState) {
     const bands = [];
     levels.forEach(function (r) {
       const prev = bands[bands.length - 1];
-      if (prev && prev.recipe === r.recipe && JSON.stringify(prev.band) === JSON.stringify(r.band) && GATE_LEVELS.indexOf(prev.to) === -1) {
+      const sameRecipe = prev && (
+        prev.recipe === r.recipe ||
+        (prev.recipe && r.recipe && prev.recipe.id && prev.recipe.id === r.recipe.id)
+      );
+      if (sameRecipe && JSON.stringify(prev.band) === JSON.stringify(r.band) && GATE_LEVELS.indexOf(prev.to) === -1) {
         prev.to = r.to; prev.need += r.need;
         ['count', 'matCost', 'outValue', 'profit', 'totalEnergy'].forEach(function (k) { prev[k] = prev[k] == null || r[k] == null ? null : prev[k] + r[k]; });
       } else bands.push(Object.assign({}, r));

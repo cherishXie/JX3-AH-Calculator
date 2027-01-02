@@ -84,8 +84,8 @@ export function buildDiagnosticReport(state, opts) {
     stockMatsCount: Object.keys(s.stockMats || {}).length,
     customRecipesCount: (s.recipes || []).filter(function (r) { return r && r.custom; }).length,
     editedRecipesCount: Object.keys(s.recipeEdits || {}).length,
-    trendDays: Number(tMeta.daysCount) || 0,
-    trendSource: tMeta.source || 'none'
+    trendDays: Number(tMeta.days != null ? tMeta.days : tMeta.daysCount) || 0,
+    trendSource: tMeta.sourceLabel || tMeta.kind || tMeta.source || 'none'
   };
 
   const lines = [

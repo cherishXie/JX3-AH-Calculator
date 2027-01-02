@@ -13,6 +13,8 @@ export function computeBasket(state) {
   let totalEnergy = 0;
   let totalProfit = 0;
   let totalMatCost = 0;
+  let totalFee = 0;
+  let missingRecipeCount = 0;
 
   Object.keys(basket).forEach(function (rid) {
     const count = Number(basket[rid]) || 0;
@@ -28,6 +30,8 @@ export function computeBasket(state) {
     entries.push({ recipe: recipe, calc: calc, count: count, energy: energy, profit: profit });
     totalEnergy += energy;
     totalProfit += profit;
+    totalFee += (calc.fee || 0) * count;
+    if (calc.missing) missingRecipeCount++;
 
     (calc.materials || []).forEach(function (m) {
       if (!matMap[m.itemId]) {
@@ -35,7 +39,8 @@ export function computeBasket(state) {
         const vendorSource = m.vendor
           ? (m.vendorSource || '主城商店')
           : (m.fixed && shop ? (m.fixedSource || shop.source) : '');
-        const isVendorChannel = !m.token && (
+        const isCraftChannel = m.source === 'craft';
+        const isVendorChannel = !isCraftChannel && !m.token && (
           !!m.vendor ||
           (!!m.fixed && !!shop && Math.abs(Number(m.unit) - Number(shop.value)) < 0.02)
         );
@@ -45,7 +50,7 @@ export function computeBasket(state) {
           unit: m.unit,
           missing: m.missing,
           vendorSource: vendorSource,
-          channel: isVendorChannel ? 'vendor' : 'ah',
+          channel: isCraftChannel ? 'craft' : (isVendorChannel ? 'vendor' : 'ah'),
           fixed: !!m.fixed,
           token: !!m.token,
           qty: 0,
@@ -62,6 +67,7 @@ export function computeBasket(state) {
   let stockSavedCost = 0;
   let ahNeedCost = 0;
   let vendorNeedCost = 0;
+  let craftNeedCost = 0;
   let stockedCount = 0;
 
   const shoppingList = Object.keys(matMap).map(function (k) {
@@ -82,11 +88,12 @@ export function computeBasket(state) {
     stockSavedCost += savedCost;
     if (usedStockQty > 0) stockedCount++;
     if (item.channel === 'vendor') vendorNeedCost += needCost;
+    else if (item.channel === 'craft') craftNeedCost += needCost;
     else ahNeedCost += needCost;
     return item;
   }).sort(function (a, b) { return b.cost - a.cost; });
 
-  const ahList = shoppingList.filter(function (m) { return m.channel !== 'vendor'; })
+  const ahList = shoppingList.filter(function (m) { return m.channel === 'ah'; })
     .sort(function (a, b) { return (b.needCost - a.needCost) || (b.cost - a.cost); });
   const vendorList = shoppingList.filter(function (m) { return m.channel === 'vendor'; })
     .sort(function (a, b) {
@@ -95,6 +102,8 @@ export function computeBasket(state) {
       if (sa !== sb) return sa < sb ? -1 : 1;
       return (b.needCost - a.needCost) || (b.cost - a.cost);
     });
+  const craftList = shoppingList.filter(function (m) { return m.channel === 'craft'; })
+    .sort(function (a, b) { return (b.needCost - a.needCost) || (b.cost - a.cost); });
 
   const checkedCount = shoppingList.filter(function (m) { return !!checked[m.itemId]; }).length;
 
@@ -103,20 +112,26 @@ export function computeBasket(state) {
     shoppingList: shoppingList,
     ahList: ahList,
     vendorList: vendorList,
+    craftList: craftList,
     totalEnergy: totalEnergy,
     totalProfit: totalProfit,
     totalMatCost: totalMatCost,
+    totalFee: totalFee,
+    missingRecipeCount: missingRecipeCount,
     needMatCost: needMatCost,
     stockSavedCost: stockSavedCost,
     ahNeedCost: ahNeedCost,
     vendorNeedCost: vendorNeedCost,
+    craftNeedCost: craftNeedCost,
     checkedCount: checkedCount,
     stockedCount: stockedCount
   };
 }
 
 function formatMatLine(m) {
-  const tag = m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : '');
+  const tag = m.channel === 'craft'
+    ? ' [自产成本]'
+    : (m.vendorSource ? ' [' + m.vendorSource + ']' : (m.token ? ' [代币商店]' : ''));
   const used = Number(m.usedStockQty) || 0;
   if (used > 0) {
     const needQty = Number(m.needQty) || 0;
@@ -133,8 +148,9 @@ export function formatShoppingText(summary, serverName) {
   const lines = ['【' + (serverName || '本服') + ' · 今日备料采购单】'];
   const ahList = Array.isArray(summary.ahList) ? summary.ahList : null;
   const vendorList = Array.isArray(summary.vendorList) ? summary.vendorList : null;
+  const craftList = Array.isArray(summary.craftList) ? summary.craftList : null;
 
-  if (ahList || vendorList) {
+  if (ahList || vendorList || craftList) {
     if (ahList && ahList.length) {
       lines.push('— 交易行采购（' + ahList.length + ' 项 · 实付约 ' + fmt(summary.ahNeedCost || 0, 0) + ' 金）—');
       ahList.forEach(function (m) { lines.push(formatMatLine(m)); });
@@ -142,6 +158,10 @@ export function formatShoppingText(summary, serverName) {
     if (vendorList && vendorList.length) {
       lines.push('— 主城商店直购（' + vendorList.length + ' 项 · 直购约 ' + fmt(summary.vendorNeedCost || 0, 0) + ' 金）—');
       vendorList.forEach(function (m) { lines.push(formatMatLine(m)); });
+    }
+    if (craftList && craftList.length) {
+      lines.push('— 自产半成品（' + craftList.length + ' 项 · 成本约 ' + fmt(summary.craftNeedCost || 0, 0) + ' 金）—');
+      craftList.forEach(function (m) { lines.push(formatMatLine(m)); });
     }
   } else {
     (summary.shoppingList || []).forEach(function (m) {
@@ -152,7 +172,13 @@ export function formatShoppingText(summary, serverName) {
   if ((summary.stockSavedCost || 0) > 0) {
     lines.push('库存抵扣：省 ' + fmt(summary.stockSavedCost, 0) + ' 金 · 实付采购：约 ' + fmt(summary.needMatCost || 0, 0) + ' 金');
   }
+  if ((summary.totalFee || 0) > 0) {
+    lines.push('含手续费约 ' + fmt(summary.totalFee, 0) + ' 金');
+  }
   const profitLabel = summary.totalProfit >= 0 ? '预估净赚：' : '预估盈亏：';
   lines.push('合计精力：' + fmtInt(summary.totalEnergy) + ' · ' + profitLabel + fmtSigned(summary.totalProfit, 0) + ' 金');
+  if ((summary.missingRecipeCount || 0) > 0) {
+    lines.push('（注：含 ' + summary.missingRecipeCount + ' 项缺价配方，收益仅供参考）');
+  }
   return lines.join('\n');
 }

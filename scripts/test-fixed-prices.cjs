@@ -30,7 +30,11 @@ run('assets/core.js');
 const D = sb.window.JX3Data;
 const C = sb.window.JX3Core;
 C.Store.init();
-const SID = 's_jiutian';
+const bairanDefault = C.Store.fixedPrice('bairanxian');
+const SID = (D.servers.find((s) => Number((D.serverPrices[s.id] || {}).bairanxian) > bairanDefault.v) || D.servers[0]).id;
+if (!(Number((D.serverPrices[SID] || {}).bairanxian) > bairanDefault.v)) {
+  D.serverPrices[SID] = Object.assign({}, D.serverPrices[SID], { bairanxian: bairanDefault.v + 5 });
+}
 
 // 1. 默认固定价：40 种金币商店材料
 assert.equal(Object.keys(C.Store.state.fixedPrices).length, 40, '默认固定价应为 40 种');

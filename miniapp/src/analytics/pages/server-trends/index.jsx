@@ -39,21 +39,21 @@ function heatColor(v, themeId) {
   if (Math.abs(v) < 0.0005) return 'transparent';
   const alpha = Math.min(0.28, 0.08 + Math.abs(v) / 0.06 * 0.20);
   if (themeId === 'parchment') {
-    return v > 0 ? 'rgba(15,138,95,' + alpha.toFixed(3) + ')' : 'rgba(220,38,68,' + alpha.toFixed(3) + ')';
+    return v > 0 ? 'rgba(220,38,68,' + alpha.toFixed(3) + ')' : 'rgba(15,138,95,' + alpha.toFixed(3) + ')';
   }
   if (themeId === 'kawaii') {
-    return v > 0 ? 'rgba(34,166,133,' + alpha.toFixed(3) + ')' : 'rgba(228,72,132,' + alpha.toFixed(3) + ')';
+    return v > 0 ? 'rgba(228,72,132,' + alpha.toFixed(3) + ')' : 'rgba(34,166,133,' + alpha.toFixed(3) + ')';
   }
   if (themeId === 'ink') {
-    return v > 0 ? 'rgba(55,224,168,' + alpha.toFixed(3) + ')' : 'rgba(255,114,98,' + alpha.toFixed(3) + ')';
+    return v > 0 ? 'rgba(255,114,98,' + alpha.toFixed(3) + ')' : 'rgba(55,224,168,' + alpha.toFixed(3) + ')';
   }
   if (themeId === 'jade') {
-    return v > 0 ? 'rgba(15,112,91,' + alpha.toFixed(3) + ')' : 'rgba(196,56,41,' + alpha.toFixed(3) + ')';
+    return v > 0 ? 'rgba(196,56,41,' + alpha.toFixed(3) + ')' : 'rgba(15,112,91,' + alpha.toFixed(3) + ')';
   }
-  return v > 0 ? 'rgba(24,155,116,' + alpha.toFixed(3) + ')' : 'rgba(214,69,98,' + alpha.toFixed(3) + ')';
+  return v > 0 ? 'rgba(214,69,98,' + alpha.toFixed(3) + ')' : 'rgba(24,155,116,' + alpha.toFixed(3) + ')';
 }
 function toneClass(v) {
-  return v > 0.0005 ? 'v5-pos' : v < -0.0005 ? 'v5-neg' : 'v5-muted';
+  return v > 0.0005 ? 'v5-up' : v < -0.0005 ? 'v5-down' : 'v5-muted';
 }
 function readRecent() {
   try {
@@ -289,9 +289,9 @@ function ServerTrends() {
           <StatGrid
             items={[
               { k: '净广度正 / 负', v: serverCtx.positive + ' / ' + serverCtx.negative, u: '服', m: '涨 ' + serverCtx.globalUp + ' · 跌 ' + serverCtx.globalDown },
-              { k: '全服净广度', v: pct(serverCtx.globalBreadth), tone: serverCtx.globalBreadth > 0 ? 'v2-pos' : serverCtx.globalBreadth < 0 ? 'v2-neg' : '' },
-              { k: '最强区服', v: serverCtx.rank[0] ? serverCtx.rank[0].name : '—', m: serverCtx.rank[0] ? pct(serverCtx.rank[0].score) : '', tone: 'v2-pos' },
-              { k: '最弱区服', v: serverCtx.rank.length ? serverCtx.rank[serverCtx.rank.length - 1].name : '—', m: serverCtx.rank.length ? pct(serverCtx.rank[serverCtx.rank.length - 1].score) : '', tone: 'v2-neg' }
+              { k: '全服净广度', v: pct(serverCtx.globalBreadth), tone: serverCtx.globalBreadth > 0 ? 'v5-up' : serverCtx.globalBreadth < 0 ? 'v5-down' : '' },
+              { k: '最强区服', v: serverCtx.rank[0] ? serverCtx.rank[0].name : '—', m: serverCtx.rank[0] ? pct(serverCtx.rank[0].score) : '', tone: 'v5-up' },
+              { k: '最弱区服', v: serverCtx.rank.length ? serverCtx.rank[serverCtx.rank.length - 1].name : '—', m: serverCtx.rank.length ? pct(serverCtx.rank[serverCtx.rank.length - 1].score) : '', tone: 'v5-down' }
             ]}
           />
 
@@ -393,15 +393,15 @@ function ServerTrends() {
               <Text className='v2-tiny' style={{ marginBottom: '14rpx' }}>覆盖 {selectedServer.comparable}/{serverCtx.items.length} 项</Text>
               <View className='st-movers'>
                 <View className='st-mover-col'>
-                  <Text className='st-mover-title v5-pos'>涨幅前 5</Text>
+                  <Text className='st-mover-title v5-up'>涨幅前 5</Text>
                   {selectedServer.topUp.length ? selectedServer.topUp.map(function (r) {
-                    return <View className='st-mover-row' key={r.item.key}><Text className='st-mover-name'>{r.item.name}</Text><Text className='v5-pos v5-num'>{pct(r.ret)}</Text></View>;
+                    return <View className='st-mover-row' key={r.item.key}><Text className='st-mover-name'>{r.item.name}</Text><Text className='v5-up v5-num'>{pct(r.ret)}</Text></View>;
                   }) : <Text className='v2-tiny'>无上涨物品</Text>}
                 </View>
                 <View className='st-mover-col'>
-                  <Text className='st-mover-title v5-neg'>跌幅前 5</Text>
+                  <Text className='st-mover-title v5-down'>跌幅前 5</Text>
                   {selectedServer.topDown.length ? selectedServer.topDown.map(function (r) {
-                    return <View className='st-mover-row' key={r.item.key}><Text className='st-mover-name'>{r.item.name}</Text><Text className='v5-neg v5-num'>{pct(r.ret)}</Text></View>;
+                    return <View className='st-mover-row' key={r.item.key}><Text className='st-mover-name'>{r.item.name}</Text><Text className='v5-down v5-num'>{pct(r.ret)}</Text></View>;
                   }) : <Text className='v2-tiny'>无下跌物品</Text>}
                 </View>
               </View>
@@ -461,8 +461,8 @@ function ServerTrends() {
               <StatGrid
                 items={[
                   { k: '有报价区服', v: itemCtx.stats.comparable + ' / ' + itemCtx.selectedServers.length, u: '服', m: '覆盖 ' + Math.round(itemCtx.stats.coverage * 100) + '%' },
-                  { k: '上涨 / 下跌', v: itemCtx.stats.up + ' / ' + itemCtx.stats.down, u: '服', m: itemCtx.stats.flat + ' 服持平', tone: itemCtx.stats.up > itemCtx.stats.down ? 'v2-pos' : itemCtx.stats.up < itemCtx.stats.down ? 'v2-neg' : '' },
-                  { k: '跨服中位', v: pct(itemCtx.stats.median), tone: itemCtx.stats.median > 0.0005 ? 'v2-pos' : itemCtx.stats.median < -0.0005 ? 'v2-neg' : '' },
+                  { k: '上涨 / 下跌', v: itemCtx.stats.up + ' / ' + itemCtx.stats.down, u: '服', m: itemCtx.stats.flat + ' 服持平', tone: itemCtx.stats.up > itemCtx.stats.down ? 'v5-up' : itemCtx.stats.up < itemCtx.stats.down ? 'v5-down' : '' },
+                  { k: '跨服中位', v: pct(itemCtx.stats.median), tone: itemCtx.stats.median > 0.0005 ? 'v5-up' : itemCtx.stats.median < -0.0005 ? 'v5-down' : '' },
                   { k: '区间极值', v: itemCtx.stats.max ? pct(itemCtx.stats.max.row.ret) : '—', m: itemCtx.stats.max ? itemCtx.stats.max.server.name : '' }
                 ]}
               />
@@ -496,7 +496,7 @@ function ServerTrends() {
                       <Text className='v5-num' style={{ width: '126rpx', textAlign: 'right', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)', flexShrink: 0 }}>
                         {row.row ? fmt(row.row.p1, 2) + '金' : '—'}
                       </Text>
-                      <Text className={'st-dist-val ' + (row.status === 'up' ? 'v5-pos' : row.status === 'down' ? 'v5-neg' : 'v5-muted')}>{ret == null ? '缺价' : pct(ret)}</Text>
+                      <Text className={'st-dist-val ' + (row.status === 'up' ? 'v5-up' : row.status === 'down' ? 'v5-down' : 'v5-muted')}>{ret == null ? '缺价' : pct(ret)}</Text>
                     </View>
                   );
                 })}

@@ -7,6 +7,7 @@ import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
 import { vibrate } from '../shared/haptics';
 
 let posterSeq = 0;
+let posterSheetSeq = 0;
 
 function roundRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -260,6 +261,7 @@ export default function PosterSheet(props) {
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState('');
   const routeRef = useRef('');
+  const sheetSuffixRef = useRef('#' + (++posterSheetSeq));
   const canvasIdRef = useRef('poster-cvs-' + (++posterSeq));
   const canvasId = canvasIdRef.current;
 
@@ -271,8 +273,8 @@ export default function PosterSheet(props) {
   useEffect(function () {
     if (open) routeRef.current = currentRoute();
     const r = routeRef.current;
-    actions.setSheetOpen('poster_sheet', open, r);
-    return function () { actions.setSheetOpen('poster_sheet', false, r); };
+    actions.setSheetOpen('poster_sheet' + sheetSuffixRef.current, open, r);
+    return function () { actions.setSheetOpen('poster_sheet' + sheetSuffixRef.current, false, r); };
   }, [open]);
 
   useEffect(function () {

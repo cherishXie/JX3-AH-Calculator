@@ -64,9 +64,15 @@ C.Store.init();
 // 商店价回退测试先移除默认固定价；固定价默认写入由 test-fixed-prices.cjs 覆盖。
 C.Store.removeFixedPrice('bairanxian');
 C.Store.removeFixedPrice('m_m_5_31995');
-const SID = 's_jiutian'; // 百染线本服报价 5.3 > 目录商店价 3.25
 const shopBefore = C.Calc.shopPrice('bairanxian');
 assert.ok(shopBefore && shopBefore.value > 0, '百染线应有商店价');
+const SID = (D.servers.find((s) => Number((D.serverPrices[s.id] || {}).bairanxian) > shopBefore.value && Number((D.serverPrices[s.id] || {}).dimai) > 0) || D.servers[0]).id;
+if (!(Number((D.serverPrices[SID] || {}).bairanxian) > shopBefore.value)) {
+  D.serverPrices[SID] = Object.assign({}, D.serverPrices[SID], { bairanxian: shopBefore.value + 5 });
+}
+if (!(Number((D.serverPrices[SID] || {}).dimai) > 0)) {
+  D.serverPrices[SID] = Object.assign({}, D.serverPrices[SID], { dimai: 50 });
+}
 const bairanxianQuote = C.Store.price(SID, 'bairanxian');
 assert.ok(bairanxianQuote.v > shopBefore.value, '测试服百染线拍卖价应高于商店价');
 

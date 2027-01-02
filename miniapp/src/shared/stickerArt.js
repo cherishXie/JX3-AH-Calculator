@@ -53,22 +53,35 @@ const DEFAULT_MASCOT_BY_THEME = {
   ink: '06'
 };
 
+let memMascotMap = null;
+
 function readStoredMascotMap() {
+  if (memMascotMap) return memMascotMap;
+  const loaded = {};
   try {
     const raw = Taro.getStorageSync(STORAGE_KEY);
-    if (raw && typeof raw === 'object') return raw;
-    if (typeof raw === 'string' && raw.trim()) {
+    if (raw && typeof raw === 'object') {
+      Object.assign(loaded, raw);
+    } else if (typeof raw === 'string' && raw.trim()) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return parsed;
+      if (parsed && typeof parsed === 'object') Object.assign(loaded, parsed);
     }
   } catch (e) { /* ignore */ }
-  return {};
+  memMascotMap = loaded;
+  return memMascotMap;
 }
 
 function writeStoredMascotMap(map) {
+  memMascotMap = Object.assign({}, map);
   try {
-    Taro.setStorageSync(STORAGE_KEY, map);
-  } catch (e) { /* ignore */ }
+    if (typeof Taro.setStorage === 'function') {
+      Taro.setStorage({ key: STORAGE_KEY, data: memMascotMap });
+    } else {
+      Taro.setStorageSync(STORAGE_KEY, memMascotMap);
+    }
+  } catch (e) {
+    try { Taro.setStorageSync(STORAGE_KEY, memMascotMap); } catch (e2) { /* ignore */ }
+  }
 }
 
 export function getActiveQixiuMascot(themeId) {

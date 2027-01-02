@@ -11,6 +11,7 @@ import { safeSwitchTab } from '../shared/scene';
 import { getIconUri, getStarIconUri } from '../shared/icons';
 
 const HAS_TRENDS = process.env.TARO_ENV === 'weapp' || process.env.TARO_ENV === 'h5';
+let wdSheetSeq = 0;
 
 /**
  * 单品「物品关注详卡抽屉」：
@@ -32,12 +33,13 @@ export default function WatchDetailSheet(props) {
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const server = findServer(state, state.serverId) || { name: '梦江南' };
   const routeRef = useRef('');
+  const sheetKeyRef = useRef('watch_detail_' + (++wdSheetSeq));
 
   useEffect(function () {
     if (open) routeRef.current = currentRoute();
     const r = routeRef.current;
-    actions.setSheetOpen('watch_detail', open, r);
-    return function () { actions.setSheetOpen('watch_detail', false, r); };
+    actions.setSheetOpen(sheetKeyRef.current, open, r);
+    return function () { actions.setSheetOpen(sheetKeyRef.current, false, r); };
   }, [open]);
 
   useEffect(function () {

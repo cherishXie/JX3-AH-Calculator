@@ -21,8 +21,7 @@ import { usePageShare, buildPath } from '../../../shared/share';
 
 const STRATEGIES = [
   { value: 'gold', label: '金币优先' },
-  { value: 'energy', label: '精力优先' },
-  { value: 'effort', label: '省心' }
+  { value: 'energy', label: '精力优先' }
 ];
 
 const NODES = [
@@ -38,7 +37,8 @@ function Breakthrough() {
   const params = router.params || {};
   const [state] = useStore();
   const initSkill = DATA.skills.some(function (s) { return s.id === params.skill; }) ? params.skill : 'duanzao';
-  const initStrategy = STRATEGIES.some(function (s) { return s.value === params.strategy; }) ? params.strategy : 'gold';
+  const rawStrategy = params.strategy === 'effort' ? 'energy' : params.strategy;
+  const initStrategy = STRATEGIES.some(function (s) { return s.value === rawStrategy; }) ? rawStrategy : 'gold';
   const [skillId, setSkillId] = useState(initSkill);
   const [strategy, setStrategy] = useState(initStrategy);
   const [open, setOpen] = useState('');
@@ -119,12 +119,17 @@ function Breakthrough() {
         <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
           {result.meta.name} · {strategy === 'gold' ? '合计净收益（含晋秩材料）' : '冲级总精力'}
         </Text>
-        <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: 'var(--ok-ink)', marginTop: '6rpx' }}>
-          {strategy === 'gold' ? (result.enough ? fmtWan(t.total, 2) + ' 金' : '部分缺价') : fmtInt(t.energy) + ' 精力'}
+        <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: (strategy === 'gold' && result.enough && t.total < 0) ? 'var(--danger-ink)' : 'var(--ok-ink)', marginTop: '6rpx' }}>
+          {strategy === 'gold' ? (result.enough ? ((t.total > 0 ? '+' : '') + fmtWan(t.total, 2) + ' 金') : '部分缺价') : fmtInt(t.energy) + ' 精力'}
         </Text>
         <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '4rpx' }}>
           {fmtInt(t.exp)} 经验 · {fmtInt(t.crafts)} 次 · 突破成本 {fmtWan(t.gateCost, 2)} 金
         </Text>
+        {strategy === 'gold' ? (
+          <Text style={{ display: 'block', fontSize: '22rpx', color: 'var(--ink-3)', marginTop: '6rpx' }}>
+            按当前挂单价估算，未计入滞销/空盘风险{t.staleSnapshotLevels > 0 ? (' · 含 ' + t.staleSnapshotLevels + ' 级旧快照报价') : ''}
+          </Text>
+        ) : null}
 
         <View style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20rpx', paddingTop: '18rpx', borderTop: '2rpx dashed var(--line)' }}>
           {NODES.map(function (node, idx) {
@@ -168,7 +173,7 @@ function Breakthrough() {
       {strategy === 'gold' && !result.enough ? (
         <View className='notice' style={{ marginTop: '14rpx' }}>
           <Text className='ic'>!</Text>
-          <Text>金币优先需要 1–30 级材料都有本服报价；当前有缺价，切到「精力优先」仍可看精力与次数。</Text>
+          <Text>金币优先需要各等级配方与晋秩材料均有本服报价；当前有缺价，切到「精力优先」仍可看精力与次数。</Text>
         </View>
       ) : null}
 

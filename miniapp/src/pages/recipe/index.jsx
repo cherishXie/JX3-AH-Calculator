@@ -76,7 +76,9 @@ function Recipe() {
   const critPct = Math.round(critRate * 100);
   const realizableMode = !(state.settings && state.settings.realizableMode === false);
   const recipe = currentId ? findRecipe(state, currentId) : null;
-  const calc = recipe ? calcRecipe(state, recipe, { serverId: state.serverId, basis: state.settings.basis }) : null;
+  const calc = useMemo(function () {
+    return recipe ? calcRecipe(state, recipe, { serverId: state.serverId, basis: state.settings.basis }) : null;
+  }, [recipe, state.serverId, state.settings, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta, state.items, state.recipes]);
   const sk = recipe ? skillOf(recipe.skillId) : skillOf((draft && draft.skillId) || 'shennong');
   const batch = calc && batchMode === 'max'
     ? Math.max(1, Math.floor(((state.settings && state.settings.energyBudget) || 3000) / Math.max(1, calc.energy)))
@@ -99,13 +101,17 @@ function Recipe() {
   }, [recipe && recipe.skillId]);
 
   const matSwings = useMemo(function () {
-    return analyzeRecipeMaterialSwings(state, recipe, calc, trendData);
-  }, [state, recipe, calc, trendData]);
+    return analyzeRecipeMaterialSwings(state, recipe, calc, trendData, { serverId: state.serverId });
+  }, [recipe, calc, trendData, state.serverId]);
 
   const detailItem = useMemo(function () {
     if (!detailKey) return null;
     return resolveWatchItem(state, detailKey, trendData, meta);
-  }, [detailKey, state, trendData, meta.up, meta.down, meta.primaryInk]);
+  }, [
+    detailKey, state.serverId, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta,
+    state.favorites, state.items, state.recipes, state.stonePrices, state.stoneMarketPrices, state.settings,
+    trendData, meta.up, meta.down, meta.primaryInk
+  ]);
 
   usePageShare(function () {
     const server = findServer(state, state.serverId) || { name: '本服' };
@@ -219,7 +225,7 @@ function Recipe() {
       return out;
     });
     const materials = draft.kind === 'craft' ? draft.materials.map(function (m) {
-      return { item: resolveNew(m, 'material'), qty: Math.max(1, Math.round(Number(m.qty) || 1)) };
+      return { item: resolveNew(m, 'material'), qty: Math.max(0.0001, round(Number(m.qty) || 1, 4)) };
     }) : [];
     const saved = actions.saveRecipe({
       id: draft.id || null,
@@ -439,7 +445,7 @@ function Recipe() {
                         placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateMaterial(i, { newName: e.detail.value }); }} />
                     ) : null}
                     <View className='item-line mt'>
-                      <Input className='input input-sm flex1' type='number' value={String(m.qty)} placeholder='数量'
+                      <Input className='input input-sm flex1' type='digit' value={String(m.qty)} placeholder='数量'
                         placeholderStyle={'color:' + meta.muted} onInput={function (e) { updateMaterial(i, { qty: e.detail.value }); }} />
                       <View className='del v5-press' onClick={function () {
                         setDraft(Object.assign({}, draft, { materials: draft.materials.filter(function (_, j) { return j !== i; }) }));
@@ -464,6 +470,7 @@ function Recipe() {
             return {
               id: it.id,
               name: it.name,
+              tier: it.tier,
               sub: tierOf(it.tier).name + ' · ' + (it.kind === 'product' ? '成品' : '材料') + (tag ? (' · ' + tag) : '')
             };
           })}
@@ -479,8 +486,14 @@ function Recipe() {
           onSelect={function (it) {
             if (!picker) return;
             if (picker.kind === 'output') {
-              updateOutput(picker.index, { item: it.id });
-              if (!draft.id) setDraft(function (prev) { return Object.assign({}, prev, { tier: it.tier }); });
+              const targetIdx = picker.index;
+              setDraft(function (prev) {
+                if (!prev) return prev;
+                const nextOuts = prev.outputs.slice();
+                nextOuts[targetIdx] = Object.assign({}, nextOuts[targetIdx], { item: it.id });
+                const nextTier = !prev.id ? (Number(it.tier) || prev.tier || 1) : prev.tier;
+                return Object.assign({}, prev, { outputs: nextOuts, tier: nextTier });
+              });
             } else {
               updateMaterial(picker.index, { item: it.id });
             }

@@ -68,17 +68,22 @@ function ensureBundledTrends() {
     try {
       // eslint-disable-next-line no-undef
       if (typeof __non_webpack_require__ !== 'undefined' && typeof __non_webpack_require__.async === 'function') {
+        const fail = function () {
+          if (!(active && Array.isArray(active.days) && active.days.length)) bundledPromise = null;
+          resolve(active);
+        };
         // eslint-disable-next-line no-undef
         __non_webpack_require__.async('./market/trends-bundled.js').then(accept, function () {
           // eslint-disable-next-line no-undef
           __non_webpack_require__.async('../../market/trends-bundled.js').then(accept, function () {
             // eslint-disable-next-line no-undef
-            __non_webpack_require__.async('../../../market/trends-bundled.js').then(accept, function () { resolve(active); });
+            __non_webpack_require__.async('../../../market/trends-bundled.js').then(accept, fail);
           });
         });
         return;
       }
     } catch (e) { /* ignore */ }
+    if (!(active && Array.isArray(active.days) && active.days.length)) bundledPromise = null;
     resolve(active);
   });
   return bundledPromise;
@@ -964,10 +969,11 @@ export function seriesOf(points, item) {
 }
 
 /** 零分配汇总单物品在区间节点内的首末价、涨跌幅、极值。 */
-export function summarizeItemPoints(points, item) {
+export function summarizeItemPoints(points, item, opts) {
   if (!item || !points || !points.length) {
     return { count: 0, first: null, last: null, changePct: null, min: null, max: null, source: '—' };
   }
+  const quotesOnly = !!(opts && opts.quotesOnly);
   const idx = item._idx;
   const len = points.length;
   let count = 0;
@@ -983,7 +989,16 @@ export function summarizeItemPoints(points, item) {
     const pt = points[i];
     let v;
     let hasQ;
-    if (pt._p && idx !== undefined) {
+    if (quotesOnly) {
+      if (pt._q && idx !== undefined) {
+        v = pt._q[idx];
+        if (!(v > 0)) continue;
+      } else {
+        v = quoteOfPoint(pt, item);
+        if (v == null) continue;
+      }
+      hasQ = true;
+    } else if (pt._p && idx !== undefined) {
       v = pt._p[idx];
       if (!(v > 0)) continue;
       hasQ = !!(pt._q && pt._q[idx] > 0);
@@ -1353,7 +1368,7 @@ async function fetchCloudIncremental(force) {
     const isLatest = entry.date === latestDate;
     const need = !cached ||
       (expectedPts > 0 && cachedPts !== expectedPts) ||
-      (isLatest && (force ? metaUpdatedAt !== prevUpdatedAt : metaUpdatedAt !== prevUpdatedAt));
+      (isLatest && (force || metaUpdatedAt !== prevUpdatedAt));
     if (need) toFetch.push(entry.date);
   }
 

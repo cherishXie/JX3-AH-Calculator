@@ -108,6 +108,9 @@ export function getStarIconUri(filled, fillColor, strokeColor, strokeWidth) {
   return uri;
 }
 
+const sparklineCache = new Map();
+const MAX_SPARKLINE_CACHE = 200;
+
 export function getSparklineUri(values, color) {
   if (!Array.isArray(values) || values.length < 2) return '';
   const nums = values.filter(function (v) { return Number.isFinite(Number(v)) && Number(v) > 0; }).map(Number);
@@ -129,13 +132,22 @@ export function getSparklineUri(values, color) {
   }
   const c = color || '#12664e';
   const key = 'spk|' + c + '|' + pts.join(';');
-  if (iconCache[key]) return iconCache[key];
+  if (sparklineCache.has(key)) {
+    const hit = sparklineCache.get(key);
+    sparklineCache.delete(key);
+    sparklineCache.set(key, hit);
+    return hit;
+  }
   const last = pts[pts.length - 1].split(',');
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="76" height="24" viewBox="0 0 76 24">' +
     '<polyline fill="none" stroke="' + c + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" points="' +
     pts.join(' ') + '"/><circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" fill="' + c + '"/></svg>';
   const uri = svgToDataUri(svg);
-  iconCache[key] = uri;
+  if (sparklineCache.size >= MAX_SPARKLINE_CACHE) {
+    const oldest = sparklineCache.keys().next().value;
+    if (oldest !== undefined) sparklineCache.delete(oldest);
+  }
+  sparklineCache.set(key, uri);
   return uri;
 }

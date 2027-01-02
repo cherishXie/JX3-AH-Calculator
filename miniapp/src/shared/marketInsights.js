@@ -104,7 +104,7 @@ export function analyzeRecipeMaterialSwings(state, recipe, calc, trendData, opts
     if (!m || m.fixed || m.vendor || m.token) continue;
     const tItem = trendItem('item:' + m.itemId) || trendItem(m.itemId);
     if (!tItem) continue;
-    const sum = summarizeItemPoints(pts24, tItem);
+    const sum = summarizeItemPoints(pts24, tItem, { quotesOnly: true });
     if (!sum || sum.count < 2 || !(sum.first >= minBasePrice) || !(sum.last > 0) || sum.changePct == null) {
       continue;
     }

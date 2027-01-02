@@ -11,6 +11,8 @@ import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
 import { getStarIconUri } from '../shared/icons';
 import { favKeyOf, isFavorited } from '../shared/watchlist';
 
+let kpSheetSeq = 0;
+
 /**
  * V5 主题化半屏改价数字面板（4 套浅色主题沉浸底纹 + 自动隐藏 CustomTabBar）。
  */
@@ -24,12 +26,13 @@ export default function PriceKeypadSheet(props) {
 
   const meta = getThemeMeta(getTheme(state));
   const routeRef = useRef('');
+  const sheetKeyRef = useRef('price_keypad_' + (++kpSheetSeq));
 
   useEffect(function () {
     if (open) routeRef.current = currentRoute();
     const r = routeRef.current;
-    actions.setSheetOpen('price_keypad', open, r);
-    return function () { actions.setSheetOpen('price_keypad', false, r); };
+    actions.setSheetOpen(sheetKeyRef.current, open, r);
+    return function () { actions.setSheetOpen(sheetKeyRef.current, false, r); };
   }, [open]);
 
   const info = useMemo(function () {
@@ -74,7 +77,11 @@ export default function PriceKeypadSheet(props) {
     const fixed = fixedPriceOf(state, target.id);
     const shop = shopPriceOf(item);
     const sameIds = sameNameItemIds(state, target.id);
-    const base = (fixed ? fixed.v : (shop ? shop.value : seedPrice(state.serverId, item))) || p.v || 10;
+    const mBucket = state.marketPrices && state.marketPrices[state.serverId];
+    const mVal = mBucket && mBucket[target.id];
+    const cloudVal = (mVal != null && Number.isFinite(Number(mVal)) && Number(mVal) > 0 && isMarketFresh(state)) ? Number(mVal) : 0;
+    const marketDefault = cloudVal || seedPrice(state.serverId, item);
+    const base = (fixed ? fixed.v : (shop ? shop.value : marketDefault)) || p.v || 10;
     const hasCustom = !!p.user || !!(fixed && !fixed.default);
     const refText = fixed
       ? ('固定价（' + fixed.source + '）· 本服报价 ' + (p.missing ? '缺价' : (fmt(p.v, 2) + ' 金')))
@@ -201,8 +208,11 @@ export default function PriceKeypadSheet(props) {
       Taro.showToast({ title: '已设为固定价（不受行情覆盖）', icon: 'none' });
     } else {
       actions.toggleFixedPrice(target.id, false);
+      const nextItem = findItem(state, target.id);
+      const shop = shopPriceOf(nextItem);
       const p = priceOf(state, target.id, state.serverId);
-      setBuffer(p.missing ? '' : String(p.v));
+      const displayVal = p.user ? p.v : (shop ? shop.value : (p.missing ? null : p.v));
+      setBuffer(displayVal != null ? String(displayVal) : '');
       setDialPct(0);
       Taro.showToast({ title: '已取消固定价，按商店/行情计价', icon: 'none' });
     }

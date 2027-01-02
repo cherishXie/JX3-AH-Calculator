@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { Image, Text, View } from '@tarojs/components';
 import { vibrate } from '../shared/haptics';
@@ -79,7 +79,7 @@ function ensureMarketSubpackage() {
  * - 换装：预加载下一套 PNG（零闪白），点击或 15s 自动旋身换装 + 3 枚星瓣微粒
  * - 真机零空白保障：主包内置轻量 qx_boot.png 0ms 首屏秒显；market 分包就绪后无缝切换 10 套校服轮播
  */
-export default function QixiuStickerMascot(props) {
+function QixiuStickerMascot(props) {
   const variant = props.variant || 'peach';
   const size = props.size || 'default';
   const mood = props.mood || 'cheer';
@@ -207,7 +207,7 @@ export default function QixiuStickerMascot(props) {
 
   return (
     <View
-      className={'v21-qx-stage' + (size === 'compact' ? ' v21-qx-stage-compact' : '')}
+      className={'v21-qx-stage' + (size === 'compact' ? ' v21-qx-stage-compact' : '') + (paused ? ' v21-qx-paused' : '')}
       hoverClass='v5-press-hover'
       onClick={function () { performSpinSwitch(true); }}
     >
@@ -248,3 +248,5 @@ export default function QixiuStickerMascot(props) {
     </View>
   );
 }
+
+export default memo(QixiuStickerMascot);

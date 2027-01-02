@@ -278,7 +278,7 @@ export function buildStonePlan(state, serverId, mode) {
 
     all.filter(function (r) { return r.target === level; }).forEach(function (r) {
       const ev = evalStoneRecipe(state, serverId, r, plan);
-      if (ev.targetChance > 0 && Number.isFinite(ev.costPerTarget) && ev.costPerTarget > 0) {
+      if (!ev.missing && ev.targetChance > 0 && Number.isFinite(ev.costPerTarget) && ev.costPerTarget > 0) {
         candidates.push({
           level: level, cost: ev.costPerTarget, energy: ev.energyPerTarget,
           source: 'craft', recipeId: r.id, ev: ev
@@ -317,8 +317,8 @@ function rowOf(ev, method, planMode) {
   });
 }
 
-export function stoneRows(state) {
-  const serverId = state.serverId;
+export function stoneRows(state, serverId) {
+  serverId = serverId || (state && state.serverId);
   const all = stoneRecipes(state);
   const craftGold = buildStonePlan(state, serverId, 'craft-gold');
   const craftEnergy = buildStonePlan(state, serverId, 'craft-energy');
@@ -376,7 +376,7 @@ export function stoneRows(state) {
 
 function pickBest(all, level) {
   const pool = all.filter(function (r) {
-    return r.target === level && r.targetChance > 0 && r.perEnergyTarget != null && Number.isFinite(r.perEnergyTarget);
+    return r.target === level && !r.missing && r.targetChance > 0 && r.perEnergyTarget != null && Number.isFinite(r.perEnergyTarget);
   });
   if (!pool.length) return null;
   return pool.reduce(function (a, b) { return b.perEnergyTarget > a.perEnergyTarget ? b : a; });
@@ -440,8 +440,9 @@ export function stoneExtractionRows(state, serverId) {
   });
 }
 
-export function stoneSummary(state) {
-  const all = stoneRows(state);
+export function stoneSummary(state, serverId) {
+  serverId = serverId || (state && state.serverId);
+  const all = stoneRows(state, serverId);
   const best = {};
   [3, 4, 5, 6].forEach(function (l) { best[l] = pickBest(all, l); });
   const bestOverall = [3, 4, 5, 6].map(function (l) { return best[l]; })
@@ -453,7 +454,7 @@ export function stoneSummary(state) {
     best: best,
     bestOverall: bestOverall,
     jackpots: all.filter(function (r) { return r.target >= 7; }),
-    extractions: stoneExtractionRows(state, state && state.serverId),
+    extractions: stoneExtractionRows(state, serverId),
     be7: all.find(function (r) { return r.recipe.id === 'jack_7'; }) || null,
     be8: all.find(function (r) { return r.recipe.id === 'jack_8'; }) || null,
     be8alt: all.find(function (r) { return r.recipe.id === 'jack_8_alt'; }) || null,

@@ -1,6 +1,6 @@
 import './index.css';
 import withTheme from '../../../components/withTheme';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Image, Input, ScrollView } from '@tarojs/components';
 import Taro, { useReachBottom } from '@tarojs/taro';
 import StageHeader from '../../../components/StageHeader';
@@ -16,23 +16,18 @@ import { vibrate } from '../../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../../shared/theme';
 import { getIconUri, getStarIconUri } from '../../../shared/icons';
 import { favKeyOf, isFavorited, resolveWatchItem } from '../../../shared/watchlist';
-import { hydrateMarketCatalog, dirPriceOf, dirMetaOf } from '../../../shared/marketCatalog';
+import {
+  getMarketCatalog, ensureMarketCatalog, subscribeMarketCatalog, isMarketCatalogReady,
+  dirPriceOf, dirMetaOf, dirCategoryName, dirTierName
+} from '../../../shared/marketCatalog';
 import { syncRemotePrices } from '../../../shared/remotePrices';
 import { isCloudConfigured } from '../../../shared/cloudConfig';
 import { usePageShare, buildPath } from '../../../shared/share';
-import CATALOG from '../../data/market-catalog.json';
-
-hydrateMarketCatalog(CATALOG);
 
 const PAGE_SIZE = 50;
 
-const CATEGORY_MAP = Object.create(null);
-(CATALOG.categories || []).forEach(function (c) { CATEGORY_MAP[c.id] = c.name; });
-const TIER_MAP = Object.create(null);
-(CATALOG.tiers || []).forEach(function (t) { TIER_MAP[Number(t.id)] = t.name; });
-
-function sourceOf(state, serverId, item) {
-  const p = dirPriceOf(state, item, serverId, CATALOG);
+function sourceOf(state, serverId, item, catalog) {
+  const p = dirPriceOf(state, item, serverId, catalog);
   if (p.missing) return { v: null, label: '缺价', cls: 'neg' };
   if (p.user) return { v: p.v, label: '已核', cls: 'stamp' };
   if (p.market) return { v: p.v, label: '云端', cls: 'info' };
@@ -40,26 +35,43 @@ function sourceOf(state, serverId, item) {
   return { v: p.v, label: '示例', cls: 'warn' };
 }
 
-function categoryName(id) {
-  return CATEGORY_MAP[id] || '其他';
-}
-
-function tierName(id) {
-  return TIER_MAP[Number(id)] || '';
-}
-
-const INDEXED_ITEMS = (CATALOG.items || []).map(function (item) {
-  const catName = categoryName(item.category);
-  return {
-    item: item,
-    catName: catName,
-    tierLabel: tierName(item.tier) || (item.tier + ' 品'),
-    hay: (item.name + ' ' + catName + ' ' + (item.source || '')).toLowerCase()
-  };
+const DirectoryRow = memo(function DirectoryRow(props) {
+  const item = props.item;
+  const p = props.price;
+  const starred = props.starred;
+  return (
+    <View className='v5-row'>
+      <View
+        className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
+        onClick={function () { props.onToggleStar(item); }}
+      >
+        <View className='v5-unskew'>
+          <Image className='v5-ico-sm' src={starred ? props.starOnUri : props.starOffUri} mode='aspectFit' />
+        </View>
+      </View>
+      <View className='v5-row-main' onClick={function () { props.onOpenDetail(item); }}>
+        <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
+          <Text className='v5-row-nm'>{item.name}</Text>
+          <Text className={'v5-pill ' + p.cls}><Text className='v5-unskew'>{p.label}</Text></Text>
+        </View>
+        <Text className='v5-row-ds'>{props.catName} · {props.tierLabel} · {item.source || '交易行目录'}</Text>
+      </View>
+      <View
+        className={'v5-price-pill v5-press' + (p.v == null ? ' missing' : '')}
+        onClick={function () { props.onOpenKeypad(item); }}
+      >
+        <View className='v5-unskew'>
+          <Text>{p.v == null ? '填价' : fmt(p.v, 2)}</Text>
+          <Image className='v5-ico-sm' src={props.editIcon} mode='aspectFit' />
+        </View>
+      </View>
+    </View>
+  );
 });
 
 function Directory() {
   const [state, actions] = useStore();
+  const [catalog, setCatalog] = useState(getMarketCatalog);
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -67,8 +79,24 @@ function Directory() {
   const [detailMeta, setDetailMeta] = useState(null);
   const [syncing, setSyncing] = useState(false);
 
+  useEffect(function () {
+    let alive = true;
+    const unsub = subscribeMarketCatalog(function (next) {
+      if (alive) setCatalog(next);
+    });
+    if (!isMarketCatalogReady()) {
+      ensureMarketCatalog().then(function (loaded) {
+        if (alive && loaded) setCatalog(loaded);
+      });
+    }
+    return function () {
+      alive = false;
+      unsub();
+    };
+  }, []);
+
   const serverId = state.serverId;
-  const server = (CATALOG.servers || []).find(function (s) { return s.id === serverId; });
+  const server = (catalog.servers || []).find(function (s) { return s.id === serverId; });
   const userMap = (state.prices && state.prices[serverId]) || {};
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const themeMeta = getThemeMeta(getTheme(state));
@@ -79,18 +107,26 @@ function Directory() {
   const starOnUri = useMemo(function () { return getStarIconUri(true, themeMeta.onStar, themeMeta.lineStrong, 2); }, [themeMeta.onStar, themeMeta.lineStrong]);
   const starOffUri = useMemo(function () { return getStarIconUri(false, 'none', themeMeta.lineStrong, 2); }, [themeMeta.lineStrong]);
 
-  function itemMetaOf(item) {
-    return dirMetaOf(item, serverId, CATALOG);
-  }
+  const indexedItems = useMemo(function () {
+    return (catalog.items || []).map(function (item) {
+      const catName = dirCategoryName(item.category, catalog);
+      return {
+        item: item,
+        catName: catName,
+        tierLabel: dirTierName(item.tier, catalog) || (item.tier + ' 品'),
+        hay: (item.name + ' ' + catName + ' ' + (item.source || '')).toLowerCase()
+      };
+    });
+  }, [catalog]);
 
-  function toggleDirStar(item) {
+  const toggleDirStar = useCallback(function (item) {
     vibrate('light', hapticsOn);
-    const added = actions.toggleFavorite(favKeyOf('dir', item.id), itemMetaOf(item));
+    const added = actions.toggleFavorite(favKeyOf('dir', item.id), dirMetaOf(item, serverId, catalog));
     Taro.showToast({ title: added ? '已加入收藏关注' : '已取消收藏关注', icon: 'none' });
-  }
+  }, [actions, hapticsOn, serverId, catalog]);
 
-  function openKeypad(item) {
-    const meta = itemMetaOf(item);
+  const openKeypad = useCallback(function (item) {
+    const meta = dirMetaOf(item, serverId, catalog);
     const refBase = Number(meta.quote) > 0 ? Number(meta.quote) : (Number(meta.base) > 0 ? Number(meta.base) : 10);
     setKpTarget({
       kind: 'dir',
@@ -99,7 +135,11 @@ function Directory() {
       base: refBase,
       meta: meta
     });
-  }
+  }, [serverId, catalog]);
+
+  const openDetail = useCallback(function (item) {
+    setDetailMeta(dirMetaOf(item, serverId, catalog));
+  }, [serverId, catalog]);
 
   async function syncNow() {
     if (syncing) return;
@@ -130,8 +170,8 @@ function Directory() {
   const filtered = useMemo(function () {
     const keyword = q.trim().toLowerCase();
     const out = [];
-    for (let i = 0; i < INDEXED_ITEMS.length; i++) {
-      const entry = INDEXED_ITEMS[i];
+    for (let i = 0; i < indexedItems.length; i++) {
+      const entry = indexedItems[i];
       const item = entry.item;
       if (category === 'fav') {
         if (!isFavorited(state, favKeyOf('dir', item.id))) continue;
@@ -139,16 +179,16 @@ function Directory() {
         continue;
       }
       if (keyword && entry.hay.indexOf(keyword) === -1) continue;
-      out.push(item);
+      out.push({ entry: entry, p: sourceOf(state, serverId, item, catalog) });
     }
     out.sort(function (a, b) {
-      const am = sourceOf(state, serverId, a).v == null;
-      const bm = sourceOf(state, serverId, b).v == null;
+      const am = a.p.v == null;
+      const bm = b.p.v == null;
       if (am !== bm) return am ? 1 : -1;
       return 0;
     });
     return out;
-  }, [q, category, serverId, state.favorites, state.prices, state.marketPrices, state.marketMeta]);
+  }, [indexedItems, catalog, q, category, serverId, state.favorites, state.prices, state.marketPrices, state.marketMeta]);
 
   const visible = filtered.slice(0, limit);
   useReachBottom(function () {
@@ -158,19 +198,23 @@ function Directory() {
   });
   const userCount = useMemo(function () {
     let n = 0;
-    (CATALOG.items || []).forEach(function (item) {
+    (catalog.items || []).forEach(function (item) {
       const p = userMap[item.id];
       if (p && Number.isFinite(Number(p.v))) n++;
     });
     return n;
-  }, [userMap]);
+  }, [catalog, userMap]);
 
   const detailItem = useMemo(function () {
     if (!detailMeta) return null;
     return resolveWatchItem(state, favKeyOf('dir', detailMeta.id), null, themeMeta, detailMeta);
   }, [detailMeta, state, themeMeta.up, themeMeta.down, themeMeta.primaryInk]);
 
-  const chips = [{ id: 'all', name: '全部' }, { id: 'fav', name: '★ 已关注' }].concat(CATALOG.categories || []);
+  const chips = useMemo(function () {
+    return [{ id: 'all', name: '全部' }, { id: 'fav', name: '★ 已关注' }].concat(catalog.categories || []);
+  }, [catalog.categories]);
+
+  const ready = !!(catalog && Array.isArray(catalog.items) && catalog.items.length);
 
   return (
     <View className='v5-page'>
@@ -193,85 +237,83 @@ function Directory() {
         }
       />
 
-      <View className='v5-card'>
-        <View className='v5-search'>
-          <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
-          <Input
-            className='v2-input'
-            value={q}
-            placeholder='搜索物品名称或分类'
-            placeholderStyle={'color:' + themeMeta.muted}
-            onInput={function (e) { setQ(e.detail.value); }}
-          />
-          {q ? (
-            <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
-              <Text>×</Text>
+      {!ready ? (
+        <View className='v5-card-featured' style={{ padding: '36rpx 24rpx', textAlign: 'center' }}>
+          <Text className='v5-title-md'>正在加载全目录行情…</Text>
+          <Text className='v2-tiny' style={{ marginTop: '8rpx' }}>首次挂载分包目录后即时展示 556 项家园与强化物品</Text>
+        </View>
+      ) : (
+        <View>
+          <View className='v5-card'>
+            <View className='v5-search'>
+              <Image className='v5-ico' src={searchIcon} mode='aspectFit' />
+              <Input
+                className='v2-input'
+                value={q}
+                placeholder='搜索物品名称或分类'
+                placeholderStyle={'color:' + themeMeta.muted}
+                onInput={function (e) { setQ(e.detail.value); }}
+              />
+              {q ? (
+                <View className='v5-search-clear v5-press' onClick={function () { setQ(''); }}>
+                  <Text>×</Text>
+                </View>
+              ) : null}
+            </View>
+            <ScrollView scrollX className='market-chips-scroll' showScrollbar={false}>
+              <View className='market-chips'>
+                {chips.map(function (c) {
+                  return (
+                    <View
+                      key={c.id}
+                      className={'v5-chip v5-press' + (category === c.id ? ' on' : '')}
+                      style={{ minHeight: '56rpx', padding: '0 20rpx' }}
+                      onClick={function () { setCategory(c.id); }}
+                    >
+                      <Text className='v5-unskew'>{c.name}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+
+          <View className='v5-sec-h'>
+            <Text className='v5-sec-t'>目录物品 ({filtered.length})</Text>
+            {userCount > 0 ? <Text className='v5-sec-s'>已核 {userCount} 项</Text> : null}
+          </View>
+
+          <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
+            {visible.length ? visible.map(function (row) {
+              const entry = row.entry;
+              const item = entry.item;
+              const starred = isFavorited(state, favKeyOf('dir', item.id));
+              return (
+                <DirectoryRow
+                  key={item.id}
+                  item={item}
+                  price={row.p}
+                  catName={entry.catName}
+                  tierLabel={entry.tierLabel}
+                  starred={starred}
+                  starOnUri={starOnUri}
+                  starOffUri={starOffUri}
+                  editIcon={editIcon}
+                  onToggleStar={toggleDirStar}
+                  onOpenDetail={openDetail}
+                  onOpenKeypad={openKeypad}
+                />
+              );
+            }) : <Empty title='没有匹配的物品' desc='换一个关键词或分类；也可以先清空搜索。' />}
+          </View>
+
+          {filtered.length > visible.length ? (
+            <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
+              <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {filtered.length}</Text>
             </View>
           ) : null}
         </View>
-        <ScrollView scrollX className='market-chips-scroll' showScrollbar={false}>
-          <View className='market-chips'>
-            {chips.map(function (c) {
-              return (
-                <View
-                  key={c.id}
-                  className={'v5-chip v5-press' + (category === c.id ? ' on' : '')}
-                  style={{ minHeight: '56rpx', padding: '0 20rpx' }}
-                  onClick={function () { setCategory(c.id); }}
-                >
-                  <Text className='v5-unskew'>{c.name}</Text>
-                </View>
-              );
-            })}
-          </View>
-        </ScrollView>
-      </View>
-
-      <View className='v5-sec-h'>
-        <Text className='v5-sec-t'>目录物品 ({filtered.length})</Text>
-        {userCount > 0 ? <Text className='v5-sec-s'>已核 {userCount} 项</Text> : null}
-      </View>
-
-      <View className='v5-card' style={{ padding: '6rpx 22rpx' }}>
-        {visible.length ? visible.map(function (item) {
-          const p = sourceOf(state, serverId, item);
-          const starred = isFavorited(state, favKeyOf('dir', item.id));
-          return (
-            <View className='v5-row' key={item.id}>
-              <View
-                className={'v5-star-btn v5-press' + (starred ? ' on' : '')}
-                onClick={function () { toggleDirStar(item); }}
-              >
-                <View className='v5-unskew'>
-                  <Image className='v5-ico-sm' src={starred ? starOnUri : starOffUri} mode='aspectFit' />
-                </View>
-              </View>
-              <View className='v5-row-main' onClick={function () { setDetailMeta(itemMetaOf(item)); }}>
-                <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
-                  <Text className='v5-row-nm'>{item.name}</Text>
-                  <Text className={'v5-pill ' + p.cls}><Text className='v5-unskew'>{p.label}</Text></Text>
-                </View>
-                <Text className='v5-row-ds'>{categoryName(item.category)} · {tierName(item.tier) || item.tier + ' 品'} · {item.source || '交易行目录'}</Text>
-              </View>
-              <View
-                className={'v5-price-pill v5-press' + (p.v == null ? ' missing' : '')}
-                onClick={function () { openKeypad(item); }}
-              >
-                <View className='v5-unskew'>
-                  <Text>{p.v == null ? '填价' : fmt(p.v, 2)}</Text>
-                  <Image className='v5-ico-sm' src={editIcon} mode='aspectFit' />
-                </View>
-              </View>
-            </View>
-          );
-        }) : <Empty title='没有匹配的物品' desc='换一个关键词或分类；也可以先清空搜索。' />}
-      </View>
-
-      {filtered.length > visible.length ? (
-        <View className='v5-btn v5-btn-soft v5-btn-block v5-press' style={{ marginTop: '14rpx' }} onClick={function () { setLimit(limit + PAGE_SIZE); }}>
-          <Text className='v5-unskew-lg'>加载更多 · {visible.length} / {filtered.length}</Text>
-        </View>
-      ) : null}
+      )}
 
       <WatchDetailSheet
         open={!!detailItem && !kpTarget}

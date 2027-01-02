@@ -7,7 +7,7 @@
      3) 0 技艺保底锚（合五行石）：复用原生 stones.js 引擎，取最优合 3/4/6 级对照；
      4) 梓匠（家园快销参考）：独立折叠于 8 路主榜底部，不污染主榜排位。
    ========================================================================= */
-import { priceOf, rowsOf, findItem } from './engine';
+import { priceForCalc, rowsOf, findItem } from './engine';
 import { stoneSummary } from './stones';
 import { round } from './format';
 
@@ -155,7 +155,7 @@ function extractHubMaterials(state, rows, serverId) {
   });
   return Object.keys(matScore)
     .map(function (id) {
-      const p = priceOf(state, id, serverId);
+      const p = priceForCalc(state, id, serverId);
       const it = findItem(state, id);
       return {
         itemId: id,
@@ -222,7 +222,9 @@ function evaluateCraftSkill(state, skillMeta, allRows, budget, critRate, smartAv
   let breakEvenCrit = null;
   let beatGatherCrit = null;
   let deltaPer5Crit = 0;
-  const baseForSens = fullComb || activeComb;
+  const baseForSens = (smartAvoidance && !allNegativeAtTier && activeComb)
+    ? activeComb
+    : (fullComb || activeComb);
   if (baseForSens && baseForSens.net0Budget > 0) {
     deltaPer5Crit = round(baseForSens.net0Budget * 0.05, 0);
     breakEvenCrit = Math.max(0, round((baseForSens.costBudget / baseForSens.net0Budget - 1) * 100, 1));
@@ -279,11 +281,12 @@ function evaluateGatherSkill(state, gm, budget, serverId) {
   let gross = 0;
   let missing = false;
   const breakdown = gm.outputs.map(function (o) {
-    const p = priceOf(state, o.itemId, serverId);
-    const qty = round(o.qtyPerBase * scale, 1);
-    const net = p.missing ? 0 : round(p.v * qty * (1 - taxRate), 0);
+    const p = priceForCalc(state, o.itemId, serverId);
+    const rawQty = o.qtyPerBase * scale;
+    const qty = round(rawQty, 1);
+    const net = p.missing ? 0 : round(p.v * rawQty * (1 - taxRate), 0);
     if (p.missing) missing = true;
-    gross += p.v * qty;
+    else gross += p.v * rawQty;
     return {
       itemId: o.itemId,
       name: o.name,
@@ -320,19 +323,20 @@ export function evaluateGatherBenchmark(state, skillId, budget, serverId) {
   return evaluateGatherSkill(state, gm, effBudget, serverId || state.serverId);
 }
 
-function evaluateStonePath(state, budget) {
-  const summary = stoneSummary(state);
+function evaluateStonePath(state, budget, serverId) {
+  const summary = stoneSummary(state, serverId);
   const routes = [];
   const specs = [
     { key: 'opt3', label: '最优合 3 级', ev: summary.best && summary.best[3] },
     { key: 'opt4', label: '最优合 4 级', ev: summary.best && summary.best[4] },
+    { key: 'opt5', label: '最优合 5 级', ev: summary.best && summary.best[5] },
     { key: 'opt6', label: '最优合 6 级', ev: summary.best && summary.best[6] },
     { key: 'fast6', label: '快速合 6 级', ev: summary.fast6 }
   ];
 
   specs.forEach(function (sp) {
     const ev = sp.ev;
-    if (!ev || !(ev.energyPerTarget > 0) || !Number.isFinite(ev.perEnergyTarget)) return;
+    if (!ev || ev.missing || !(ev.energyPerTarget > 0) || !Number.isFinite(ev.perEnergyTarget)) return;
     const cnt = budget / ev.energyPerTarget;
     routes.push({
       key: sp.key,
@@ -435,7 +439,7 @@ export function buildEnergyComparison(state, opts) {
   });
 
   // 3. 合五行石 1 路
-  const stonePath = evaluateStonePath(state, budget);
+  const stonePath = evaluateStonePath(state, budget, serverId);
 
   // 4. 合并 8 路并按实战净利降序排位
   const paths = craftPaths.concat(gatherPaths, [stonePath]).sort(function (a, b) {

@@ -612,7 +612,7 @@ function Trends() {
       <StatGrid
         items={[
           { k: '最新价', v: summary.last == null ? '—' : fmt(summary.last, 2), u: '金' },
-          { k: '区间涨跌', v: summary.changePct == null ? '—' : fmtPct(summary.changePct / 100, 1), tone: summary.changePct > 0 ? 'v2-pos' : summary.changePct < 0 ? 'v2-neg' : '' },
+          { k: '区间涨跌', v: summary.changePct == null ? '—' : fmtPct(summary.changePct / 100, 1), tone: summary.changePct > 0 ? 'v5-up' : summary.changePct < 0 ? 'v5-down' : '' },
           { k: '区间最高', v: summary.max == null ? '—' : fmt(summary.max, 2), u: '金' },
           { k: '区间最低', v: summary.min == null ? '—' : fmt(summary.min, 2), u: '金' }
         ]}
@@ -658,7 +658,7 @@ function Trends() {
                 <Text className='v5-row-nm'>{row.item.name}</Text>
                 <Text className='v5-row-ds'>{row.item.skillName} · 最新 {fmt(row.summary.last, 2)} 金</Text>
               </View>
-              <Text className={'v5-num ' + (change > 0 ? 'v5-pos' : change < 0 ? 'v5-neg' : 'v5-muted')} style={{ fontSize: '27rpx', fontWeight: 900, flexShrink: 0 }}>{fmtPct(change / 100, 1)}</Text>
+              <Text className={'v5-num ' + (change > 0 ? 'v5-up' : change < 0 ? 'v5-down' : 'v5-muted')} style={{ fontSize: '27rpx', fontWeight: 900, flexShrink: 0 }}>{fmtPct(change / 100, 1)}</Text>
             </View>
           );
         })}

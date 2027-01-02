@@ -129,18 +129,18 @@ page {
   --basket-ink: #3f2e2b;
   --basket-border: 2.5rpx solid #8e6252;
   --basket-shadow: 0 6rpx 0 rgba(168, 114, 86, 0.24), 0 10rpx 22rpx rgba(142, 98, 82, 0.10);
-  --heat-p1: rgba(24, 155, 116, 0.08);
-  --heat-p2: rgba(24, 155, 116, 0.12);
-  --heat-p3: rgba(24, 155, 116, 0.16);
-  --heat-p4: rgba(24, 155, 116, 0.20);
-  --heat-p5: rgba(24, 155, 116, 0.24);
-  --heat-p6: rgba(24, 155, 116, 0.28);
-  --heat-n1: rgba(214, 69, 98, 0.08);
-  --heat-n2: rgba(214, 69, 98, 0.12);
-  --heat-n3: rgba(214, 69, 98, 0.16);
-  --heat-n4: rgba(214, 69, 98, 0.20);
-  --heat-n5: rgba(214, 69, 98, 0.24);
-  --heat-n6: rgba(214, 69, 98, 0.28);
+  --heat-p1: rgba(214, 69, 98, 0.08);
+  --heat-p2: rgba(214, 69, 98, 0.12);
+  --heat-p3: rgba(214, 69, 98, 0.16);
+  --heat-p4: rgba(214, 69, 98, 0.20);
+  --heat-p5: rgba(214, 69, 98, 0.24);
+  --heat-p6: rgba(214, 69, 98, 0.28);
+  --heat-n1: rgba(24, 155, 116, 0.08);
+  --heat-n2: rgba(24, 155, 116, 0.12);
+  --heat-n3: rgba(24, 155, 116, 0.16);
+  --heat-n4: rgba(24, 155, 116, 0.20);
+  --heat-n5: rgba(24, 155, 116, 0.24);
+  --heat-n6: rgba(24, 155, 116, 0.28);
   --sheet-bg-image:
     radial-gradient(circle, rgba(255, 255, 255, 0.80) 7.5rpx, transparent 8.2rpx),
     radial-gradient(circle, rgba(255, 255, 255, 0.80) 7.5rpx, transparent 8.2rpx),
@@ -233,18 +233,18 @@ page {
   --basket-ink: #2f354a;
   --basket-border: 2.5rpx solid #64749e;
   --basket-shadow: 0 6rpx 0 rgba(132, 148, 204, 0.26), 0 10rpx 22rpx rgba(100, 116, 158, 0.10);
-  --heat-p1: rgba(24, 155, 116, 0.08);
-  --heat-p2: rgba(24, 155, 116, 0.12);
-  --heat-p3: rgba(24, 155, 116, 0.16);
-  --heat-p4: rgba(24, 155, 116, 0.20);
-  --heat-p5: rgba(24, 155, 116, 0.24);
-  --heat-p6: rgba(24, 155, 116, 0.28);
-  --heat-n1: rgba(214, 69, 98, 0.08);
-  --heat-n2: rgba(214, 69, 98, 0.12);
-  --heat-n3: rgba(214, 69, 98, 0.16);
-  --heat-n4: rgba(214, 69, 98, 0.20);
-  --heat-n5: rgba(214, 69, 98, 0.24);
-  --heat-n6: rgba(214, 69, 98, 0.28);
+  --heat-p1: rgba(214, 69, 98, 0.08);
+  --heat-p2: rgba(214, 69, 98, 0.12);
+  --heat-p3: rgba(214, 69, 98, 0.16);
+  --heat-p4: rgba(214, 69, 98, 0.20);
+  --heat-p5: rgba(214, 69, 98, 0.24);
+  --heat-p6: rgba(214, 69, 98, 0.28);
+  --heat-n1: rgba(24, 155, 116, 0.08);
+  --heat-n2: rgba(24, 155, 116, 0.12);
+  --heat-n3: rgba(24, 155, 116, 0.16);
+  --heat-n4: rgba(24, 155, 116, 0.20);
+  --heat-n5: rgba(24, 155, 116, 0.24);
+  --heat-n6: rgba(24, 155, 116, 0.28);
   --sheet-bg-image:
     radial-gradient(circle, rgba(255, 255, 255, 0.80) 7.5rpx, transparent 8.2rpx),
     radial-gradient(circle, rgba(255, 255, 255, 0.80) 7.5rpx, transparent 8.2rpx),
@@ -337,18 +337,18 @@ page {
   --basket-ink: #ffffff;
   --basket-border: 2.5rpx solid #ffb800;
   --basket-shadow: 4rpx 4rpx 0 rgba(29, 73, 216, 0.24);
-  --heat-p1: rgba(15, 138, 95, 0.10);
-  --heat-p2: rgba(15, 138, 95, 0.14);
-  --heat-p3: rgba(15, 138, 95, 0.18);
-  --heat-p4: rgba(15, 138, 95, 0.22);
-  --heat-p5: rgba(15, 138, 95, 0.26);
-  --heat-p6: rgba(15, 138, 95, 0.30);
-  --heat-n1: rgba(220, 38, 68, 0.10);
-  --heat-n2: rgba(220, 38, 68, 0.14);
-  --heat-n3: rgba(220, 38, 68, 0.18);
-  --heat-n4: rgba(220, 38, 68, 0.22);
-  --heat-n5: rgba(220, 38, 68, 0.26);
-  --heat-n6: rgba(220, 38, 68, 0.30);
+  --heat-p1: rgba(220, 38, 68, 0.10);
+  --heat-p2: rgba(220, 38, 68, 0.14);
+  --heat-p3: rgba(220, 38, 68, 0.18);
+  --heat-p4: rgba(220, 38, 68, 0.22);
+  --heat-p5: rgba(220, 38, 68, 0.26);
+  --heat-p6: rgba(220, 38, 68, 0.30);
+  --heat-n1: rgba(15, 138, 95, 0.10);
+  --heat-n2: rgba(15, 138, 95, 0.14);
+  --heat-n3: rgba(15, 138, 95, 0.18);
+  --heat-n4: rgba(15, 138, 95, 0.22);
+  --heat-n5: rgba(15, 138, 95, 0.26);
+  --heat-n6: rgba(15, 138, 95, 0.30);
   --sheet-bg-image: radial-gradient(rgba(36, 87, 245, 0.10) 2.2rpx, transparent 2.2rpx);
   --sheet-bg-size: 24rpx 24rpx;
   --sheet-bg-pos: 0 0;
@@ -392,18 +392,18 @@ page {
   --down: #0e7d67;
   --gold: #945f0a;
   --mask: rgba(70, 44, 54, 0.46);
-  --heat-p1: rgba(34, 166, 133, 0.08);
-  --heat-p2: rgba(34, 166, 133, 0.12);
-  --heat-p3: rgba(34, 166, 133, 0.15);
-  --heat-p4: rgba(34, 166, 133, 0.19);
-  --heat-p5: rgba(34, 166, 133, 0.23);
-  --heat-p6: rgba(34, 166, 133, 0.26);
-  --heat-n1: rgba(228, 72, 132, 0.08);
-  --heat-n2: rgba(228, 72, 132, 0.12);
-  --heat-n3: rgba(228, 72, 132, 0.15);
-  --heat-n4: rgba(228, 72, 132, 0.19);
-  --heat-n5: rgba(228, 72, 132, 0.23);
-  --heat-n6: rgba(228, 72, 132, 0.26);
+  --heat-p1: rgba(228, 72, 132, 0.08);
+  --heat-p2: rgba(228, 72, 132, 0.12);
+  --heat-p3: rgba(228, 72, 132, 0.15);
+  --heat-p4: rgba(228, 72, 132, 0.19);
+  --heat-p5: rgba(228, 72, 132, 0.23);
+  --heat-p6: rgba(228, 72, 132, 0.26);
+  --heat-n1: rgba(34, 166, 133, 0.08);
+  --heat-n2: rgba(34, 166, 133, 0.12);
+  --heat-n3: rgba(34, 166, 133, 0.15);
+  --heat-n4: rgba(34, 166, 133, 0.19);
+  --heat-n5: rgba(34, 166, 133, 0.23);
+  --heat-n6: rgba(34, 166, 133, 0.26);
   --skew-btn: none;
   --unskew-btn: none;
   --skew-lg: none;
@@ -531,18 +531,18 @@ page {
   --basket-ink: #f7f2e7;
   --basket-border: 2rpx solid rgba(233, 189, 100, 0.62);
   --basket-shadow: 0 10rpx 26rpx rgba(20, 62, 54, 0.26);
-  --heat-p1: rgba(15, 112, 91, 0.08);
-  --heat-p2: rgba(15, 112, 91, 0.12);
-  --heat-p3: rgba(15, 112, 91, 0.16);
-  --heat-p4: rgba(15, 112, 91, 0.20);
-  --heat-p5: rgba(15, 112, 91, 0.24);
-  --heat-p6: rgba(15, 112, 91, 0.28);
-  --heat-n1: rgba(196, 56, 41, 0.08);
-  --heat-n2: rgba(196, 56, 41, 0.12);
-  --heat-n3: rgba(196, 56, 41, 0.16);
-  --heat-n4: rgba(196, 56, 41, 0.20);
-  --heat-n5: rgba(196, 56, 41, 0.24);
-  --heat-n6: rgba(196, 56, 41, 0.28);
+  --heat-p1: rgba(196, 56, 41, 0.08);
+  --heat-p2: rgba(196, 56, 41, 0.12);
+  --heat-p3: rgba(196, 56, 41, 0.16);
+  --heat-p4: rgba(196, 56, 41, 0.20);
+  --heat-p5: rgba(196, 56, 41, 0.24);
+  --heat-p6: rgba(196, 56, 41, 0.28);
+  --heat-n1: rgba(15, 112, 91, 0.08);
+  --heat-n2: rgba(15, 112, 91, 0.12);
+  --heat-n3: rgba(15, 112, 91, 0.16);
+  --heat-n4: rgba(15, 112, 91, 0.20);
+  --heat-n5: rgba(15, 112, 91, 0.24);
+  --heat-n6: rgba(15, 112, 91, 0.28);
   --sheet-bg-image: linear-gradient(180deg, #f7f3ea 0%, #efe8da 100%);
   --sheet-bg-size: 100% 100%;
   --sheet-bg-pos: 0 0;
@@ -633,18 +633,18 @@ page {
   --basket-ink: #f7efe2;
   --basket-border: 2rpx solid rgba(233, 189, 100, 0.55);
   --basket-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.56);
-  --heat-p1: rgba(55, 224, 168, 0.10);
-  --heat-p2: rgba(55, 224, 168, 0.15);
-  --heat-p3: rgba(55, 224, 168, 0.20);
-  --heat-p4: rgba(55, 224, 168, 0.25);
-  --heat-p5: rgba(55, 224, 168, 0.30);
-  --heat-p6: rgba(55, 224, 168, 0.34);
-  --heat-n1: rgba(255, 114, 98, 0.10);
-  --heat-n2: rgba(255, 114, 98, 0.15);
-  --heat-n3: rgba(255, 114, 98, 0.20);
-  --heat-n4: rgba(255, 114, 98, 0.25);
-  --heat-n5: rgba(255, 114, 98, 0.30);
-  --heat-n6: rgba(255, 114, 98, 0.34);
+  --heat-p1: rgba(255, 114, 98, 0.10);
+  --heat-p2: rgba(255, 114, 98, 0.15);
+  --heat-p3: rgba(255, 114, 98, 0.20);
+  --heat-p4: rgba(255, 114, 98, 0.25);
+  --heat-p5: rgba(255, 114, 98, 0.30);
+  --heat-p6: rgba(255, 114, 98, 0.34);
+  --heat-n1: rgba(55, 224, 168, 0.10);
+  --heat-n2: rgba(55, 224, 168, 0.15);
+  --heat-n3: rgba(55, 224, 168, 0.20);
+  --heat-n4: rgba(55, 224, 168, 0.25);
+  --heat-n5: rgba(55, 224, 168, 0.30);
+  --heat-n6: rgba(55, 224, 168, 0.34);
   --sheet-bg-image:
     radial-gradient(80% 50% at 85% 0%, rgba(55, 224, 168, 0.12) 0%, transparent 65%),
     linear-gradient(180deg, #121a19 0%, #0b1010 100%);
@@ -734,6 +734,8 @@ page {
 
 .v5-pos, .v4-pos { color: var(--ok-ink); }
 .v5-neg, .v4-neg { color: var(--danger-ink); }
+.v5-up { color: var(--danger-ink); }
+.v5-down { color: var(--ok-ink); }
 .v5-warn, .v4-warn { color: var(--warn-ink); }
 .v5-gold, .v4-gold { color: var(--primary-ink); }
 .v5-muted, .v4-muted { color: var(--ink-3); font-size: 24rpx; }
@@ -3052,6 +3054,13 @@ page {
 .v21-qx-sprite-out { animation: v21QixiuSpinOut 185ms cubic-bezier(0.4, 0, 0.75, 0.5) forwards; }
 .v21-qx-sprite-in { animation: v21QixiuSpinIn 285ms cubic-bezier(0.22, 1.35, 0.36, 1) forwards; }
 
+.v21-qx-paused .v21-qx-sprite-idle,
+.v21-qx-paused .v21-qx-shadow-idle,
+.v21-qx-paused .v21-qx-bubble-idle,
+.v21-qx-paused .v21-qx-twinkle {
+  animation-play-state: paused;
+}
+
 .v21-qx-sprite {
   width: 158rpx;
   height: 170rpx;
@@ -4303,11 +4312,11 @@ button.v4-share-btn.v5-share-hover {
 }
 
 .st-dist-bar.pos {
-  background: var(--ok-ink);
+  background: var(--danger-ink);
 }
 
 .st-dist-bar.neg {
-  background: var(--danger-ink);
+  background: var(--ok-ink);
 }
 
 .st-dist-bar.missing {

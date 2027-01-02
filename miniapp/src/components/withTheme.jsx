@@ -175,9 +175,14 @@ export default function withTheme(Page) {
       if (curIdx >= 0) actions.setActiveTab(curIdx);
     });
 
+    useEffect(function () {
+      return function () {
+        actions.clearRouteSheets(routePath);
+      };
+    }, [routePath]);
+
     useDidHide(function () {
       pageCtrlRef.current.setActive(false);
-      actions.clearRouteSheets(routePath);
     });
 
     const singlePage = isSinglePageMode();

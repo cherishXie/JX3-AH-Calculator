@@ -62,6 +62,28 @@ function filterServerBuckets(buckets, allowNull) {
   Object.keys(buckets).forEach(function (sid) { out[sid] = filterBucket(buckets[sid], allowNull); });
   return out;
 }
+function applyDeltaMap(target, delta, checkCore) {
+  if (!delta) return;
+  Object.keys(delta).forEach(function (id) {
+    if (checkCore && !coreIds.has(id)) return;
+    const raw = delta[id];
+    if (raw === null) {
+      delete target[id];
+      return;
+    }
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) target[id] = n;
+  });
+}
+function applyServerDelta(baseServers, deltaServers, checkCore) {
+  if (!deltaServers) return baseServers;
+  const out = baseServers || {};
+  Object.keys(deltaServers).forEach(function (sid) {
+    if (!out[sid]) out[sid] = {};
+    applyDeltaMap(out[sid], deltaServers[sid], checkCore);
+  });
+  return out;
+}
 function filterDay(day) {
   if (!day) return day;
   day.itemCount = coreItemCount;
@@ -75,7 +97,26 @@ function filterDay(day) {
     delete day.base.requested;
     delete day.base.coverage;
   }
-  day.samples = (day.samples || []).slice(-MAX_SAMPLES);
+  const rawSamples = Array.isArray(day.samples) ? day.samples : [];
+  if (day.base && rawSamples.length > MAX_SAMPLES) {
+    const dropped = rawSamples.slice(0, rawSamples.length - MAX_SAMPLES);
+    dropped.forEach(function (sample) {
+      if (!sample) return;
+      if (sample.catalogPrices) {
+        day.base.catalogPrices = day.base.catalogPrices || {};
+        applyDeltaMap(day.base.catalogPrices, sample.catalogPrices, true);
+      }
+      if (sample.stoneCatalogPrices) {
+        day.base.stoneCatalogPrices = day.base.stoneCatalogPrices || {};
+        applyDeltaMap(day.base.stoneCatalogPrices, sample.stoneCatalogPrices, false);
+      }
+      if (sample.prices) day.base.prices = applyServerDelta(day.base.prices, sample.prices, true);
+      if (sample.stones) day.base.stones = applyServerDelta(day.base.stones, sample.stones, false);
+      if (sample.quotes) day.base.quotes = applyServerDelta(day.base.quotes, sample.quotes, true);
+      if (sample.at) day.base.at = sample.at;
+    });
+  }
+  day.samples = rawSamples.slice(-MAX_SAMPLES);
   day.samples.forEach(function (sample) {
     if (!sample) return;
     if (sample.catalogPrices) sample.catalogPrices = filterBucket(sample.catalogPrices, true);
