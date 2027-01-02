@@ -119,7 +119,7 @@ function Breakthrough() {
         <Text style={{ display: 'block', fontSize: '24rpx', fontWeight: 700, color: 'var(--ink-2)' }}>
           {result.meta.name} · {strategy === 'gold' ? '合计净收益（含晋秩材料）' : '冲级总精力'}
         </Text>
-        <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: (strategy === 'gold' && result.enough && t.total < 0) ? 'var(--danger-ink)' : 'var(--ok-ink)', marginTop: '6rpx' }}>
+        <Text className='v5-num' style={{ display: 'block', fontSize: '46rpx', fontWeight: 900, color: strategy === 'gold' ? (!result.enough ? 'var(--warn-ink)' : t.total < -0.005 ? 'var(--danger-ink)' : 'var(--ok-ink)') : 'var(--ok-ink)', marginTop: '6rpx' }}>
           {strategy === 'gold' ? (result.enough ? ((t.total > 0 ? '+' : '') + fmtWan(t.total, 2) + ' 金') : '部分缺价') : fmtInt(t.energy) + ' 精力'}
         </Text>
         <Text className='v5-num' style={{ display: 'block', fontSize: '24rpx', color: 'var(--ink-2)', marginTop: '4rpx' }}>

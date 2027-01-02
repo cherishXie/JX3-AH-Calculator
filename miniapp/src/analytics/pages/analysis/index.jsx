@@ -219,7 +219,7 @@ function Analysis() {
               <Text style={{ display: 'block', fontSize: '26rpx', fontWeight: 900 }}>{selBubble.recipe.name}</Text>
               <Text className='v2-tiny'>成本 {fmt(selBubble.calc.totalCost, 0)} 金 · {fmtInt(selBubble.calc.energy)} 精力</Text>
             </View>
-            <Text className='v5-num v5-pos' style={{ fontSize: '26rpx', fontWeight: 900 }}>{fmt(selBubble.calc.perEnergy, 2)} 金/点 ›</Text>
+            <Text className={'v5-num ' + (selBubble.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg')} style={{ fontSize: '26rpx', fontWeight: 900 }}>{fmt(selBubble.calc.perEnergy, 2)} 金/点 ›</Text>
           </View>
         ) : null}
       </View>

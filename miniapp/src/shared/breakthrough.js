@@ -89,4 +89,4 @@ export function itemOf(idx) { return activeTextModel.itemOf(idx); }
 export function itemsText(list) { return activeTextModel.itemsText(list); }
 export function matsText(list) { return activeTextModel.matsText(list); }
 export function expToNext(lv, isGather) { return activeTextModel.expToNext(lv, isGather); }
-export function strategyLabel(k) { return { gold: '金币优先', energy: '精力优先', effort: '省心（次数最少）' }[k] || '金最优'; }
+export function strategyLabel(k) { return { gold: '金币优先', energy: '精力优先', effort: '精力优先' }[k] || '金币优先'; }

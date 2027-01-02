@@ -1,5 +1,15 @@
 import { findRecipe, calcRecipe, shopPriceOf } from './engine';
-import { fmt, fmtInt, fmtSigned } from './format';
+import { fmt, fmtInt, fmtSigned, round } from './format';
+
+export function fmtQty(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n - Math.round(n)) < 1e-4) return fmtInt(n);
+  if (Math.abs(n * 100 - Math.round(n * 100)) < 1e-4) {
+    return fmt(n, 2).replace(/\.?0+$/, '');
+  }
+  return String(round(n, 4));
+}
 
 /**
  * 汇总「今日备料单」中的待做配方、总精力、总净赚与分渠道（交易行 / 主城商店）+ 已有库存抵扣后的采购清单。
@@ -137,11 +147,11 @@ function formatMatLine(m) {
     const needQty = Number(m.needQty) || 0;
     const needCost = m.needCost != null ? m.needCost : m.cost;
     if (needQty <= 0) {
-      return m.name + ' × 0（共需 ' + fmtInt(m.qty) + '，库存已备齐）' + tag;
+      return m.name + ' × 0（共需 ' + fmtQty(m.qty) + '，库存已备齐）' + tag;
     }
-    return m.name + ' × ' + fmtInt(needQty) + '（共需 ' + fmtInt(m.qty) + '，库存抵扣 ' + fmtInt(used) + '，实付约 ' + fmt(needCost, 0) + ' 金）' + tag;
+    return m.name + ' × ' + fmtQty(needQty) + '（共需 ' + fmtQty(m.qty) + '，库存抵扣 ' + fmtQty(used) + '，实付约 ' + fmt(needCost, 0) + ' 金）' + tag;
   }
-  return m.name + ' × ' + fmtInt(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag;
+  return m.name + ' × ' + fmtQty(m.qty) + '（约 ' + fmt(m.cost, 0) + ' 金）' + tag;
 }
 
 export function formatShoppingText(summary, serverName) {

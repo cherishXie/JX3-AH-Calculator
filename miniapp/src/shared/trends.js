@@ -1061,13 +1061,21 @@ export function summarize(series) {
   };
 }
 
-/** 区间涨跌榜（零临时对象单趟扫描）；至少两个有效节点才参与。 */
+/** 区间涨跌榜（零临时对象单趟扫描）；官方服仅比较真实本服报价避免基准切换误报，自定义服回退基准价。 */
 export function rankItems(points, list, limit) {
   if (!points || points.length < 2 || !list || !list.length) return [];
+  let hasServerQuotes = false;
+  for (let i = 0; i < points.length; i++) {
+    if (points[i].quoteCount > 0 || points[i].stoneCount > 0) {
+      hasServerQuotes = true;
+      break;
+    }
+  }
+  const sumOpts = hasServerQuotes ? { quotesOnly: true } : undefined;
   const rows = [];
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
-    const summary = summarizeItemPoints(points, item);
+    const summary = summarizeItemPoints(points, item, sumOpts);
     if (summary.count < 2) continue;
     if (summary.changePct == null || !Number.isFinite(summary.changePct)) continue;
     rows.push({ item: item, summary: summary });

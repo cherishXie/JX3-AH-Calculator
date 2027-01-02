@@ -215,10 +215,10 @@ function createHarness(opts = {}) {
   const zijiang = model.analyze('zijiang', 'gold', 'mid');
   assert.ok(!zijiang.routes.some((r) => r.name === '明霞锦被褥'), '梓匠不应优先选中过时快照的明霞锦被褥');
 
-  // #12 + #2 UI: 移除死选项 effort、亏损红字、免责提示
+  // #12 + #2 UI: 移除死选项 effort、缺价警告色、亏损红字、免责提示
   const btPageSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/analytics/pages/breakthrough/index.jsx'), 'utf8');
   assert.ok(!btPageSrc.includes("label: '省心'"), 'breakthrough 页面不应再展示死选项「省心」');
-  assert.ok(btPageSrc.includes("t.total < 0) ? 'var(--danger-ink)' : 'var(--ok-ink)'"), '亏损净收益必须显示红色 var(--danger-ink)');
+  assert.ok(btPageSrc.includes("!result.enough ? 'var(--warn-ink)' : t.total < -0.005 ? 'var(--danger-ink)' : 'var(--ok-ink)'"), '缺价应为警告色、亏损净收益必须显示红色 var(--danger-ink)');
   console.log('✓ P0/P1 #2/#6/#12: breakthrough 0-gold manual, Paoding band merge, live quote priority & UI fixes');
 }
 
@@ -438,6 +438,104 @@ function createHarness(opts = {}) {
 
   store.flushPersist();
   console.log('✓ P0/P1/P2 #8/#9/#11/#13/#14/#16a/#17/#19-#23: all checks passed');
+}
+
+// =========================================================================
+// 6. 二轮深度复查修复验证：rankItems/watchlist 零基准切换误报、备料小数/复制/海报、目录 memo 原始传参
+// =========================================================================
+{
+  const h = createHarness();
+  const store = h.load('store.js');
+  const trends = h.load('shared/trends.js');
+  const watchlist = h.load('shared/watchlist.js');
+  const basket = h.load('shared/basket.js');
+  const btAdapter = h.load('shared/breakthrough.js');
+
+  // 6a. rankItems 在真实 7 日历史下 17 服零基准切换误报
+  const histIdx = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'data/price-history/index.json'), 'utf8'));
+  const recent7 = histIdx.days.slice(-7).map((e) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'data/price-history', e.file || ('days/' + e.date + '.json')), 'utf8')));
+  const td7 = { schema: 1, updatedAt: histIdx.updatedAt, servers: histIdx.servers, days: recent7 };
+  const allItems = trends.trendItems({ type: 'all' });
+  let fakeRankSwings = 0;
+  for (const srv of histIdx.servers) {
+    const pts = trends.buildPoints(srv.id, td7);
+    const ranked = trends.rankItems(pts, allItems, allItems.length);
+    for (const r of ranked) {
+      const qPts = pts.map((pt) => trends.quoteOfPoint(pt, r.item)).filter((v) => v != null);
+      if (qPts.length < 2 || qPts[0] !== r.summary.first || qPts[qPts.length - 1] !== r.summary.last) {
+        fakeRankSwings++;
+      }
+    }
+  }
+  assert.equal(fakeRankSwings, 0, `17 服 7 日涨跌榜不得含基准切换误报，实际 ${fakeRankSwings}`);
+
+  // 6b. watchlist 24h 不得把 基准价→本服报价 切换算作真实 24h 暴涨（含当前为 seed 兜底场景）
+  const SID = 's_mengjiangnan';
+  store.actions.setServer(SID);
+  store.actions.setPrice('m_m_5_30873', 80, SID);
+  const switchTrend = {
+    schema: 1,
+    days: [{
+      date: '2027-01-02',
+      base: { at: '2027-01-02T00:00:00+08:00', catalogPrices: { m_m_5_30873: 10 }, prices: { [SID]: { dimai: 50 } } },
+      samples: [{ at: '2027-01-02T06:00:00+08:00', prices: { [SID]: { m_m_5_30873: 80, dimai: 55 } } }]
+    }]
+  };
+  const wSwitch = watchlist.resolveWatchItem(store.getState(), 'item:m_m_5_30873', switchTrend, {});
+  assert.equal(wSwitch.change24Pct, null, '仅有单点本服报价时不得用早期基准价伪造 24h 暴涨');
+  // 找一个在 s_mengjiangnan 无本服报价（仅 seed 基准价）的物品，验证单点历史报价也不会拿 seed 伪造涨跌
+  const seedOnlyItem = store.getState().items.find((it) => {
+    const p = h.load('shared/engine.js').priceForCalc(store.getState(), it.id, SID);
+    return !p.missing && !p.user && !p.market && !p.quote && p.v > 0;
+  });
+  if (seedOnlyItem) {
+    const seedTrend = {
+      schema: 1,
+      days: [{
+        date: '2027-01-02',
+        base: { at: '2027-01-02T00:00:00+08:00', prices: { [SID]: { dimai: 50, [seedOnlyItem.id]: seedOnlyItem.base * 3 } } },
+        samples: [{ at: '2027-01-02T06:00:00+08:00', prices: { [SID]: { dimai: 55, [seedOnlyItem.id]: null } } }]
+      }]
+    };
+    const wSeed = watchlist.resolveWatchItem(store.getState(), 'item:' + seedOnlyItem.id, seedTrend, {});
+    assert.equal(wSeed.change24Pct, null, '下架回落 seed 基准价时不得与历史报价伪造 24h 涨跌');
+  }
+
+  // 6c. fmtQty 精准展示小数数量与整数数量
+  assert.equal(basket.fmtQty(0.5), '0.5');
+  assert.equal(basket.fmtQty(1.5), '1.5');
+  assert.equal(basket.fmtQty(1200), '1,200');
+  assert.equal(basket.fmtQty(0.125), '0.125');
+
+  // 6d. 源码守卫：BasketBar copyList 读最新 getState()、PosterSheet 绘自产半成品且监听 props.basket、DirectoryRow 原始值传参、strategyLabel 与 analysis 负气泡红字
+  const basketBarSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/components/BasketBar.jsx'), 'utf8');
+  assert.ok(basketBarSrc.includes('flushed ? computeBasket(getState()) : summary'), 'BasketBar copyList 必须在 flush 后用最新 getState() 重算');
+  assert.ok(basketBarSrc.includes('fmtQty(m.qty)'), 'BasketBar 应使用 fmtQty 展示小数材料数量');
+
+  const posterSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/components/PosterSheet.jsx'), 'utf8');
+  assert.ok(posterSrc.includes("drawChannelGroup('自产半成品'"), 'PosterSheet 应绘制自产半成品分组');
+  assert.ok(posterSrc.includes('props.basket, props.overview'), 'PosterSheet Canvas useEffect 应监听 props.basket 与 props.overview');
+
+  const dirSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/market/pages/directory/index.jsx'), 'utf8');
+  assert.ok(dirSrc.includes('priceVal={row.p.v}') && dirSrc.includes('findServer(state, serverId)'), 'directory 应向 memo(DirectoryRow) 传原始值 props 并支持自定义服名');
+
+  assert.equal(btAdapter.strategyLabel('effort'), '精力优先');
+  assert.equal(btAdapter.strategyLabel('unknown'), '金币优先');
+
+  const analysisSrc = fs.readFileSync(path.join(MINI_ROOT, 'src/analytics/pages/analysis/index.jsx'), 'utf8');
+  assert.ok(analysisSrc.includes("selBubble.calc.perEnergy >= 0 ? 'v5-pos' : 'v5-neg'"), 'analysis 选中负收益气泡应显示 v5-neg');
+
+  // 6e. 本地 dist/weapp/market/trends-bundled.js 与 src/shared/trends.json 同步检查
+  const distTrendsPath = path.join(MINI_ROOT, 'dist/weapp/market/trends-bundled.js');
+  if (fs.existsSync(distTrendsPath)) {
+    const srcTr = JSON.parse(fs.readFileSync(path.join(MINI_ROOT, 'src/shared/trends.json'), 'utf8'));
+    delete miniRequire.cache[distTrendsPath];
+    const distTr = miniRequire(distTrendsPath);
+    assert.deepEqual(distTr, srcTr, 'dist/weapp/market/trends-bundled.js 应与 src/shared/trends.json 数据完全一致');
+  }
+
+  store.flushPersist();
+  console.log('✓ Round 2 audit fixes: 0 fake rankItems/watchlist swings, BasketBar copy flush, PosterSheet craftList, fmtQty & DirectoryRow memo');
 }
 
 console.log('\nPASS: all Sprint 5 audit regressions passed');

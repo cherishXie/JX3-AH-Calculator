@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Canvas, Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useStore } from '../store';
+import { fmtQty } from '../shared/basket';
 import { fmt, fmtInt, fmtSigned, fmtTime } from '../shared/format';
 import { getTheme, getThemeMeta, currentRoute } from '../shared/theme';
 import { vibrate } from '../shared/haptics';
@@ -34,8 +35,9 @@ function calcPosterHeight(mode, overview, basket) {
   if (mode === 'basket') {
     const ah = ((basket && basket.ahList) || []).slice(0, 7);
     const vd = ((basket && basket.vendorList) || []).slice(0, 5);
-    const rows = ah.length + vd.length + (ah.length ? 1 : 0) + (vd.length ? 1 : 0);
-    return Math.max(560, Math.min(1040, 320 + rows * 44));
+    const cr = ((basket && basket.craftList) || []).slice(0, 5);
+    const rows = ah.length + vd.length + cr.length + (ah.length ? 1 : 0) + (vd.length ? 1 : 0) + (cr.length ? 1 : 0);
+    return Math.max(560, Math.min(1180, 320 + rows * 44));
   }
   const paths = ((overview && overview.paths) || []).slice(0, 8);
   return Math.max(660, 290 + paths.length * 64);
@@ -212,12 +214,12 @@ function drawPoster(ctx, W, H, opts) {
 
       list.slice(0, maxRows).forEach(function (m) {
         const rightStr = m.usedStockQty > 0
-          ? (m.needQty <= 0 ? '库存已齐' : ('买 ' + fmtInt(m.needQty) + ' · ' + fmt(m.needCost, 0) + '金'))
-          : ('×' + fmtInt(m.qty) + ' · ' + fmt(m.cost, 0) + '金');
+          ? (m.needQty <= 0 ? '库存已齐' : ('买 ' + fmtQty(m.needQty) + ' · ' + fmt(m.needCost, 0) + '金'))
+          : ('×' + fmtQty(m.qty) + ' · ' + fmt(m.cost, 0) + '金');
         ctx.fillStyle = ink;
         ctx.font = 'bold 18px sans-serif';
         ctx.textAlign = 'left';
-        const tag = m.vendorSource ? (' [' + m.vendorSource + ']') : '';
+        const tag = m.channel === 'craft' ? ' [自产成本]' : (m.vendorSource ? (' [' + m.vendorSource + ']') : '');
         ctx.fillText(clipText(m.name + tag, inW - 190), inX, y + 6);
         ctx.fillStyle = m.needQty <= 0 && m.usedStockQty > 0 ? posInk : ink2;
         ctx.font = '17px sans-serif';
@@ -230,6 +232,7 @@ function drawPoster(ctx, W, H, opts) {
 
     drawChannelGroup('交易行采购', b.ahNeedCost, b.ahList || [], 7);
     drawChannelGroup('主城商店直购', b.vendorNeedCost, b.vendorList || [], 5);
+    drawChannelGroup('自产半成品', b.craftNeedCost, b.craftList || [], 5);
   }
 
   // 底部时间戳与水印
@@ -351,7 +354,7 @@ export default function PosterSheet(props) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, mode, posterH, props.serverName, props.budget, props.critPct, props.realizableMode, meta.id]);
+  }, [open, mode, posterH, props.serverName, props.budget, props.critPct, props.realizableMode, props.basket, props.overview, meta.id]);
 
   if (!open) return null;
 

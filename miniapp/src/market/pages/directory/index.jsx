@@ -11,6 +11,7 @@ import PriceKeypadSheet from '../../../components/PriceKeypadSheet';
 import WatchDetailSheet from '../../../components/WatchDetailSheet';
 import Empty from '../../../components/Empty';
 import { useStore } from '../../../store';
+import { findServer } from '../../../shared/engine';
 import { fmt } from '../../../shared/format';
 import { vibrate } from '../../../shared/haptics';
 import { getTheme, getThemeMeta } from '../../../shared/theme';
@@ -37,7 +38,7 @@ function sourceOf(state, serverId, item, catalog) {
 
 const DirectoryRow = memo(function DirectoryRow(props) {
   const item = props.item;
-  const p = props.price;
+  const priceVal = props.priceVal;
   const starred = props.starred;
   return (
     <View className='v5-row'>
@@ -52,16 +53,16 @@ const DirectoryRow = memo(function DirectoryRow(props) {
       <View className='v5-row-main' onClick={function () { props.onOpenDetail(item); }}>
         <View style={{ display: 'flex', alignItems: 'center', gap: '8rpx' }}>
           <Text className='v5-row-nm'>{item.name}</Text>
-          <Text className={'v5-pill ' + p.cls}><Text className='v5-unskew'>{p.label}</Text></Text>
+          <Text className={'v5-pill ' + props.priceCls}><Text className='v5-unskew'>{props.priceLabel}</Text></Text>
         </View>
         <Text className='v5-row-ds'>{props.catName} · {props.tierLabel} · {item.source || '交易行目录'}</Text>
       </View>
       <View
-        className={'v5-price-pill v5-press' + (p.v == null ? ' missing' : '')}
+        className={'v5-price-pill v5-press' + (priceVal == null ? ' missing' : '')}
         onClick={function () { props.onOpenKeypad(item); }}
       >
         <View className='v5-unskew'>
-          <Text>{p.v == null ? '填价' : fmt(p.v, 2)}</Text>
+          <Text>{priceVal == null ? '填价' : fmt(priceVal, 2)}</Text>
           <Image className='v5-ico-sm' src={props.editIcon} mode='aspectFit' />
         </View>
       </View>
@@ -96,7 +97,7 @@ function Directory() {
   }, []);
 
   const serverId = state.serverId;
-  const server = (catalog.servers || []).find(function (s) { return s.id === serverId; });
+  const server = findServer(state, serverId);
   const userMap = (state.prices && state.prices[serverId]) || {};
   const hapticsOn = state.settings && state.settings.haptics !== false;
   const themeMeta = getThemeMeta(getTheme(state));
@@ -208,7 +209,11 @@ function Directory() {
   const detailItem = useMemo(function () {
     if (!detailMeta) return null;
     return resolveWatchItem(state, favKeyOf('dir', detailMeta.id), null, themeMeta, detailMeta);
-  }, [detailMeta, state, themeMeta.up, themeMeta.down, themeMeta.primaryInk]);
+  }, [
+    detailMeta, state.serverId, state.prices, state.fixedPrices, state.marketPrices, state.marketMeta,
+    state.favorites, state.items, state.recipes, state.stonePrices, state.stoneMarketPrices, state.settings,
+    themeMeta.up, themeMeta.down, themeMeta.primaryInk
+  ]);
 
   const chips = useMemo(function () {
     return [{ id: 'all', name: '全部' }, { id: 'fav', name: '★ 已关注' }].concat(catalog.categories || []);
@@ -292,7 +297,9 @@ function Directory() {
                 <DirectoryRow
                   key={item.id}
                   item={item}
-                  price={row.p}
+                  priceVal={row.p.v}
+                  priceLabel={row.p.label}
+                  priceCls={row.p.cls}
                   catName={entry.catName}
                   tierLabel={entry.tierLabel}
                   starred={starred}

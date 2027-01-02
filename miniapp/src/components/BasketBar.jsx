@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Input, ScrollView, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
-import { useStore } from '../store';
-import { computeBasket, formatShoppingText } from '../shared/basket';
+import { useStore, getState } from '../store';
+import { computeBasket, fmtQty, formatShoppingText } from '../shared/basket';
 import { findServer } from '../shared/engine';
 import { fmt, fmtInt, fmtSigned, fmtWan } from '../shared/format';
 import { vibrate } from '../shared/haptics';
@@ -87,10 +87,11 @@ export default function BasketBar() {
   function flushStockDrafts() {
     const pending = stockDraftsRef.current;
     const keys = Object.keys(pending);
-    if (!keys.length) return;
+    if (!keys.length) return false;
     keys.forEach(function (id) { actions.setStockMat(id, pending[id]); });
     stockDraftsRef.current = {};
     setStockDrafts({});
+    return true;
   }
 
   function closeDrawer() {
@@ -107,16 +108,17 @@ export default function BasketBar() {
   }
 
   function copyList() {
-    flushStockDrafts();
-    if (!summary.shoppingList.length) {
+    const flushed = flushStockDrafts();
+    const activeSummary = flushed ? computeBasket(getState()) : summary;
+    if (!activeSummary.shoppingList.length) {
       Taro.showToast({ title: '采购清单为空', icon: 'none' });
       return;
     }
     vibrate('medium', hapticsOn);
-    const text = formatShoppingText(summary, server && server.name);
+    const text = formatShoppingText(activeSummary, server && server.name);
     try {
       Taro.setClipboardData({ data: text });
-      Taro.showToast({ title: '已复制 ' + summary.shoppingList.length + ' 项采购清单', icon: 'none' });
+      Taro.showToast({ title: '已复制 ' + activeSummary.shoppingList.length + ' 项采购清单', icon: 'none' });
     } catch (e) {
       Taro.showToast({ title: '剪贴板不可用', icon: 'none' });
     }
@@ -159,13 +161,13 @@ export default function BasketBar() {
                 className='v5-row-nm'
                 style={{ textDecoration: checked ? 'line-through' : 'none' }}
               >
-                {m.name} ×{fmtInt(m.qty)}
+                {m.name} ×{fmtQty(m.qty)}
               </Text>
               <Text className='v2-tiny'>
                 {m.usedStockQty > 0
                   ? (fullyStocked
-                      ? ('库存已备齐（抵扣 ' + fmtInt(m.usedStockQty) + '）' + sourceText)
-                      : ('还需买 ' + fmtInt(m.needQty) + ' · 实付 ' + fmt(m.needCost, 1) + ' 金' + sourceText))
+                      ? ('库存已备齐（抵扣 ' + fmtQty(m.usedStockQty) + '）' + sourceText)
+                      : ('还需买 ' + fmtQty(m.needQty) + ' · 实付 ' + fmt(m.needCost, 1) + ' 金' + sourceText))
                   : (fmt(m.cost, 1) + ' 金' + sourceText)}
               </Text>
             </View>
@@ -278,7 +280,7 @@ export default function BasketBar() {
                   { value: 'shopping', label: '分渠道采购 (' + summary.checkedCount + '/' + summary.shoppingList.length + ')' },
                   { value: 'plan', label: '待做配方 (' + summary.entries.length + ')' }
                 ]}
-                onChange={setTab}
+                onChange={function (nextTab) { flushStockDrafts(); setTab(nextTab); }}
               />
             </View>
 
@@ -339,8 +341,14 @@ export default function BasketBar() {
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text className='v5-row-nm'>{e.recipe.name}</Text>
                         <Text className='v2-tiny'>
-                          {fmtInt(e.energy)} 精力 · {e.profit >= 0 ? '净赚 ' : '预计亏损 '}
-                          <Text className={e.profit >= 0 ? 'v5-pos' : 'v5-neg'}>{fmtSigned(e.profit, 0)} 金</Text>
+                          {fmtInt(e.energy)} 精力 · {e.calc && e.calc.missing ? (
+                            <Text style={{ color: 'var(--warn-ink)' }}>缺价（收益仅供参考）</Text>
+                          ) : (
+                            <Text>
+                              {e.profit >= 0 ? '净赚 ' : '预计亏损 '}
+                              <Text className={e.profit >= 0 ? 'v5-pos' : 'v5-neg'}>{fmtSigned(e.profit, 0)} 金</Text>
+                            </Text>
+                          )}
                         </Text>
                       </View>
                       <View style={{ display: 'flex', alignItems: 'center', gap: '10rpx', flexShrink: 0 }}>

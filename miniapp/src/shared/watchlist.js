@@ -33,11 +33,18 @@ export function fmtCompact(v) {
 
 export function buildTrendContext(serverId, trendData) {
   if (!trendData || !Array.isArray(trendData.days) || !trendData.days.length) {
-    return { points7d: [], points24h: [] };
+    return { points7d: [], points24h: [], hasServerQuotes: false };
   }
   const points7d = buildPoints(serverId, trendData);
   const points24h = filterPoints(points7d, '24h');
-  return { points7d: points7d, points24h: points24h };
+  let hasServerQuotes = false;
+  for (let i = 0; i < points7d.length; i++) {
+    if (points7d[i].quoteCount > 0 || points7d[i].stoneCount > 0) {
+      hasServerQuotes = true;
+      break;
+    }
+  }
+  return { points7d: points7d, points24h: points24h, hasServerQuotes: hasServerQuotes };
 }
 
 function downsample(values, maxPts) {
@@ -182,12 +189,14 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
   if (trendKey && trendCtx && trendCtx.points7d && trendCtx.points7d.length) {
     const tItem = trendItem(trendKey);
     if (tItem) {
-      const sum24 = summarizeItemPoints(trendCtx.points24h, tItem);
-      const sum7d = summarizeItemPoints(trendCtx.points7d, tItem);
+      const sumOpts = trendCtx.hasServerQuotes ? { quotesOnly: true } : undefined;
+      const sum24 = summarizeItemPoints(trendCtx.points24h, tItem, sumOpts);
+      const sum7d = summarizeItemPoints(trendCtx.points7d, tItem, sumOpts);
+      const hasLiveCurrent = !p.missing && p.v > 0 && (!trendCtx.hasServerQuotes || p.user || p.market || p.quote || kind === 'stone');
 
       if (sum24.count >= 1 && sum24.first > 0) {
-        const endVal = (!p.missing && p.v > 0 && Math.abs(sum24.last - p.v) > 1e-4) ? p.v : sum24.last;
-        if (sum24.count >= 2 || (!p.missing && p.v > 0 && Math.abs(sum24.first - p.v) > 1e-4)) {
+        const endVal = (hasLiveCurrent && Math.abs(sum24.last - p.v) > 1e-4) ? p.v : sum24.last;
+        if (sum24.count >= 2 || (hasLiveCurrent && Math.abs(sum24.first - p.v) > 1e-4)) {
           change24Pct = ((endVal / sum24.first) - 1) * 100;
         }
       } else if (sum24.changePct != null) {
@@ -196,14 +205,15 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
 
       if (withSpark) {
         const s24 = seriesOf(trendCtx.points24h, tItem);
-        const vals24 = s24.map(function (x) { return x.price; });
-        if (!p.missing && p.v > 0 && vals24.length >= 1) {
+        const vals24 = (trendCtx.hasServerQuotes ? s24.filter(function (x) { return x.quote != null; }) : s24).map(function (x) { return x.price; });
+        if (hasLiveCurrent && vals24.length >= 1) {
           const lastHist = vals24[vals24.length - 1];
           if (Math.abs(lastHist - p.v) > 1e-4) vals24.push(p.v);
         }
+        const s7dAll = vals24.length >= 2 ? null : seriesOf(trendCtx.points7d, tItem);
         const sparkPool = vals24.length >= 2
           ? vals24
-          : seriesOf(trendCtx.points7d, tItem).map(function (x) { return x.price; });
+          : (trendCtx.hasServerQuotes ? s7dAll.filter(function (x) { return x.quote != null; }) : s7dAll).map(function (x) { return x.price; });
         if (sparkPool.length >= 2) {
           const down = downsample(sparkPool, 9);
           const upColor = (themeMeta && (themeMeta.up || themeMeta.dangerInk)) || '#b52b46';
@@ -219,8 +229,8 @@ function resolveEntry(state, entry, trendCtx, themeMeta, opts) {
       }
 
       if (sum7d.min != null && sum7d.max != null) {
-        low7d = p.missing ? sum7d.min : Math.min(sum7d.min, p.v);
-        high7d = p.missing ? sum7d.max : Math.max(sum7d.max, p.v);
+        low7d = hasLiveCurrent ? Math.min(sum7d.min, p.v) : sum7d.min;
+        high7d = hasLiveCurrent ? Math.max(sum7d.max, p.v) : sum7d.max;
         if (!p.missing && high7d > low7d) {
           pos7dPct = Math.max(4, Math.min(96, Math.round(((p.v - low7d) / (high7d - low7d)) * 100)));
         } else if (!p.missing) {
